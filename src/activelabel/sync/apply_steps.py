@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -249,9 +250,17 @@ def check_plan_holds(run: Run, rid: str, to_create: bool) -> None:
 
 
 def create_tasks(
-    run: Run, rid: str, items: dict[str, dict[str, Any]], tmap: dict[str, Any], progress: Progress
+    run: Run,
+    rid: str,
+    items: dict[str, dict[str, Any]],
+    tmap: dict[str, Any],
+    progress: Progress,
+    checkpoint: Callable[[], None],
 ) -> _Sent:
     """Create the tasks never sent: whole, in order, with jobs of job_size; excluded images as deleted frames.
+
+    Each task is saved in the link as soon as it exists in the tool, so a later failure leaves no task
+    there that the project does not know (#4320).
 
     Args:
         run: the run.
@@ -259,6 +268,7 @@ def create_tasks(
         items: the ``items`` of the link, completed here.
         tmap: the tasks of the link, completed here.
         progress: progress handle of the job (checked for cancellation).
+        checkpoint: saves the link as it is now.
 
     Returns:
         What was sent.
@@ -287,6 +297,10 @@ def create_tasks(
             "name": task.name,
             "jobs": {str(j.n): j.id for j in rtask.jobs},
         }
+        for image_id in ordered:  # all there for now: an excluded image is deleted there by the next sync
+            if image_id in keys:
+                items[image_id] = links.base_entry(keys[image_id], local.get(image_id, []))
+        checkpoint()
         hidden = [key_frame(keys[i]) for i in ordered if i in keys and records[i].status != ACTIVE]
         if hidden:
             run.remote.set_frames(run.settings, rtask.id, hidden, [])
@@ -309,6 +323,7 @@ def send(
     push_ids: list[str],
     unknown: list[str],
     progress: Progress,
+    checkpoint: Callable[[], None],
 ) -> _Sent:
     """Create in the tool the classes it lacks, then the new tasks, then add and push the images.
 
@@ -323,6 +338,7 @@ def send(
         push_ids: images whose labels are pushed.
         unknown: classes found in the labels pulled that the project does not have yet.
         progress: progress handle of the job (checked for cancellation).
+        checkpoint: saves the link as it is now (called after each task created).
 
     Returns:
         What was sent.
@@ -333,7 +349,7 @@ def send(
         created = run.remote.ensure_classes(run.settings, rid, classes, run.project) or {}
     before = len(tmap)
     try:
-        sent = create_tasks(run, rid, items, tmap, progress)
+        sent = create_tasks(run, rid, items, tmap, progress, checkpoint)
     except Exception:
         if created and len(tmap) == before:  # nothing was sent with them
             run.remote.drop_classes(run.settings, rid, created)

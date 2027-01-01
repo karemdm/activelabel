@@ -7,7 +7,9 @@ from engine_tasks_cases import build as tasks_build
 from engine_tasks_cases import plan as tasks_plan
 from raisers import Raises
 
+from activelabel.annotations import links
 from activelabel.core.constants import ACTIVE, EXCLUDED
+from activelabel.core.storage import write_json
 from activelabel.images.manifest import Manifest
 from activelabel.sync.apply_steps import action_counts, final_actions, ids_of
 from activelabel.sync.constants import (
@@ -22,6 +24,7 @@ from activelabel.sync.constants import (
     SyncError,
 )
 from activelabel.sync.contract import ToolError
+from activelabel.workspace.tasks_store import ImageTask
 
 
 def plan_of(decisions, tasks_delete=None):
@@ -180,3 +183,42 @@ def test_classes_sent_with_a_task_stay_when_its_deleted_frames_fail(tmp_path, mo
     (task,) = env.server.tasks.values()
     dog = env.server.label_id(pid, "dog")
     assert [s["label_id"] for s in env.server.annotations(task.id)["shapes"]] == [dog]
+    env.server.after.clear()
+    env.server.fail.clear()
+    again = plan(env)  # linked, with its excluded image still there: the next sync deletes that frame
+    assert again["tasks_create"] == [] and again["remove_remote"] == 1
+
+
+class SecondTaskDataFails:
+    """A fake CVAT hook: once a second task is created, the upload of its images fails."""
+
+    def __init__(self, server):
+        self.server = server
+
+    def __call__(self):
+        if len(self.server.tasks) == 2:
+            self.server.fail[("POST", f"/api/tasks/{max(self.server.tasks)}/data")] = 500
+
+
+def test_a_task_created_before_a_failure_is_in_the_link_and_not_created_again(tmp_path, monkeypatch):
+    """#4320: the task sent before the failure is linked at once, so no sync sends it a second time."""
+    env = make_env(tmp_path, monkeypatch, count=4, labels={0: [rel_box("cat", 20, 20, 80, 60)]})
+    two = [
+        ImageTask(1, "A", "2026-01-01T00:00:00", None, env.ids[:2]),
+        ImageTask(2, "B", "2026-01-01T00:00:00", None, env.ids[2:]),
+    ]
+    write_json(env.dir / "tasks.json", {"next_id": 3, "tasks": [t.as_dict() for t in two]})
+    pid = env.server.add_project("Pets", ["cat", "dog"])["id"]
+    p = plan(env, remote_id=str(pid))
+    env.server.after[("POST", "/api/tasks")] = SecondTaskDataFails(env.server)
+    with pytest.raises(ToolError):
+        apply(env, p["plan_id"])
+    first = min(env.server.tasks)
+    link = links.get_link(env.dir, "cvat") or {}
+    assert str(link["tasks"]["1"]["remote_task"]) == str(first)
+    assert [link["items"][i]["key"] for i in env.ids[:2]] == [f"{first}:0", f"{first}:1"]
+    env.server.after.clear()
+    env.server.fail.clear()
+    again = plan(env, scope="task", task_id=1)
+    assert again["tasks_create"] == []
+    assert [t["task"] for t in plan(env)["tasks_create"]] == [2]
