@@ -15,8 +15,8 @@ import { closeToastsWith, toast } from '../../../shell/toast.js';
 import { isPrediction } from '../../common/labels.js';
 
 /**
- * @typedef {{id: string, name: string, labels?: number}} CopyItem An image of the queue (`labels`: how many labels of a
- *   person it has).
+ * @typedef {{id: string, name: string, labels?: number, video?: string|null}} CopyItem An image of the queue (`labels`:
+ *   how many labels of a person it has; `video`: the video it is a frame of).
  */
 
 /**
@@ -31,17 +31,31 @@ export function previousSource(items, at) {
 }
 
 /**
+ * Whether the copy goes between two frames of the same video, where a box keeps its track (#4433).
+ * @param {{video?: string|null}|null} item The image on screen.
+ * @param {{video?: string|null}|null} source The image the copy comes from.
+ * @returns {boolean} True when both are frames of one video.
+ */
+export function sameVideo(item, source) {
+  return Boolean(item?.video) && item?.video === source?.video;
+}
+
+/**
  * The labels of the person of an image, as new labels of the person: what made them (score, model) stays behind, and
- * so does the mark of a box filled between keyframes (#4362); a box keeps its track, the same object on the next frame.
+ * so does the mark of a box filled between keyframes (#4362). A box keeps its track, the same object on the next
+ * frame, only between frames of one video: a track number belongs to one video of the project, and an image that is
+ * not a frame has no Track group to take it off (#4433).
  * @param {any[]} labels The labels of the image the copy comes from.
+ * @param {boolean} [keepTrack] Whether the copies keep their track (the source is a frame of the same video).
  * @returns {any[]} The copies.
  */
-export function copiedLabels(labels) {
+export function copiedLabels(labels, keepTrack = false) {
   return labels.filter((label) => !isPrediction(label)).map((label) => {
     const copy = structuredClone(label);
     delete copy.score;
     delete copy.model;
     delete copy.interpolated;
+    if (!keepTrack) delete copy.track;
     return copy;
   });
 }
@@ -96,7 +110,7 @@ async function readSource(s) {
   if (view.reason || !item || !source) { if (view.reason) s.o.warn(view.reason); return null; }
   try {
     const data = await s.o.read(source.id);
-    return { item, source, labels: copiedLabels(data.labels ?? []) };
+    return { item, source, labels: copiedLabels(data.labels ?? [], sameVideo(item, source)) };
   } catch {
     s.o.warn(t('shapes.copy_failed', { name: source.name }));
     return null;
