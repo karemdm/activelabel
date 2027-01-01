@@ -55,8 +55,15 @@ export function parseCutoff(text) {
   return clean !== '' && Number.isFinite(value) && value >= 0 && value <= 1 ? stepBelow(value, TYPED_DIGITS) : null;
 }
 
-/** The number of the last call of `serverCounts`: an older answer that comes late is left out. */
+/** The number of the last call of `serverCounts` or `dropCounts`: an older answer that comes late is left out. */
 let asked = 0;
+
+/**
+ * Leaves out the answers of every `serverCounts` still on its way: the cutoff changed to one counted here (#4372).
+ */
+export function dropCounts() {
+  asked += 1;
+}
 
 /**
  * Asks the server how many suggestions a batch would accept and reject at a cutoff, without writing anything (the

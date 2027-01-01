@@ -1038,3 +1038,31 @@ test('#4370: the answer of an older save does not bring back a suggestion alread
   screen.keys.destroy();
   localStorage.removeItem('al-review-threshold:5');
 });
+
+test('#4372: a server count that comes after the cutoff moved to a step is left out: the button keeps the count of the cutoff shown', async () => {
+  serve('detection', { a: { labels: [guess('cat', 0.8859)], revision: 'r0' }, b: { labels: [guess('dog', 0.89)], revision: 'r0' } });
+  const serverFetch = globalThis.fetch;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.body?.includes('"dry_run":true')) await held;
+    return serverFetch(url, options);
+  };
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const field = root.querySelector('.review-value');
+  field.value = '0.8859';
+  field.dispatchEvent(new window.Event('change'));   // the count is asked to the server
+  await settle();
+  const slider = root.querySelector('.review-slider');
+  slider.value = '0.89';
+  slider.dispatchEvent(new window.Event('input'));   // a step: counted from the summary, before the server answers
+  assert.match(root.querySelector('.review-all').textContent, /above 0\.89 \(1\)/);
+  release();
+  await settle();
+  assert.match(root.querySelector('.review-all').textContent, /above 0\.89 \(1\)/, 'the late count of 0.8859 is not shown');
+  globalThis.fetch = serverFetch;
+  screen.keys.destroy();
+  localStorage.clear();
+});
