@@ -238,8 +238,9 @@ async function openPick(s) {
  * @param {(text: string) => void} o.warn Says why nothing was copied.
  * @param {(text: string) => void} o.announce Says what was copied.
  * @returns {{element: HTMLElement, refresh: () => void, copy: () => Promise<boolean>, pick: () => Promise<HTMLDialogElement|null>,
- *   keep: () => boolean, drop: () => boolean, edited: () => void, bindings: object[]}} The group of the bar, what draws
- *   it again, the commands (keep saves the copy that waits, drop takes it back, edited tells an edit saved it) and their keys.
+ *   keep: () => boolean, drop: () => boolean, edited: () => void, waiting: () => boolean, bindings: object[]}} The group of the
+ *   bar, what draws it again, the commands (keep saves the copy that waits, drop takes it back, edited tells an edit saved
+ *   it), whether a copy waits on the image on screen, and their keys.
  */
 export function createShapeCopy(o) {
   const s = /** @type {any} */ ({ o, pending: null });
@@ -256,6 +257,7 @@ export function createShapeCopy(o) {
     keep: () => keepCopy(s),
     drop: () => dropCopy(s),
     edited: () => { if (s.pending) settle(s); },
+    waiting: () => Boolean(s.pending && s.pending.item === s.o.item()),
     bindings: [
       { id: 'shapes.copy_prev', codes: ['KeyD'], shift: true, label: '⇧D', description: () => t('shapes.key_copy_prev'), handler: () => { void copyAll(s); } },
       { id: 'shapes.copy_pick', codes: ['KeyS'], shift: true, label: '⇧S', description: () => t('shapes.key_copy_pick'), handler: () => { void openPick(s); } },

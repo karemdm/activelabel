@@ -74,6 +74,7 @@ test('#4080: Copy previous puts every label of the person on the image, selected
   await settle();
   assert.deepEqual(shown.labels.map((l) => l.label), ['car', 'person']);
   assert.equal(shown.changes, 0, 'the copy waits: nothing is saved yet, as in Continuous Learning');
+  assert.equal(copy.waiting(), true, 'the strip of the image leaves the copy out while it waits');
   assert.equal(shown.selected, 0);
   assert.deepEqual(saids, [['say', '2 copied from a.jpg, not saved']]);
   assert.ok(document.querySelector('.toast [data-act="keep-copy"]'), 'the note with Keep copy');
@@ -129,6 +130,7 @@ test('#4080: Keep copy saves the copy as one change; Undo before takes it all ba
   assert.equal(kept.shown.changes, 1, 'one change: one Undo takes it all back');
   assert.deepEqual(kept.shown.labels.map((l) => l.label), ['car', 'person']);
   assert.equal(kept.saids.at(-1)[1], 'Kept');
+  assert.equal(kept.copy.waiting(), false, 'kept: the strip counts the copy');
   assert.equal(kept.copy.keep(), false, 'nothing waits any more');
   assert.equal(kept.copy.drop(), false, 'Undo goes to the saved changes');
   const undone = make();
