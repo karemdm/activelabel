@@ -119,6 +119,28 @@ for (const { lang, locale, other } of LANGS) {
       await expect(info).toHaveText(tr(other, 'grid.range', { from: 1, to: 60, total: 70 }));
     });
 
+    test('#4398: the selection bar keeps one line at 1024, 1280, 1440 and 1920 px with the filters column open and 3 images marked', async ({ page, request }) => {
+      const { id } = await makeProject(request, `Bar ${lang}`);
+      const ids = await addImages(request, id, 6, 'bar');
+      await labelImages(request, id, ids);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(`/projects/${id}#images`);
+      await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(6);
+      for (const n of [0, 1, 2]) await page.locator(`${GALLERY} .thumb input[type="checkbox"]`).nth(n).check();
+      await expect(page.locator('#gallery-selection')).toContainText('3');
+      for (const width of [1024, 1280, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        // the Filters button opens the column where it is a drawer (narrow screens); wider, the column is already there
+        const toggle = page.locator('#gallery-filters-toggle');
+        if (await toggle.isVisible() && (await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+        await expect(page.locator('#gallery-filters')).toBeVisible();
+        const box = await page.locator('#gallery-selection').boundingBox();
+        expect(box?.height, `bar height at ${width} px`).toBeLessThan(70);
+        const lastRight = await page.locator('#gallery-delete').evaluate((e) => e.getBoundingClientRect().right);
+        expect(lastRight, `Delete inside the bar at ${width} px`).toBeLessThanOrEqual((box?.x ?? 0) + (box?.width ?? 0));
+      }
+    });
+
     test('exclude the selected images from the gallery and undo it from the toast', async ({ page, request }) => {
       const { id } = await makeProject(request, `Exclude ${lang}`);
       const ids = await addImages(request, id, 6, 'ex');

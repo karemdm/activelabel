@@ -192,6 +192,11 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
 .sel-bar .bulk-class .ipk-value { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* a long class name ends in an ellipsis; the list shows it whole */
 .bulk-preview { min-width: 0; flex: 1 1 12rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }   /* the sentence wraps, never cut (#1681) */
 .bulk-preview:empty { display: none; }   /* no sentence yet: its 12rem basis does not push the class and Apply onto a line of their own, the bar keeps one line from 1280 px (#4339) */
+@media (max-width: 1360px) {   /* with the filters column beside it the bar has about 690 px at 1280: tighter gaps and padding keep every control on one line, in pt too (#4398) */
+  .gf-main > .sel-bar, .gf-main > .sel-bar .sel-actions, .gf-main > .sel-bar .sel-buttons, .gf-main > .sel-bar .bulk-class { gap: var(--space-1); }
+  .gf-main > .sel-bar .btn.small { padding-inline: 8px; }
+  .gf-main > .sel-bar .sel-export-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* Export keeps its download icon, its title and its name for screen readers: the word returns from 1361 px */
+}
 .bulk-notice { margin-top: var(--space-3); }
 .bulk-notice[hidden] { display: none; }
 .bulk-conflicts { padding: var(--space-3); background: var(--danger-soft); border: 1px solid var(--danger); border-radius: var(--radius-md); }

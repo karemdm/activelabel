@@ -43,7 +43,7 @@ export function drawSelection(step) {
       rare.length > 1 ? moreMenu(rare) : null,
       /* before Delete, as Export of the selection bar of the Continuous Learning (#4178): the word alone, the count is in the
          bar and the title says the whole (#4339) */
-      el('button', { type: 'button', class: 'btn small', id: 'gallery-export', title: tn('gal.export_n', n), onclick: () => openSelectionExport(step) }, icon('download', 14), t('gal.export_go')),
+      el('button', { type: 'button', class: 'btn small', id: 'gallery-export', title: tn('gal.export_n', n), onclick: () => openSelectionExport(step) }, icon('download', 14), el('span', { class: 'sel-export-word' }, t('gal.export_go'))),
       el('button', { type: 'button', class: 'btn small danger-outline sel-delete', id: 'gallery-delete', 'aria-label': tn('gal.delete_n', n), title: tn('gal.delete_n', n), onclick: once(() => deleteSelected(step)) }, icon('trash', 16))));
 }
 /** The × at the start of the bar: it clears the selection, as Esc does.
