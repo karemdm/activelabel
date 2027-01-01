@@ -54,10 +54,20 @@ def test_noise_has_no_group(dataset):
 
 def test_with_the_embeddings_the_app_can_sort_by_similarity(dataset):
     vectors = np.array([[1.0, 0.0], [0.99, 0.05], [0.0, 1.0], [0.5, 0.5]])
-    sf.publish(dataset, result(["i0", "i1", "i2", "gone"], [0, 0, 1, 0]), vectors)
+    saved = (["i0", "i1", "i2", "i3"], vectors)
+    sf.publish(dataset, result(["i0", "i1", "i2", "gone"], [0, 0, 1, 0]), saved)
     assert sf.SIMILAR_KEY in dataset.list_brain_runs()
     first = dataset.match(fo.ViewField("image_id") == "i0").first().id
     nearest = dataset.sort_by_similarity(first, k=2, brain_key=sf.SIMILAR_KEY).values("image_id")
     assert nearest[0] == "i0" and nearest[1] == "i1"
     sf.publish(dataset, result(["i0", "i1"], [0, 0]))  # a map without embeddings drops the old index
     assert sf.SIMILAR_KEY not in dataset.list_brain_runs()
+
+
+def test_each_image_gets_its_own_embedding_whatever_the_order_of_the_saved_rows(dataset):
+    saved = (["i2", "i1", "i0"], np.array([[0.0, 1.0], [0.99, 0.05], [1.0, 0.0]]))
+    sf.publish(dataset, result(["i0", "i1", "i3"], [0, 0, 1]), saved)  # i3 has no saved embedding
+    index = dataset.load_brain_results(sf.SIMILAR_KEY)
+    ids = dict(zip(dataset.values("id"), dataset.values("image_id"), strict=True))
+    vector_of = {ids[sid]: row.tolist() for sid, row in zip(index.sample_ids, index.embeddings, strict=True)}
+    assert vector_of == {"i0": [1.0, 0.0], "i1": pytest.approx([0.99, 0.05])}

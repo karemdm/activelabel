@@ -209,6 +209,23 @@ def test_publish_keeps_only_a_code_when_the_database_did_not_answer(monkeypatch,
     assert similarity_job._publish(SimpleNamespace(id=1), None, tmp_path, {}) == "fiftyone_unavailable"
 
 
+def test_publish_sends_the_embeddings_with_their_ids_and_only_those_of_the_map_model(monkeypatch, tmp_path):
+    """#4315: FiftyOne matches each point to its own row; another model's rows are not sent at all."""
+    sent = []
+    monkeypatch.setattr(similarity_job.push, "sync_dataset", lambda *args: "dataset")
+    monkeypatch.setattr(similarity_job, "load_annotations", lambda folder: {})
+    monkeypatch.setattr(similarity_job.similarity_fiftyone, "publish", lambda *args: sent.append(args[2]))
+    store = similarity.SimilarityStore(tmp_path)
+    store.update(backbone="dinov2_small")
+    store.save_vectors(["b", "a"], np.eye(2, 4, dtype=np.float32), "dinov2_small")
+    assert similarity_job._publish(SimpleNamespace(id=1), None, tmp_path, {}) == ""
+    ids, vectors = sent[0]
+    assert ids == ["b", "a"] and vectors.shape == (2, 4)
+    store.save_vectors(["b", "a"], np.eye(2, 4, dtype=np.float32), "dinov2_base")  # saved, then cancelled
+    similarity_job._publish(SimpleNamespace(id=1), None, tmp_path, {})
+    assert sent[1] is None
+
+
 class ServerSelectionTimeoutError(Exception):
     """Stands for pymongo's error of a database that did not answer (named as pymongo names it)."""
 

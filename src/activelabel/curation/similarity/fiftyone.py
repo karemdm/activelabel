@@ -20,14 +20,17 @@ GROUP_FIELD = "similarity_group"
 SIMILAR_KEY = "activelabel_similar"  # the similarity index of the App (sort by similarity, #613)
 
 
-def publish(dataset: fo.Dataset, result: dict[str, Any], vectors: np.ndarray | None = None) -> int:
+def publish(
+    dataset: fo.Dataset, result: dict[str, Any], embeddings: tuple[list[str], np.ndarray] | None = None
+) -> int:
     """Write the map and the groups of ``result`` into the dataset, replacing the previous ones.
 
     Args:
         dataset: The project's FiftyOne dataset (samples carry ``image_id``).
         result: The map (see :func:`activelabel.images.similarity_index.build_map`).
-        vectors: The embeddings, one row per image of ``result["points"]["ids"]``; with them the dataset also
-            gets the similarity index :data:`SIMILAR_KEY`.
+        embeddings: ``(ids, vectors)``, the saved embeddings and the image of each row; with them the dataset
+            also gets the similarity index :data:`SIMILAR_KEY`. Each point takes the row of its own image, by
+            id (#4315); a point whose image has no row is left out of the index.
 
     Returns:
         How many samples were placed on the map (images no longer in the dataset are left out).
@@ -57,12 +60,30 @@ def publish(dataset: fo.Dataset, result: dict[str, Any], vectors: np.ndarray | N
         brain_key=BRAIN_KEY,
         progress=False,
     )
-    if vectors is not None:
-        fob.compute_similarity(
-            dataset.select(sample_ids, ordered=True),
-            embeddings=np.asarray(vectors)[rows],
-            backend="sklearn",
-            brain_key=SIMILAR_KEY,
-            progress=False,
-        )
+    if embeddings is not None:
+        _index(dataset, [points["ids"][i] for i in rows], sample_of, embeddings)
     return len(rows)
+
+
+def _index(
+    dataset: fo.Dataset, image_ids: list[str], sample_of: dict[str, str], embeddings: tuple[list[str], Any]
+) -> None:
+    """Write the similarity index :data:`SIMILAR_KEY` of the images that have a saved embedding.
+
+    Args:
+        dataset: The project's FiftyOne dataset.
+        image_ids: The images placed on the map.
+        sample_of: Sample id of each image id of the dataset.
+        embeddings: ``(ids, vectors)``: the saved embeddings and the image of each row.
+    """
+    row_of = {image_id: n for n, image_id in enumerate(embeddings[0])}
+    indexed = [image_id for image_id in image_ids if image_id in row_of]
+    if not indexed:
+        return
+    fob.compute_similarity(
+        dataset.select([sample_of[image_id] for image_id in indexed], ordered=True),
+        embeddings=np.asarray(embeddings[1])[[row_of[image_id] for image_id in indexed]],
+        backend="sklearn",
+        brain_key=SIMILAR_KEY,
+        progress=False,
+    )
