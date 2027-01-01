@@ -89,6 +89,9 @@ for (const { lang, locale, other } of LANGS) {
       await expect(info).toHaveText(tr(lang, 'grid.range', { from: 61, to: 70, total: 70 }));
       await page.locator(`${GALLERY} .thumb input[type="checkbox"]`).first().check();
       await expect(page.locator('#gallery-selection')).toContainText(tr(lang, 'cur.selected_one', { n: 1 }));
+      // the selection bar keeps one line from 1280 px (#4339)
+      await page.setViewportSize({ width: 1280, height: 800 });
+      expect((await page.locator('#gallery-selection').boundingBox())?.height).toBeLessThan(70);
 
       // to another step and back: the page and the mark are where they were
       await page.locator('.step[data-step="curation"]').click();
