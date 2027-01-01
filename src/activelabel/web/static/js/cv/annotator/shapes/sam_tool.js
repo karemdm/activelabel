@@ -59,6 +59,7 @@ export const MODEL_NAMES = { [SAM_MODEL]: 'shapes.sam_network_sam21', mobilesam:
  * @property {number[][]} points The points, `[x, y, 1|0]`.
  * @property {number[]|null} box The box.
  * @property {*} gesture The press in progress.
+ * @property {boolean} tracing Whether the chosen mask is being turned into polygons (a second Enter waits, #4363).
  * @property {any[]} candidates The masks.
  * @property {number} chosen The chosen one.
  * @property {number} simplify The simplification.
@@ -127,7 +128,7 @@ function render(s) {
   }, maskCanvas(c.mask, 'sam-thumb-mask', crop), el('span', {}, t(candidateName(i, many))))));
   const mask = s.candidates[s.chosen];
   ui.warning.hidden = !(mask && mask.area > MOST_OF_IMAGE);
-  /** @type {HTMLButtonElement} */ (ui.accept).disabled = !mask;
+  /** @type {HTMLButtonElement} */ (ui.accept).disabled = !mask || s.tracing;
   /** @type {HTMLInputElement} */ (ui.slider).disabled = !mask;   // the outline detail applies to a mask kept
   const prompt = s.points.length > 0 || !!s.box;
   /** @type {HTMLButtonElement} */ (ui.discard).disabled = !prompt;
@@ -378,23 +379,30 @@ async function decode(s) {
 }
 
 /**
- * Turns the chosen mask into polygons of the current class, in one change.
+ * Turns the chosen mask into polygons of the current class, in one change. While the outline is traced a second
+ * accept does nothing, and Esc, Discard or another prompt drop it (#4363, as Continuous Learning's sam-keep.js
+ * `keepAsPolygon`: `tracing` and the number of the prompt).
  * @param {SamState} s The state.
  * @returns {Promise<boolean>} Whether polygons were added.
  */
 async function accept(s) {
   const mask = s.candidates[s.chosen];
   const name = s.refine?.label.label ?? s.o.currentClass();
-  if (!mask || !name) return false;
+  if (!mask || !name || s.tracing) return false;
   const image = s.o.image();
+  const mine = s.asked;
+  s.tracing = true;
+  render(s);
   let objects;
   try {
     ({ objects } = await s.o.api.outline(mask.mask, s.simplify));
   } catch (err) {
-    fail(s, err);
+    s.tracing = false;
+    if (mine === s.asked) fail(s, err); else render(s);
     return false;
   }
-  if (image !== s.o.image()) return false;
+  s.tracing = false;
+  if (image !== s.o.image() || mine !== s.asked) { render(s); return false; }
   if (!objects.length) { s.phase = 'error'; s.message = t('shapes.sam_nothing'); render(s); return false; }
   const labels = s.o.labels();
   const place = s.refine && labels[s.refine.place] === s.refine.label ? s.refine.place : -1;   // the suggestion is still there, unchanged
@@ -429,6 +437,7 @@ function clear(s) {
   s.box = null;
   s.candidates = [];
   s.refine = null;
+  s.gesture = null;   // a press on the image left behind asks nothing (#4363)
   s.asked += 1;
   if (s.phase === 'decoding' || (s.phase === 'error' && s.ready.has(s.o.image() ?? ''))) s.phase = 'ready';
   paint(s);
@@ -453,7 +462,7 @@ function down(s, event) {
   }
   const at = pointOnImage(event, s.o.canvas.layer('labels'));
   if (!at) return false;
-  s.gesture = { id: event.pointerId, screen: [event.clientX, event.clientY], at, positive: event.button === 0 && !event.altKey, dragging: false };
+  s.gesture = { id: event.pointerId, screen: [event.clientX, event.clientY], at, positive: event.button === 0 && !event.altKey, dragging: false, box: s.box };
   return true;
 }
 
@@ -486,6 +495,17 @@ function up(s, event) {
   else if (!(s.box && s.box[2] > s.box[0] && s.box[3] > s.box[1])) s.box = null;
   paint(s);
   decode(s);
+}
+
+/**
+ * The press is cut short: the box goes back to the one the candidates were asked for (#4363).
+ * @param {SamState} s The state.
+ */
+function cancelPress(s) {
+  if (!s.gesture) return;
+  s.box = s.gesture.box;
+  s.gesture = null;
+  paint(s);
 }
 
 /**
@@ -538,7 +558,7 @@ function listen(s) {
   listenWhileConnected(element, [   // the canvas leaving the page takes them off the window
     ['pointermove', (/** @type {PointerEvent} */ e) => move(s, e)],
     ['pointerup', (/** @type {PointerEvent} */ e) => up(s, e)],
-    ['pointercancel', () => { s.gesture = null; s.box = null; paint(s); }],
+    ['pointercancel', () => cancelPress(s)],
     ['keydown', (/** @type {KeyboardEvent} */ e) => { if (key(s, e)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true],
   ]);
 }
@@ -564,7 +584,7 @@ function listen(s) {
  */
 export function createSamTool(o) {
   /** @type {SamState} */
-  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, asking: false, job: null, timer: 0, loaded: null, warmTimer: 0, warmTries: 0, warming: false, asked: 0, points: [], box: null, gesture: null, candidates: [], chosen: 0, simplify: SIMPLIFY, refine: null, engines: [], nextShown: false, ui: {} };
+  const s = { o, on: false, phase: 'idle', message: '', ready: new Set(), consented: false, asking: false, job: null, timer: 0, loaded: null, warmTimer: 0, warmTries: 0, warming: false, asked: 0, points: [], box: null, gesture: null, tracing: false, candidates: [], chosen: 0, simplify: SIMPLIFY, refine: null, engines: [], nextShown: false, ui: {} };
   s.ui = panel(s);
   listen(s);
   warmUp(s);
