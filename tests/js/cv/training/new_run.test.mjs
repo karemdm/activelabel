@@ -201,7 +201,7 @@ test('a patience that cannot be reached in the epochs is said at its field and h
     assert.equal(start.disabled, false, 'a patience below the epochs is fine');
     type('tr-p-epochs', '5');
     assert.equal(document.getElementById('tr-p-patience').getAttribute('aria-invalid'), 'true');
-    assert.match(dialog.textContent, /The patience \(5 epochs\) can never be reached in 5 epochs/);
+    assert.match(dialog.textContent, /The patience \(5\) can never be reached in a training of 5/);
     assert.equal(start.disabled, true);
     type('tr-p-patience', '2');
     assert.equal(start.disabled, false, 'lowering it clears the problem');

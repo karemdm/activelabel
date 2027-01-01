@@ -68,7 +68,7 @@ test('Restore puts the project back, says so with a link to it, and reads the li
     section.querySelector('[data-act="restore"]').click();
     await settle();
     const note = document.querySelector('.toast');
-    assert.match(note.textContent, /Project "Cats" restored/);
+    assert.match(note.textContent, /Project “Cats” restored/);
     assert.equal(note.querySelector('a').getAttribute('href'), '/projects/1');
     assert.match(section.textContent, /The Trash is empty/);
     assert.equal(document.activeElement, section.querySelector('h2'), 'the keyboard stays in the section');
@@ -85,7 +85,7 @@ test('a name another project took is asked again, proposing a free one', async (
     const back = s.restoreProject(CATS);
     await settle();
     const dlg = document.querySelector('dialog[open]');
-    assert.match(dlg.textContent, /Another project is now called "Cats"/);
+    assert.match(dlg.textContent, /Another project is now called “Cats”/);
     assert.equal(dlg.querySelector('input').value, 'Cats (2)');
     submit(dlg);
     assert.deepEqual(await back, { id: 1, name: 'Cats (2)' });
@@ -122,7 +122,7 @@ test('Delete for good asks first, then deletes and reads the list again', async 
     section.querySelector('[data-act="delete-for-good"]').click();
     await settle();
     const dlg = document.querySelector('dialog[open]');
-    assert.match(dlg.textContent, /Delete "Cats" for good\?.*\(2\.0 kB\).*cannot be undone/s);
+    assert.match(dlg.textContent, /Delete “Cats” for good\?.*\(2\.0 kB\).*cannot be undone/s);
     const ok = [...dlg.querySelectorAll('button')].find((b) => b.textContent === 'Delete for good');
     assert.equal(ok.disabled, true, 'the name is typed to delete for good (#2367)');
     const input = dlg.querySelector('input');
@@ -131,7 +131,7 @@ test('Delete for good asks first, then deletes and reads the list again', async 
     assert.equal(ok.disabled, false);
     submit(dlg);
     await settle();
-    assert.match(document.querySelector('.toast').textContent, /Project "Cats" deleted for good/);
+    assert.match(document.querySelector('.toast').textContent, /Project “Cats” deleted for good/);
     assert.deepEqual([...section.querySelectorAll('[data-trash] strong')].map((n) => n.textContent), ['Dogs']);
     assert.equal(document.activeElement, section.querySelector('[data-act="restore"]'), 'the focus goes to the next row');
   });
@@ -192,7 +192,7 @@ test('a long Trash has a search, pages and a select box on each row (#2367)', as
     assert.deepEqual([...section.querySelectorAll('[data-trash] strong')].map((n) => n.textContent), ['Cats 10', 'Cats 12', 'Cats 14', 'Cats 16', 'Cats 18']);
     search.value = 'zebra';
     search.dispatchEvent(new window.Event('input'));
-    assert.match(section.querySelector('[data-trash-none]').textContent, /No project in the Trash matches "zebra"/);
+    assert.match(section.querySelector('[data-trash-none]').textContent, /No project in the Trash matches “zebra”/);
     section.querySelector('[data-act="search-clear"]').click();
     assert.equal(section.querySelectorAll('[data-trash]').length, 20);
   });

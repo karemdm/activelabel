@@ -17,8 +17,8 @@ test('an error with a known code is translated by its error.<code> key, with the
 
 test('busy_training names the job that holds the queue (its kind translated, going on: #4035) and the project', () => {
   const data = { code: 'busy_training', params: { job: 'similarity', project: 'Flores QA' } };
-  assert.equal(en.errorMessage(data, 409), 'Wait for "Computing the map" in Flores QA to finish, or cancel it.');
-  assert.equal(pt.errorMessage(data, 409), 'Espere "Calculando o mapa" em Flores QA terminar, ou cancele.');
+  assert.equal(en.errorMessage(data, 409), 'Wait for “Computing the map” in Flores QA to finish, or cancel it.');
+  assert.equal(pt.errorMessage(data, 409), 'Espere “Calculando o mapa” em Flores QA terminar, ou cancele.');
 });
 
 test('numbers in params follow the language number format', () => {

@@ -31,7 +31,7 @@ test('the next page shows the deleted project once, with Undo and the link to th
   u.rememberDeleted({ trash: '4-20261223T101500000000', name: 'Birds', extra: 'x' });
   await withApi({}, async () => {
     const note = u.showDeletedToast(() => {});
-    assert.match(note.textContent, /Project "Birds" moved to the Trash\.\s*Undo\s*Open Trash/);
+    assert.match(note.textContent, /Project “Birds” moved to the Trash\.\s*Undo\s*Open Trash/);
     assert.equal(note.querySelector('a').getAttribute('href'), '/settings#trash');
     const actions = note.querySelector('.toast-actions');
     assert.ok(actions && actions.querySelector('[data-act="undo-delete"]') && actions.querySelector('a'), 'Undo and the link are buttons on their own line, apart from the sentence (#2367)');
@@ -48,7 +48,7 @@ test('Undo restores the project and the reloaded page says it is back', async ()
     note.querySelector('[data-act="undo-delete"]').click();
     await settle();
     assert.equal(reloads, 1);
-    assert.match(u.showDeletedToast().textContent, /Project "Birds" restored/);
+    assert.match(u.showDeletedToast().textContent, /Project “Birds” restored/);
   });
   assert.deepEqual(asked, ['POST /api/trash/4-20261223T101500000000/restore']);
 });
@@ -62,7 +62,7 @@ test('on the page itself, Undo says the project is back at once and reads the li
     await settle();
     assert.equal(reads, 1);
     assert.equal(document.querySelector('[data-act="undo-delete"]'), null, 'the "moved to the Trash" toast goes with the Undo');
-    assert.match(document.querySelector('.toast.success:last-child, .toast:last-child').textContent, /Project "Birds" restored/);
+    assert.match(document.querySelector('.toast.success:last-child, .toast:last-child').textContent, /Project “Birds” restored/);
     assert.equal(u.showDeletedToast(), null, 'nothing is kept for another page');
   });
 });

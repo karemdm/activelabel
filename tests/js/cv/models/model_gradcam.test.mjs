@@ -88,7 +88,7 @@ test('the dialog draws the finished maps of this model and closes', async () => 
   document.body.appendChild(trigger);
   const gx = mod.openGradcam({ projectId: 1, model: { number: 2 }, trigger });
   await settle();
-  assert.equal(gx.dlg.querySelector('h2').textContent, 'Heat maps of model m2');
+  assert.equal(gx.dlg.querySelector('h2').textContent, 'Heat maps of m2');
   assert.equal(gx.grid.querySelectorAll('figure').length, 3);
   assert.ok(gx.actions.querySelector('[data-act="start"]'));
   assert.equal(gx.actions.querySelector('[data-act="cancel"]'), null);
@@ -119,7 +119,7 @@ test('maps of another model are not shown; a running job of another model is nam
   assert.equal(gx.grid.children.length, 0);
   gx.state = { status: 'running', model: 5, done: 1, total: 4 };
   mod.draw(gx);
-  assert.match(gx.status.textContent, /from model m5/);
+  assert.match(gx.status.textContent, /from m5/);
   assert.ok(gx.actions.querySelector('[data-act="cancel"]'));
   assert.equal(gx.actions.querySelector('[data-act="start"]'), null);
   gx.dlg.close();

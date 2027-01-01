@@ -41,7 +41,7 @@ function serverWith(items) {
 }
 
 test('#3984: the source of the selection names the search', () => {
-  assert.equal(searchSource('dog'), 'Search "dog"');
+  assert.equal(searchSource('dog'), 'Search “dog”');
   assert.equal(TOP_MATCHES, 20);
 });
 

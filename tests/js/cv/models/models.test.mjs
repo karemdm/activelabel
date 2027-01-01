@@ -169,7 +169,7 @@ test('a model card offers Evaluate and shows the result across the row, with the
     'md.eval_started': 'Started', 'queue.waiting': 'Waiting', 'queue.position': 'Waiting · #{n}', 'md.eval_cancel': 'Cancel', 'tr.metric.accuracy': 'Accuracy', 'tr.metric.macro_f1': 'Macro F1',
     'md.eval_classes': 'Classes', 'md.eval_class': 'Class', 'md.eval_support_images': 'Images', 'md.eval_open_fo': 'Open', 'md.eval_fo_hint': '{key}',
     'tr.metric.precision': 'P', 'tr.metric.recall': 'R', 'tr.metric.f1': 'F1', 'tr.confusion': 'Confusion', 'tr.confusion_help': 'Rows', 'tr.actual_vs_pred': 'R/P',
-    'md.gradcam_aria': 'Heat maps of model m{n}',
+    'md.gradcam_aria': 'Heat maps of m{n}',
   }, 'en');
   const shown = [];
   const tabs = [];
@@ -211,7 +211,7 @@ test('a model card offers Evaluate and shows the result across the row, with the
     assert.match(first.textContent, /Evaluation of m1/);
     assert.equal(second.querySelector('[data-act="evaluate"]').textContent, 'Evaluate');
     assert.ok(second.querySelector('[data-act="gradcam"]'), 'a classifier trained here offers heat maps (#959)');
-    assert.equal(second.querySelector('[data-act="gradcam"]').getAttribute('aria-label'), 'Heat maps of model m2', 'each button names its model (#1763)');
+    assert.equal(second.querySelector('[data-act="gradcam"]').getAttribute('aria-label'), 'Heat maps of m2', 'each button names its model (#1763)');
     assert.equal(first.querySelector('[data-act="gradcam"]'), null, 'the server does not offer them: no heat maps');
     first.querySelector('[data-act="eval-worst"]').click();
     assert.deepEqual(shown, [[['x', 'y'], 1]]);

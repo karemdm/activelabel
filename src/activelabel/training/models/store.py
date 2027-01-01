@@ -413,7 +413,7 @@ class ModelStore:
             if existing.get("run") == run_number:
                 raise ModelError(
                     "run_already_saved",
-                    f"This training run is already saved as model m{existing['number']}.",
+                    f"This training run is already saved as m{existing['number']}.",
                     model=existing["number"],
                 )
 

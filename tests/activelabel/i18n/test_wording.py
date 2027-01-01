@@ -196,3 +196,10 @@ def test_single_quotes_are_not_used_double_ranges_say_to_and_pt_has_no_english_g
             assert "0..1" not in text, (lang, key)
     assert "(custom)" not in " ".join(_messages("pt").values())
     assert '"both"' in _messages("pt")["error.direction_invalid"]
+
+
+def test_a_model_is_named_m_n_without_the_word_model_before_it():
+    """No text says "modelo m2" or "model m2": the name is enough, as in Continuous Learning (#4042)."""
+    for lang in ("pt", "en"):
+        text = " ".join(_messages(lang).values())
+        assert not re.search(r"\bmodel(o)? m\{", text, re.I), lang
