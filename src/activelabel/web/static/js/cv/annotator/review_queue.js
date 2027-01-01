@@ -357,10 +357,12 @@ export const predictionsOf = (labels) => pendingIndexes(labels).map((index) => (
  * @param {object} [page] Which images to ask for (default: the first page).
  * @param {number} [page.offset] The images to skip.
  * @param {number} [page.limit] The most to return.
+ * @param {string} [page.after] Instead of `offset`, the `next` of the page read before: the page starts after it, so
+ *   the images answered meanwhile skip none of the rest (#4371).
  * @returns {string} The API path.
  */
-export function reviewPath(projectId, scope, { offset = 0, limit = REVIEW_PAGE } = {}) {
-  const q = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+export function reviewPath(projectId, scope, { offset = 0, limit = REVIEW_PAGE, after = '' } = {}) {
+  const q = new URLSearchParams(after ? { after, limit: String(limit) } : { offset: String(offset), limit: String(limit) });
   if (scope.task !== null) q.set('task', String(scope.task));
   if (scope.job !== null) q.set('job', String(scope.job));
   if (scope.round != null) q.set('round', String(scope.round));

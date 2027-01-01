@@ -71,11 +71,11 @@ function editorOf(project, editor) {
  * Asks for one page of the queue of the review, with the counts of the whole queue.
  * @param {number} projectId The project.
  * @param {{task: number|null, job: number|null, round?: number|null, ids?: string[]}} scope The queue.
- * @param {number} [offset] The images to skip.
- * @returns {Promise<{items: import('../cv/annotator/review_queue.js').ReviewItem[], total: number, models: string[],
+ * @param {string} [after] The `next` of the page read before; left out: the first page.
+ * @returns {Promise<{items: import('../cv/annotator/review_queue.js').ReviewItem[], total: number, next?: string, models: string[],
  *   suggested?: Record<string, number>, origins?: Record<string, {number: number, arch: string, version: number|null}>, scores: Array<[string|null, string, number, number]>, classes: string[], task: string, batch?: number, suggestions?: number}>} The answer.
  */
-export const loadReview = (projectId, scope, offset = 0) => api('GET', reviewPath(projectId, scope, { offset }));
+export const loadReview = (projectId, scope, after = '') => api('GET', reviewPath(projectId, scope, { after }));
 
 /**
  * Builds the screen and its state once the project and the queue are read.
@@ -140,7 +140,7 @@ function build(root, project, review, scope, back) {
   if (a.scope.batch) { a.bar.setBatch(0); a.decide.setConfirm(true); }   // opened on the labels accepted in a batch
   if (a.items.length) go(a, first >= 0 ? first : 0);
   else showNothing(a);   // nothing waits: the screen stays, with the empty state in the image area (#4074)
-  loadRest(a);
+  loadRest(a, review.next);
   refreshFacets(a);
   return a;
 }
@@ -214,22 +214,26 @@ async function refined(a, labels, place) {
 
 /**
  * Reads the pages of the queue after the first, one after the other, and shows each as it comes ("N of M" until the
- * last). A newer queue (another scope, a reload) stops it.
- * @param {object} a The state.
+ * last). A newer queue (another scope, a reload) stops it. Each page starts after the last image read, not at a count:
+ * the images answered meanwhile leave the queue of the server without skipping any of the rest (#4371).
+ * @param {any} a The state.
+ * @param {string} [next] The `next` of the first page.
  */
-async function loadRest(a) {
+async function loadRest(a, next = '') {
   const mine = (a.loads += 1);
-  while (a.items.length < a.total) {
+  let after = next;
+  while (a.items.length < a.total && after) {
     a.bar.setLoaded(a.items.length, a.total);
     let page;
     try {
-      page = await loadReview(a.project.id, a.scope, a.items.length);
+      page = await loadReview(a.project.id, a.scope, after);
     } catch (err) {
       if (mine === a.loads) toastError(err);
       return;
     }
     if (mine !== a.loads) return;
     if (!page.items.length) break;
+    after = page.next ?? '';
     a.items.push(...page.items);
     drawQueue(a);
   }
@@ -675,7 +679,7 @@ async function reloadQueue(a, scope) {
   refreshUnsent(a);
   refreshFacets(a);
   if (!a.items.length) { showNothing(a); return; }
-  loadRest(a);
+  loadRest(a, review.next);
   await go(a, 0);
 }
 
