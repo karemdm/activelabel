@@ -7,7 +7,7 @@ from typing import Any
 
 from activelabel.labels.model import Label
 from activelabel.sync.cvat.attributes import AttributeMap
-from activelabel.sync.cvat.shapes import bounding_box, labels_to_cvat, shape_to_label
+from activelabel.sync.cvat.shapes import bounding_box, labels_to_cvat, moved_shape, shape_to_label
 
 TRACKABLE = ("rectangle", "polygon", "points")  # shape types that tracks read/write
 INTERPOLATED = ("rectangle", "points")  # types CVAT interpolates linearly between keyframes
@@ -340,7 +340,7 @@ def write_tracks(
             current = shown.get(frame)
             spec = (specs or {}).get(tr["label_id"])
             old = shape_to_label(current[0], lb.label, w, h, spec) if current else None
-            keyframe = {k: v for k, v in shapes[0].items() if k not in _NOT_TRACK_FIELDS}
+            keyframe = _keyframe(shapes[0], current[0] if current else None, frame, w, h, spec)
             changed = old is None or not _same_geometry(old, lb)
             if attrs is not None and shapes[0]["label_id"] == tr["label_id"]:
                 lid = tr["label_id"]
@@ -369,6 +369,27 @@ def write_tracks(
             first_group += 1
         tracks.append(_new_track(head, keys, count, attrs))
     return plain
+
+
+def _keyframe(
+    new: dict[str, Any], shown: dict[str, Any] | None, frame: int, w: int, h: int, spec: int | None
+) -> dict[str, Any]:
+    """The keyframe written for an edited label: only the geometry changes, as for a plain shape.
+
+    Args:
+        new: The shape built from the edited label.
+        shown: What the track shows on that frame (a keyframe or an interpolated shape), or None.
+        frame: Index of the frame.
+        w: Width of the frame in pixels.
+        h: Height of the frame in pixels.
+        spec: Id of the :data:`~activelabel.sync.cvat.attributes.VISIBILITY` attribute of the label, or None.
+
+    Returns:
+        The keyframe: ``occluded``, ``z_order``, ``rotation`` (when the box was only moved) and attributes
+        come from ``shown`` (:func:`~activelabel.sync.cvat.shapes.moved_shape`), the geometry from ``new``.
+    """
+    base = new if shown is None else {**moved_shape(shown, new, w, h, spec), "frame": frame, "outside": False}
+    return {k: v for k, v in base.items() if k not in _NOT_TRACK_FIELDS and k != "id"}
 
 
 def _apply_edits(

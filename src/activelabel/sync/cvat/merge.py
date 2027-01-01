@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
-from activelabel.annotations import links
 from activelabel.exporting.masks import cvat_mask_fits
 from activelabel.labels.attributes import AttributeSpec, for_class
 from activelabel.labels.keypoints import cvat_skeleton_svg
@@ -15,8 +14,10 @@ from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat.attributes import AttributeMap, attribute_spec, visibility_of
 from activelabel.sync.cvat.shapes import (
     ELEMENT_FIELDS,
+    SAME_SHAPE,
     class_aliases,
     labels_to_cvat,
+    moved_shape,
     same_class,
     seen_points,
     shape_to_label,
@@ -27,7 +28,6 @@ from activelabel.sync.cvat.tracks import TRACKABLE
 #: Shape types read into the project: those of tracks and masks (a polygon with holes, #1663).
 CONVERTED = (*TRACKABLE, "mask")
 
-SAME_SHAPE = links.TOLERANCE  # relative to the image side: shapes closer than this are the same shape
 MATCH_IOU = 0.5  # an edited shape is the old one of the same class and type that overlaps it more than this
 ACTIONS = ("delete", "update", "create")  # order of the PATCH requests of a write
 KINDS = ("tags", "shapes", "tracks")
@@ -145,8 +145,9 @@ def _edited(
 ) -> dict[str, Any]:
     """The old shape with the geometry (and project attribute values) of the new one; the rest is kept.
 
-    The geometry is taken as :func:`_moved` says. With ``attrs`` the values of the project attributes are
-    the new shape's too, the other attributes of the old shape stay (:meth:`AttributeMap.merged`).
+    The geometry is taken as :func:`~activelabel.sync.cvat.shapes.moved_shape` says. With ``attrs`` the
+    values of the project attributes are the new shape's too, the other attributes of the old shape stay
+    (:meth:`AttributeMap.merged`).
 
     Args:
         old: A shape CVAT has.
@@ -159,78 +160,13 @@ def _edited(
     Returns:
         A copy of ``old`` with the geometry of ``new``.
     """
-    moved = _moved(old, new, w, h, spec)
+    moved = moved_shape(old, new, w, h, spec)
     if attrs is None:
         return moved
     kept = attrs.merged(
         old.get("label_id"), moved.get("attributes") or [], new.get("label_id"), new.get("attributes") or []
     )
     return {**moved, "attributes": kept}
-
-
-def _moved(
-    old: dict[str, Any], new: dict[str, Any], w: int, h: int, spec: int | None = None
-) -> dict[str, Any]:
-    """The old shape with the geometry of the new one: id, attributes, occluded, z_order... are kept.
-
-    A skeleton takes the points of the new one part by part (:func:`_edited_skeleton`). Points also take
-    the visibility of the new shape (``occluded`` and the :data:`VISIBILITY` attribute;
-    the other attributes are kept). A turned rectangle whose enclosing box was only moved (same size
-    within :data:`SAME_SHAPE`) is moved and keeps its turn. When the box was resized there is no honest
-    way to turn it back: the rectangle becomes the new axis-aligned box (``rotation`` 0), which is what
-    the person drew.
-
-    Args:
-        old: A shape CVAT has.
-        new: The shape built from the edited label.
-        w: Width of the frame in pixels.
-        h: Height of the frame in pixels.
-        spec: Id of the :data:`VISIBILITY` attribute of the label, or None.
-
-    Returns:
-        A copy of ``old`` with the geometry of ``new``.
-    """
-    if old.get("type") == "skeleton":
-        return _edited_skeleton(old, new)
-    if old.get("type") == "points":
-        others = [a for a in old.get("attributes") or [] if spec is None or a.get("spec_id") != spec]
-        mine = [a for a in new.get("attributes") or [] if spec is not None and a.get("spec_id") == spec]
-        return {
-            **old,
-            "points": new["points"],
-            "occluded": bool(new.get("occluded")),
-            "attributes": others + mine,
-        }
-    if old.get("type") != "rectangle" or not old.get("rotation"):
-        return {**old, "points": new["points"]}
-    seen, box = seen_points(old), [float(v) for v in new["points"]]
-    same_w = abs((seen[2] - seen[0]) - (box[2] - box[0])) / max(w, 1) <= SAME_SHAPE
-    same_h = abs((seen[3] - seen[1]) - (box[3] - box[1])) / max(h, 1) <= SAME_SHAPE
-    if not (same_w and same_h):
-        return {**old, "points": box, "rotation": 0}
-    dx, dy = box[0] - seen[0], box[1] - seen[1]
-    pts = [float(v) for v in old["points"]]
-    return {**old, "points": [v + (dx if i % 2 == 0 else dy) for i, v in enumerate(pts)]}
-
-
-def _edited_skeleton(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
-    """The old skeleton with the points of the new one: each element keeps its id and attributes.
-
-    Args:
-        old: A skeleton CVAT has.
-        new: The skeleton built from the edited label.
-
-    Returns:
-        A copy of ``old`` whose elements have the points, ``occluded`` and ``outside`` of ``new`` (and only
-        the fields of a skeleton element, :data:`ELEMENT_FIELDS`).
-    """
-    fresh = {el.get("label_id"): el for el in new.get("elements") or []}
-    elements = []
-    for el in old.get("elements") or []:
-        src = fresh.pop(el.get("label_id"), None)
-        changed = {**el, **{k: src[k] for k in ("points", "occluded", "outside")}} if src is not None else el
-        elements.append({k: v for k, v in changed.items() if k in ELEMENT_FIELDS})
-    return {**old, "elements": elements + list(fresh.values())}
 
 
 def _visible(task: Task, label: Label) -> bool:
