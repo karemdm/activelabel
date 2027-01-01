@@ -14,7 +14,7 @@ from dataset_cases import (
 )
 
 from activelabel.datasets.groups import Group, build_groups
-from activelabel.datasets.placement import assign, whole_counts
+from activelabel.datasets.placement import assign, keep_each_class, whole_counts
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -196,3 +196,58 @@ def test_a_count_stops_the_placing_once_the_part_reaches_it(count):
     cut = _pool_and_test(groups, enough=("pool", count))
     assert len(cut["pool"]) == min(count, len(full["pool"]))
     assert cut["pool"] == full["pool"][: len(cut["pool"])]  # the same groups, in the same order
+
+
+def multi_label(seed):
+    """128 images with 1 to 4 classes each out of 80, Zipf weights (the case of #4437)."""
+    rng = random.Random(seed)
+    names = [f"c{k}" for k in range(80)]
+    weights = [1 / (k + 1) for k in range(80)]
+    images = [f"i{n:03d}" for n in range(128)]
+    classes_of = {i: set(rng.choices(names, weights, k=rng.randint(1, 4))) for i in images}
+    return images, classes_of
+
+
+def test_every_class_keeps_a_training_image_in_a_multi_label_split():
+    lost = 0
+    for seed in range(50):
+        images, classes_of = multi_label(seed)
+        out = assign(build_groups(images, {}, {}, classes_of), SHARES, random.Random(seed), rest="train")
+        trained = {c for g in out["train"] for c in g.classes}
+        lost += len({c for s in classes_of.values() for c in s} - trained)
+        placed = sorted(i for gs in out.values() for g in gs for i in g.images)
+        assert placed == images  # nothing lost nor repeated
+    assert lost == 0
+
+
+def test_the_smallest_group_holding_a_lost_class_goes_back_to_train():
+    big = Group(["v1", "v2", "v3"], Counter({"a": 3, "b": 1}))
+    small = Group(["w1"], Counter({"b": 1}))
+    other = Group(["z1"], Counter({"b": 1}))
+    out = {"train": [Group(["x"], Counter({"a": 1}))], "val": [big, small], "test": [other]}
+    keep_each_class(out, "train", set(), ["train", "val", "test"])
+    assert small in out["train"] and out["val"] == [big] and out["test"] == [other]
+
+
+def test_a_pinned_group_never_moves_back_to_train():
+    classes_of = {"old": {"b"}, "n1": {"a"}, "n2": {"a"}}
+    groups = build_groups(list(classes_of), {}, {}, classes_of)
+    old = next(g for g in groups if g.images == ["old"])
+    out = assign(
+        [g for g in groups if g is not old], SHARES, random.Random(0), "train", pinned={"val": [old]}
+    )
+    assert old in out["val"]
+    assert all("b" not in g.classes for g in out["train"])
+
+
+def test_with_folds_a_class_never_lives_in_one_fold_only():
+    lost = 0
+    folds = {str(n): 0.2 for n in range(5)}
+    for seed in range(50):
+        images, classes_of = multi_label(seed)
+        out = assign(build_groups(images, {}, {}, classes_of), folds, random.Random(seed))
+        count = Counter(c for gs in out.values() for g in gs for c in set(g.classes))  # groups per class
+        for gs in out.values():
+            held = Counter(c for g in gs for c in set(g.classes))
+            lost += sum(1 for c, n in held.items() if n == count[c] and n > 1)
+    assert lost == 0
