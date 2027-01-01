@@ -97,7 +97,17 @@ function join(s, place) {
 }
 
 /**
- * Shows the labels of an image. The same image while a nudge waits or a polygon is dragged keeps what is on screen.
+ * Lets a drag go without handing anything over, and takes its listeners off the window.
+ * @param {PolygonEditorState} s The state.
+ */
+function dropDrag(s) {
+  for (const [type, fn] of s.drag?.listeners ?? []) window.removeEventListener(type, fn);
+  s.drag = null;
+}
+
+/**
+ * Shows the labels of an image. The same image while a nudge waits or a polygon is dragged keeps what is on screen;
+ * the same image shown again (a save answered) keeps the polygon in progress and the polygons joined to merge (#4365).
  * @param {PolygonEditorState} s The state.
  * @param {object[]} labels The labels.
  * @param {{key?: string|null, size?: {width?: number, height?: number}|null, selected?: number|null}} [o] The image
@@ -109,17 +119,17 @@ function show(s, labels, o = {}) {
   if ((s.pending !== null || s.drag) && key === s.key) return;
   flush(s);
   const same = key === s.key;
-  s.drawer.cancel();
-  s.joined.clear();
+  if (!same) s.drawer.cancel();
+  dropDrag(s);
   s.labels = labels;
   s.key = key;
   s.size = o.size ?? null;
-  s.drag = null;
   const wanted = o.selected !== undefined ? o.selected : same ? s.selected : null;
   const before = s.selected;
   const vertex = same && wanted === s.selected ? s.vertex : null;
   s.selected = wanted !== null && labels[wanted] && hasRings(/** @type {any} */ (labels[wanted])) ? wanted : null;
   s.vertex = s.selected !== null && vertex && allRings(/** @type {any} */ (labels[s.selected]))[vertex.ring]?.[vertex.index] ? vertex : null;
+  for (const place of [...s.joined]) if (!same || s.selected !== before || !labels[place] || !hasRings(/** @type {any} */ (labels[place]))) s.joined.delete(place);
   render(s);
   if (s.selected !== before || !same) s.onSelect(s.selected);
 }
@@ -320,8 +330,7 @@ function onMove(s, event) {
 function onUp(s, event, keep) {
   const d = s.drag;
   if (!d || d.pointer !== event.pointerId) return;
-  s.drag = null;
-  for (const [type, fn] of d.listeners) window.removeEventListener(type, fn);
+  dropDrag(s);
   if (keep && (d.moved || d.inserted)) commit(s, withAllRings(s.labels, d.place, d.now));
   else if (d.moved || d.inserted) { if (d.inserted) s.vertex = null; render(s); }
 }

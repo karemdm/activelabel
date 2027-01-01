@@ -376,3 +376,53 @@ test('#3337: Shift + click adds a polygon to the selection to merge, a second on
   editor.select(null);
   assert.deepEqual(editor.selection(), []);
 });
+
+test('#4365: a save answered on the same image keeps the polygon in progress and the polygons joined to merge', () => {
+  const { canvas, editor, changes } = make();
+  pointer('pointerdown', polys(canvas).find((n) => n.dataset.place === '0'), 30, 30);
+  pointer('pointerup', window, 30, 30);
+  pointer('pointerdown', polys(canvas).find((n) => n.dataset.place === '1'), 150, 50, { shiftKey: true });
+  editor.show(LABELS, { key: 'a', size: { width: 200, height: 100 } });
+  assert.deepEqual(editor.selection(), [0, 1], 'the polygons to merge stay');
+  editor.setTool('polygon');
+  pointer('pointerdown', canvas.element, 20, 10);
+  pointer('pointerdown', canvas.element, 100, 10);
+  editor.show(LABELS, { key: 'a', size: { width: 200, height: 100 } });
+  assert.equal(editor.status.textContent, '2 vertices', 'the vertices placed stay');
+  pointer('pointerdown', canvas.element, 60, 80);
+  key('Enter');
+  assert.equal(changes.length, 1);
+  assert.deepEqual(changes[0].labels.at(-1).polygons, [[[0.1, 0.1], [0.5, 0.1], [0.3, 0.8]]]);
+});
+
+test('#4365: another image lets the polygon in progress and the joined polygons go', () => {
+  const { canvas, editor } = make();
+  pointer('pointerdown', polys(canvas).find((n) => n.dataset.place === '0'), 30, 30);
+  pointer('pointerup', window, 30, 30);
+  pointer('pointerdown', polys(canvas).find((n) => n.dataset.place === '1'), 150, 50, { shiftKey: true });
+  editor.setTool('polygon');
+  pointer('pointerdown', canvas.element, 20, 10);
+  editor.show(LABELS, { key: 'b', size: { width: 200, height: 100 } });
+  assert.deepEqual(editor.selection(), []);
+  assert.equal(editor.status.textContent, 'Start a cat');
+});
+
+test('#4365: a polygon dragged when another image shows leaves no listener on the window', () => {
+  const { canvas, editor, changes } = make();
+  const added = [];
+  const removed = [];
+  const { addEventListener: add, removeEventListener: remove } = window;
+  window.addEventListener = function spyAdd(type, fn, ...rest) { added.push(type); return add.call(this, type, fn, ...rest); };
+  window.removeEventListener = function spyRemove(type, fn, ...rest) { removed.push(type); return remove.call(this, type, fn, ...rest); };
+  try {
+    pointer('pointerdown', polys(canvas).find((n) => n.dataset.place === '0'), 30, 30);
+    editor.show(LABELS, { key: 'b', size: { width: 200, height: 100 } });
+  } finally {
+    window.addEventListener = add;
+    window.removeEventListener = remove;
+  }
+  assert.deepEqual(removed.sort(), added.sort(), 'each listener of the drag is taken off');
+  pointer('pointermove', window, 90, 90);
+  pointer('pointerup', window, 90, 90);
+  assert.equal(changes.length, 0, 'the release on the other image moves nothing');
+});
