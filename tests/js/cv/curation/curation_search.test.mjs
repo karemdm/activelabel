@@ -91,3 +91,35 @@ test('#3984: an empty box does not search', async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.ok(!asked.some((a) => a.startsWith('POST')));
 });
+
+test('a search that fails says why and selects nothing; one model has no picker; a refused start is reported', async () => {
+  const one = { default: 'clip_vit_b32', map: '', options: [BACKBONES.options[0]] };
+  let mode = 'failed';
+  globalThis.fetch = async (url, init = {}) => {
+    const path = String(url);
+    let body = {};
+    if (path.includes('/text-search/backbones')) body = one;
+    else if (path.includes('/text-search') && init.method === 'POST') {
+      if (mode === 'refused') return { ok: false, status: 400, text: async () => JSON.stringify({ message: 'no' }) };
+      body = { id: 'j1', status: 'queued' };
+    } else if (path.includes('/text-search')) body = { search: { status: 'failed', error: 'boom', asked_backbone: 'clip_vit_b32' } };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const got = [];
+  const started = [];
+  const search = curationSearch({ projectId: 1, task: () => null, onResults: async (ids) => { got.push(ids); }, jobStarted: (j) => started.push(j.id) });
+  document.body.replaceChildren(search.node);
+  await search.load();
+  assert.equal(search.node.querySelector('#cur-search-model'), null, 'one model: nothing to choose');
+  search.node.querySelector('#cur-search-text').value = 'cat';
+  search.node.dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await until(() => started.length === 1);
+  await until(() => !search.node.querySelector('.cur-search-line').hidden);
+  assert.deepEqual(got, []);
+  search.leave();
+  mode = 'refused';
+  search.node.querySelector('#cur-search-text').value = 'cat';
+  search.node.dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(started.length, 1, 'a refused start starts no job');
+});

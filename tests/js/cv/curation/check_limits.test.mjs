@@ -164,3 +164,98 @@ test('#4124: the form is drawn again only when its check, charts, limits or task
   assert.notEqual(checkLimitsSig('dark', SUMMARY), checkLimitsSig('dark', { ...SUMMARY, thresholds: { dark: 41 } }));
   assert.notEqual(checkLimitsSig('dark', SUMMARY, 1), checkLimitsSig('dark', SUMMARY, 2));
 });
+
+test('sliderSpan: with no range the span follows the value, a whole limit is rounded down, a chart that ends below the start widens', () => {
+  assert.deepEqual(sliderSpan(5, undefined, null), { min: 0, max: 10, step: 0.01 }, 'no range, no chart: twice the value');
+  assert.deepEqual(sliderSpan(0, [], { min: 0, max: 10, step: 2 }), { min: 0, max: 2, step: 2 }, 'an empty chart gives one step');
+  assert.deepEqual(sliderSpan(5.7, [0, 9.9], { min: 0, max: 20, whole: true }), { min: 0, max: 9, step: 1 }, 'whole limits end on a whole number');
+  assert.deepEqual(sliderSpan(1, [0, 0], { min: 5, max: 9, step: 1 }), { min: 5, max: 6, step: 1 }, 'a span that would be empty gets one step');
+  assert.equal(sliderText(3, 0.5), '3');
+});
+
+test('histogram: a chart without edges has no axis labels, and a narrow span shows four decimals', () => {
+  const bare = histogram('brightness', { counts: [2, 1] }, { dark: 1 });
+  assert.equal(bare.querySelectorAll('line').length, 0);
+  assert.deepEqual([...bare.querySelectorAll('.hist-axis span')].map((s) => s.textContent), ['', '', '']);
+  const narrow = histogram('embedding', { counts: [1], edges: [0, 0.05] }, {});
+  assert.deepEqual([...narrow.querySelectorAll('.hist-axis span')].map((s) => s.textContent), ['0', '0.025', '0.05']);
+  assert.ok(histogram('brightness', { counts: [] }, {}).querySelector('svg'), 'no bins: still a figure');
+});
+
+test('the line of a limit hides when the slider leaves the chart, and comes back', () => {
+  const form = checkLimitsForm({ key: 'dark', summary: SUMMARY, projectId: 1, saved: () => {} });
+  const slider = form.querySelector('input[name="dark"]');
+  const line = form.querySelector('line.hist-limit');
+  form.querySelector('figure').dataset.edges = '[1000, 2000]';
+  slider.value = '100';
+  slider.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(line.style.display, 'none');
+  form.querySelector('figure').dataset.edges = '[0, 200]';
+  slider.value = '100';
+  slider.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(line.style.display, '');
+  line.remove();
+  slider.dispatchEvent(new window.Event('input', { bubbles: true }));
+});
+
+test('a limit without a chart, or with a partner that is not a number, keeps its own span', () => {
+  const noChart = checkLimitsForm({ key: 'small', summary: { thresholds: { min_side: 64 }, limit_ranges: {}, histograms: {} }, projectId: 1, saved: () => {} });
+  assert.equal(noChart.querySelector('figure'), null);
+  assert.equal(noChart.querySelector('input[name="min_side"]').value, '64');
+  const alone = checkLimitsForm({ key: 'bright', summary: { thresholds: { bright: 220 }, histograms: { brightness: { counts: [1], edges: [0, 255] } } }, projectId: 1, saved: () => {} });
+  assert.equal(alone.querySelector('input[name="bright"]').min, '0', 'no Dark to stop at');
+  assert.equal(alone.querySelector('details'), null, 'no advanced limit, no Advanced');
+  const empty = checkLimitsForm({ key: 'odd_aspect', summary: { thresholds: { max_aspect: 3 }, histograms: { aspect: { counts: [], edges: [] } } }, projectId: 1, saved: () => {} });
+  assert.equal(empty.querySelector('figure'), null);
+});
+
+test('Save limits shows the error of the server, and a contradictory pair opens Advanced on its field', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => ({ ok: false, status: 400, text: async () => JSON.stringify({ message: 'Too high' }) });
+  const form = checkLimitsForm({ key: 'blurry', summary: SUMMARY, projectId: 1, task: 2, saved: () => {} });
+  document.body.appendChild(form);
+  const submit = () => form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+  try {
+    submit();
+    await wait();
+    assert.notEqual(form.querySelector('[role="alert"]').hidden, true);
+    assert.ok(form.querySelector('[role="alert"]').textContent.length > 0, 'the message of the server is shown');
+    form.querySelector('details').open = false;
+    form.querySelector('[name="blur_floor"]').value = '500';
+    form.querySelector('[name="blur_floor"]').dispatchEvent(new window.Event('input', { bubbles: true }));
+    submit();
+    await wait();
+    assert.equal(form.querySelector('details').open, true, 'the field at fault under Advanced is shown');
+    form.querySelector('[name="blur_floor"]').value = '10';
+    form.querySelector('[name="blur_ceiling"]').value = 'abc';
+    submit();
+    await wait();
+    assert.equal(form.querySelector('[name="blur_ceiling"]').getAttribute('aria-invalid'), 'true');
+  } finally {
+    globalThis.fetch = real;
+    form.remove();
+  }
+});
+
+test('a failed read of the charts of the pairs leaves the sliders alone, and a chart already there is kept', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('offline'); };
+  try {
+    const form = checkLimitsForm({ key: 'near_duplicate', summary: SUMMARY, projectId: 1, saved: () => {} });
+    await wait();
+    assert.equal(form.querySelectorAll('figure').length, 0);
+    assert.equal(form.querySelectorAll('input[type="range"]').length, 2);
+  } finally {
+    globalThis.fetch = real;
+  }
+  globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(String(url).includes('pair-histograms') ? { phash: { counts: [1], edges: [0, 1] }, embedding: { counts: [0, 0], edges: [0, 1, 2] } } : {}) });
+  try {
+    const withChart = { ...SUMMARY, histograms: { phash: { counts: [3], edges: [-0.5, 10.5] } } };
+    const form = checkLimitsForm({ key: 'near_duplicate', summary: withChart, projectId: 1, saved: () => {} });
+    await wait();
+    assert.equal(form.querySelectorAll('figure[data-chart="phash"]').length, 1, 'not drawn twice');
+    assert.equal(form.querySelector('figure[data-chart="embedding"]'), null, 'all-zero bins: no chart');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
