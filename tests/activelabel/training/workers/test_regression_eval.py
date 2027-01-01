@@ -40,7 +40,17 @@ def test_a_target_without_spread_or_values_is_safe(scores):
         "std_pred": 0.0,
     }
     assert scores._one_target([], []) == empty
-    assert scores._one_target([5.0, 5.0], [5.0, 6.0])["r2"] == 0.0  # R² is not defined: 0
+    assert scores._one_target([5.0, 5.0], [5.0, 6.0])["r2"] is None  # R² is not defined
+
+
+def test_a_target_without_variation_stays_out_of_the_mean_r2(scores):
+    overall, per_target = scores.overall_scores(
+        [[1, 3], [2, 3], [3, 3]], [[1.1, 3], [2, 2.9], [2.9, 3]], ["a", "b"]
+    )
+    assert per_target["b"]["r2"] is None
+    assert overall["r2"] == pytest.approx(per_target["a"]["r2"])
+    assert overall["mae"] == pytest.approx((per_target["a"]["mae"] + per_target["b"]["mae"]) / 2)
+    assert scores.overall_scores([[3], [3]], [[3], [2]], ["b"])[0]["r2"] == 0.0  # no R² at all
 
 
 def test_sample_points_keeps_at_most_the_limit(scores):

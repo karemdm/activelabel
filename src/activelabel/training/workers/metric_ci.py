@@ -199,36 +199,57 @@ def regression_ci(
         score: the worker's metric of ``(truth, predicted)`` rows.
 
     Returns:
-        See :func:`bootstrap`; a draw where a target with values has none is discarded.
+        See :func:`bootstrap`; a draw where a target with values has none is discarded, and for ``r2`` also a
+        draw where a target whose values vary in the test part has only one value (its R² is not defined
+        there, #4316).
     """
     rows, preds = list(truth), list(predicted)
     known = np.array([[v is not None for v in row] for row in rows], dtype=bool).reshape(len(rows), -1)
+    values = np.array([[0.0 if v is None else float(v) for v in row] for row in rows], dtype=float)
+    values = values.reshape(known.shape)
     required = known.any(axis=0)
-    return bootstrap(len(rows), partial(_regression_statistic, rows, preds, known, required, score), metric)
+    varying = _varies(values, known) if metric == "r2" else np.zeros_like(required)
+    need = (rows, preds, known, values, required, varying)
+    return bootstrap(len(rows), partial(_regression_statistic, need, score), metric)
+
+
+def _varies(values: np.ndarray, known: np.ndarray) -> np.ndarray:
+    """Which targets take more than one value.
+
+    Args:
+        values: ``(images, targets)``: the real values (anything where there is none).
+        known: ``(images, targets)``: where an image has a value.
+
+    Returns:
+        ``(targets,)`` booleans.
+    """
+    low = np.where(known, values, np.inf).min(axis=0, initial=np.inf)
+    high = np.where(known, values, -np.inf).max(axis=0, initial=-np.inf)
+    return high > low
 
 
 def _regression_statistic(
-    rows: list[Sequence[float | None]],
-    preds: list[Sequence[float]],
-    known: np.ndarray,
-    required: np.ndarray,
+    need: tuple[Any, ...],
     score: Callable[[list[Sequence[float | None]], list[Sequence[float]]], float],
     idx: np.ndarray,
 ) -> float | None:
     """A regression metric of one draw.
 
     Args:
-        rows: real values of each image.
-        preds: predictions of each image.
-        known: ``(images, targets)``: where an image has a value.
-        required: the targets with values in the test part.
+        need: the real values of each image, its predictions, where an image has a value and the values as
+            ``(images, targets)`` arrays, the targets with values in the test part and the ones that must
+            still vary in the draw (see :func:`regression_ci`).
         score: the worker's metric of ``(truth, predicted)`` rows.
         idx: the images of the draw.
 
     Returns:
-        The metric, or None when a target with values has none in the draw.
+        The metric, or None when a target with values has none in the draw, or a target that must vary does
+        not.
     """
+    rows, preds, known, values, required, varying = need
     if not (known[idx].any(axis=0) | ~required).all():
+        return None
+    if varying.any() and not (_varies(values[idx], known[idx]) | ~varying).all():
         return None
     return score([rows[i] for i in idx], [preds[i] for i in idx])
 
