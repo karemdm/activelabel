@@ -70,7 +70,7 @@ export function createNotes(o) {
   n.buttonCount = el('span', { class: 'annot-notes-count num' });
   n.button = el('button', { type: 'button', class: 'btn ghost small annot-note-button', 'aria-keyshortcuts': 'Shift+T', onclick: () => open(n) }, icon('note', 16), n.buttonText, n.buttonCount);
   paint(n);
-  const binding = { id: 'annotator.note', codes: ['KeyT'], shift: true, label: '⇧T', description: () => t('annotator.key_note'), handler: () => open(n) };
+  const binding = { id: 'annotator.note', codes: ['KeyT'], shift: true, label: 'Shift + T', description: () => t('annotator.key_note'), handler: () => open(n) };
   return { element: n.element, button: n.button, show: (meta) => show(n, meta), open: () => open(n), count: () => openOnes(n).length, bindings: [binding] };
 }
 

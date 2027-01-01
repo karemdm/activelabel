@@ -352,11 +352,11 @@ test('the help lists the shortcuts in the groups of Continuous Learning, each ke
     { id: 'x', label: 'X', description: 'Else' }, { id: 'annotator.nudge', label: '←', description: 'Move' },
     { id: 'annotator.resize', label: 'Ctrl+←', description: 'Resize' }, { id: 'annotator.duplicate', label: 'Ctrl+D', description: 'Copy' },
     { id: 'shapes.help_brush_size', label: '[ / ]', description: 'Size' }, { id: 'shapes.help_sam_box', label: 'Drag', description: 'Box' },
-    { id: 'shapes.copy_prev', label: '⇧D', description: 'Copy previous' }, { id: 'annotator.tool_back', label: 'Esc', description: 'Select' },
+    { id: 'shapes.copy_prev', label: 'Shift + D', description: 'Copy previous' }, { id: 'annotator.tool_back', label: 'Esc', description: 'Select' },
     { id: 'annotator.not_here', label: 'N', description: 'Not here' },
   ];  // the keys on the shape keep their own order (#3172): move, resize, copy, delete
   assert.deepEqual(v.helpGroups(rows, 'segmentation').map((g) => [g.title, g.rows.map((r) => r.label)]), [
-    ['General', ['Ctrl+Z', 'Esc']], ['Images', ['D', '⇧D']], ['Classes', ['1–3', 'N']], ['Tools', ['B']], ['Shapes', ['←', 'Ctrl+←', 'Ctrl+D', 'Del', 'Enter']],
+    ['General', ['Ctrl+Z', 'Esc']], ['Images', ['D', 'Shift + D']], ['Classes', ['1–3', 'N']], ['Tools', ['B']], ['Shapes', ['←', 'Ctrl+←', 'Ctrl+D', 'Del', 'Enter']],
     ['Brush and eraser', ['[ / ]']], ['Segment by click', ['Drag']], ['Suggestions', ['A']], ['View', ['F']], ['Other', ['X']],
   ]);
   assert.equal(v.helpGroups(rows, 'detection')[4].title, 'Boxes', 'detection names the group as its tab');

@@ -65,7 +65,7 @@ export function createFlag(o) {
   f.title = el('h3', { class: 'annot-flag-title' });
   f.form = el('div', { class: 'annot-flag-form' }, f.label, el('div', { class: 'annot-flag-row' }, f.note, f.add));
   f.section = el('section', { class: 'annot-flag' }, f.title, f.state, f.form, f.remove);
-  const binding = { id: 'annotator.flag', codes: ['KeyM'], shift: true, label: '⇧M', description: () => t('annotator.key_flag'), handler: () => { void toggle(f); } };
+  const binding = { id: 'annotator.flag', codes: ['KeyM'], shift: true, label: 'Shift + M', description: () => t('annotator.key_flag'), handler: () => { void toggle(f); } };
   return { badge: f.badge, section: f.section, paint: (meta) => paint(f, meta), toggle: () => toggle(f), bindings: [binding] };
 }
 

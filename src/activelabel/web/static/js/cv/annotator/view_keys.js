@@ -145,8 +145,8 @@ function shapeKeys(s) {
   const anyShape = (/** @type {KeyboardEvent} */ e) => onCanvas(e) && s.shapes.labels().length > 0;
   const out = [
     { id: 'annotator.hide', codes: ['KeyH'], label: 'H', description: () => t('annotator.key_hide'), handler: () => { toggleHidden(s); s.pressed = s.now(); } },
-    { id: 'annotator.shape_next', codes: ['Tab'], label: 'Tab', listLabel: 'Tab / ⇧Tab', when: anyShape, description: () => t('annotator.key_tab'), handler: () => stepShape(s, false) },
-    { id: 'annotator.shape_prev', codes: ['Tab'], shift: true, label: '⇧Tab', listLabel: 'Tab / ⇧Tab', when: anyShape, description: () => t('annotator.key_tab'), handler: () => stepShape(s, true) },
+    { id: 'annotator.shape_next', codes: ['Tab'], label: 'Tab', listLabel: 'Tab / Shift + Tab', when: anyShape, description: () => t('annotator.key_tab'), handler: () => stepShape(s, false) },
+    { id: 'annotator.shape_prev', codes: ['Tab'], shift: true, label: 'Shift + Tab', listLabel: 'Tab / Shift + Tab', when: anyShape, description: () => t('annotator.key_tab'), handler: () => stepShape(s, true) },
     { id: 'annotator.tool_back', codes: ['Escape'], label: 'Esc', when: () => s.tool() !== 'select', description: () => t('annotator.key_tool_back'), handler: () => s.pickTool('select') },
   ];
   if (s.task !== 'keypoints') out.push({ id: 'annotator.fill', codes: ['KeyO'], label: 'O', description: () => t('annotator.key_fill'), handler: () => stepFill(s) });
