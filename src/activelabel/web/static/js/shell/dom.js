@@ -157,6 +157,7 @@ export const ICONS = {
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   chart: '<path d="M4 20V4M4 20h16M8 15l4-5 3 3 5-7"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  duplicate: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9M14.5 12v5M12 14.5h5"/>',   // a copy of the selected shape: the copy with a plus, so it is not read as Copy previous beside it
   chevron: '<path d="m6 9 6 6 6-6"/>',
   up: '<path d="m6 15 6-6 6 6"/>',   // move a class up in the settings (#4066), as in the Continuous Learning
   down: '<path d="m6 9 6 6 6-6"/>',

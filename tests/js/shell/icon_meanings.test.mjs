@@ -25,3 +25,9 @@ test('the star says one thing, the current or best model; pre-annotate, suggest,
   assert.match(readFileSync(join(JS, 'cv/annotations/preannotate.js'), 'utf8'), /id: 'pre-start'[^\n]*icon\('wand'/);
   assert.match(readFileSync(join(JS, 'cv/training/training_actions.js'), 'utf8'), /icon\('box', 16\), t\('md\.save'\)/);
 });
+
+test('Duplicate has its own icon, not the copy of Copy previous beside it in the annotator bar', () => {
+  assert.ok(ICONS.duplicate && ICONS.duplicate !== ICONS.copy);
+  assert.match(readFileSync(join(JS, 'cv/annotator/annotator_view.js'), 'utf8'), /annot-duplicate[^\n]*icon\('duplicate'\)/);
+  assert.match(readFileSync(join(JS, 'cv/annotator/shapes/shape_copy.js'), 'utf8'), /annot-copy-prev[^\n]*icon\('copy', 16\)/);
+});
