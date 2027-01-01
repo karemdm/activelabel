@@ -241,3 +241,18 @@ def test_the_queue_in_the_order_uncertain_first_puts_the_hesitant_images_first_p
     assert [i["id"] for i in first["items"] + rest["items"]] == [ids[2], ids[1], ids[0]]
     assert [i["id"] for i in client.get("/api/projects/1/review").json()["items"]] == ids
     assert client.get("/api/projects/1/review?order=useful").status_code == 422
+
+
+def test_4373_accepting_or_rejecting_by_images_leaves_an_excluded_or_unknown_image_alone(tmp_path):
+    client, _state, ids = setup(tmp_path)
+    put(client, ids[0], [guess("cat", 0.9)])
+    put(client, ids[1], [guess("dog", 0.9)])
+    labels_path = client.app.state.activelabel.store.dir(1) / "annotations.json"
+    assert client.post("/api/projects/1/images/exclude", json={"ids": [ids[0]]}).status_code == 200
+    before = labels_path.read_text(encoding="utf-8")
+    for action in ("accept", "reject"):
+        answer = client.post(f"/api/projects/1/preannotations/{action}", json={"images": [ids[0], "nothing"]})
+        assert answer.status_code == 200 and answer.json()["images"] == 0
+    assert labels_path.read_text(encoding="utf-8") == before
+    answer = client.post("/api/projects/1/preannotations/accept", json={"images": [ids[0], ids[1]]})
+    assert answer.json()["images"] == 1

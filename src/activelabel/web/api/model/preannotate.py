@@ -651,7 +651,7 @@ def _reviewed(state: AppState, project_id: int, body: ReviewBody) -> list[str]:
             active images of that scope (the images named narrow it down).
 
     Returns:
-        The image ids: those named, or the images of the task waiting for review.
+        The image ids: the active images among those named, or the images of the task waiting for review.
 
     Raises:
         ApiError: ``task_not_found`` (404) for an unknown task.
@@ -668,7 +668,8 @@ def _reviewed(state: AppState, project_id: int, body: ReviewBody) -> list[str]:
             wanted["ids"] = ",".join(body.images)
         return filtered_ids(state, project_id, wanted)
     if body.images is not None:
-        return list(body.images)  # an image without pre-annotations is left as it is
+        # only active images, as with a score; an image without pre-annotations is left as it is (#4373)
+        return filtered_ids(state, project_id, {"ids": ",".join(body.images)}) if body.images else []
     try:
         return preannotate.unreviewed_images(state.store.dir(project_id), body.task)
     except CodedError as error:
