@@ -256,3 +256,20 @@ def test_4373_accepting_or_rejecting_by_images_leaves_an_excluded_or_unknown_ima
     assert labels_path.read_text(encoding="utf-8") == before
     answer = client.post("/api/projects/1/preannotations/accept", json={"images": [ids[0], ids[1]]})
     assert answer.json()["images"] == 1
+
+
+@pytest.mark.parametrize("order", ["default", "uncertain"])
+def test_4371_the_next_page_starts_after_the_last_image_read_though_images_were_answered(tmp_path, order):
+    client, _state, ids = setup(tmp_path)
+    put(client, ids[0], [guess("cat", 0.9)])
+    put(client, ids[1], [guess("cat", 0.2)])
+    put(client, ids[2], [guess("cat", 0.95), guess("dog", 0.5)])
+    url = f"/api/projects/1/review?order={order}&limit=1"
+    first = client.get(url).json()
+    read = first["items"][0]["id"]
+    answer = client.post("/api/projects/1/preannotations/accept", json={"images": [read]})
+    assert answer.json()["images"] == 1  # answered while the rest of the queue is read
+    rest = client.get(f"{url.replace('limit=1', 'limit=5')}&after={first['next']}").json()
+    assert sorted([read] + [i["id"] for i in rest["items"]]) == sorted(ids), "no image is skipped"
+    assert rest["scores"] == [] and rest["next"].endswith(f":{rest['items'][-1]['id']}")
+    assert client.get(f"{url}&after=nothing").status_code == 422

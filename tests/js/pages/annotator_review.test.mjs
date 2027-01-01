@@ -56,11 +56,13 @@ function serve(task = 'detection', start = null, { linked = false, teaches = fal
       body = { images: taken.length, labels: count, skipped: [], backup: sent.dry_run ? '' : 'x' };
     } else if (url.startsWith('/api/projects/5/review')) {
       const q = new URLSearchParams(url.split('?')[1] ?? '');
-      const offset = Number(q.get('offset') ?? 0);
       const unchecked = Object.entries(labels).filter(([, d]) => d.labels.some((l) => l.source === 'accepted_batch'))
         .map(([id, d]) => ({ id, name: `${id}.png`, width: 40, height: 30, pending: d.labels.filter((l) => l.source === 'accepted_batch').length }));
       const all = q.get('batch') === 'true' ? unchecked : queue();   // #4174: the queue of the labels accepted in a batch
-      body = { items: all.slice(offset, offset + Number(q.get('limit') ?? 500)), total: all.length, offset, scores: scores(), models: ['m1'], classes: ['cat', 'dog'], task, batch: unchecked.length };
+      const order = Object.keys(labels);   // the cursor is the last image read: those answered since skip none (#4371)
+      const offset = q.has('after') ? all.filter((i) => order.indexOf(i.id) <= order.indexOf(q.get('after'))).length : Number(q.get('offset') ?? 0);
+      const page = all.slice(offset, offset + Number(q.get('limit') ?? 500));
+      body = { items: page, total: all.length, offset, next: page.at(-1)?.id ?? '', scores: scores(), models: ['m1'], classes: ['cat', 'dog'], task, batch: unchecked.length };
     }
     else if (url.startsWith('/api/projects/5/images?') && url.includes('facets=true')) {   // the counts of the queue: images per state and per class
       calls.push(`FACETS ${url}`);
@@ -453,7 +455,7 @@ test('a decision made with the mouse never leaves the focus on the page: on the 
   localStorage.removeItem('al-review-threshold:5');
 });
 
-test('#1810: the queue comes a page at a time, says "N of M" while it reads, and holds every image at the end', async () => {
+test('#1810, #4371: the queue comes a page at a time, says "N of M" while it reads, and holds every image at the end, also with one answered meanwhile', async () => {
   const start = {};
   for (let i = 0; i < 502; i += 1) start[`i${i}`] = { labels: [guess('cat', 0.9)], revision: 'r0' };
   const server = serve('detection', start);
@@ -461,7 +463,7 @@ test('#1810: the queue comes a page at a time, says "N of M" while it reads, and
   const held = new Promise((resolve) => { release = resolve; });
   const real = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
-    if (url.includes('/review?offset=500')) await held;
+    if (url.includes('/review?after=')) await held;
     return real(url, options);
   };
   const root = mount();
@@ -472,11 +474,14 @@ test('#1810: the queue comes a page at a time, says "N of M" while it reads, and
   assert.match(loaded.textContent, /500 of 502/);
   assert.match(root.querySelector('.review-all').textContent, /\(502\)/);   // counted over the whole queue
   assert.match(place(root), /1\/ 502/);
+  root.querySelector('.review-decide .review-accept').click();   // i0 answered: it leaves the queue of the server
+  await settle();
   release();
   await settle();
   assert.equal(loaded.hidden, true);
-  assert.equal(root.querySelector('.annot-rows li[aria-posinset]').getAttribute('aria-setsize'), '502');
-  assert.deepEqual(server.calls.filter((c) => c.startsWith('GET /api/projects/5/review')), ['GET /api/projects/5/review?offset=0&limit=500&order=uncertain', 'GET /api/projects/5/review?offset=500&limit=500&order=uncertain'], 'read Uncertain first, the order a review opens in (#4075)');
+  assert.equal(root.querySelector('.annot-rows li[aria-posinset]').getAttribute('aria-setsize'), '501', 'the 501 not reviewed');
+  assert.equal(new Set(screen.items.map((i) => i.id)).size, 502, 'no image skipped after the one answered');
+  assert.deepEqual(server.calls.filter((c) => c.startsWith('GET /api/projects/5/review')), ['GET /api/projects/5/review?offset=0&limit=500&order=uncertain', 'GET /api/projects/5/review?after=i499&limit=500&order=uncertain'], 'read Uncertain first, the order a review opens in (#4075)');
   screen.keys.destroy();
 });
 

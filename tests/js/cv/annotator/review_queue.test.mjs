@@ -92,6 +92,7 @@ test('#1422: rejecting takes the predictions away and leaves the rest', () => {
 test('#1422: the address of the queue carries the task and job', () => {
   assert.equal(q.reviewPath(5, { task: null, job: null }), `/projects/5/review?offset=0&limit=${q.REVIEW_PAGE}`);
   assert.equal(q.reviewPath(5, { task: 2, job: 3 }, { offset: 500, limit: 2 }), '/projects/5/review?offset=500&limit=2&task=2&job=3');
+  assert.equal(q.reviewPath(5, { task: 2, job: null }, { after: '0:499:x' }), `/projects/5/review?after=0%3A499%3Ax&limit=${q.REVIEW_PAGE}&task=2`, '#4371: the next page starts after the last image read');
   assert.equal(q.reviewPath(5, { task: null, job: null, round: 4 }, { limit: 1 }), '/projects/5/review?offset=0&limit=1&round=4');
   assert.equal(q.reviewPath(5, { task: null, job: null, ids: ['a1', 'b2'] }, { limit: 1 }), '/projects/5/review?offset=0&limit=1&ids=a1%2Cb2', 'the images chosen in the gallery are counted alone');
   assert.equal(q.reviewPath(5, { task: 2, job: null, batch: true }, { limit: 1 }), '/projects/5/review?offset=0&limit=1&task=2&batch=true', '#4174: the queue of the labels accepted in a batch');
