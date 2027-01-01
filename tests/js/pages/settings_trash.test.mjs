@@ -262,7 +262,7 @@ test('selecting takes the line of the count, so the list does not move, and a Tr
     const section = document.body.appendChild(s.trashSection());
     await settle();
     const bars = () => section.querySelectorAll('.trash-bar');
-    assert.equal(section.querySelector('#trash-pick-all').parentElement.textContent, 'Select all 2 shown');
+    assert.equal(section.querySelector('#trash-pick-all').parentElement.textContent, 'Select all 2');
     const box = section.querySelector('[data-trash] .trash-pick');
     box.checked = true;
     box.dispatchEvent(new window.Event('change'));

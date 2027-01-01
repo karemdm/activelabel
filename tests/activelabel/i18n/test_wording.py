@@ -212,3 +212,20 @@ def test_the_images_grid_is_called_grid_and_the_tab_is_called_images():
     assert "galeria" not in " ".join(pt.values()).lower()
     assert "gallery" not in " ".join(en.values()).lower()
     assert pt["vclip.open_gallery"] == "Mostrar no grid" and en["vclip.open_gallery"] == "Show in the grid"
+
+
+def test_clearing_a_selection_a_search_or_a_filter_says_clear_as_in_continuous_learning():
+    """ "Limpar seleção", "Limpar a busca", "Limpar este filtro"; "Remover" takes one value out (#4034)."""
+    for lang in ("pt", "en"):
+        messages = _messages(lang)
+        text = " ".join(messages.values())
+        pt_banned = ("Desmarcar (", "Desmarcar todas", "Remover filtros", "Remover busca")
+        for banned in (*pt_banned, "Selecionar os {n} mostrados"):
+            assert banned not in text, (lang, banned)
+        for banned in ("Deselect (", "Unmark all", "Remove filters", "Remove search", "Remove the filter"):
+            assert banned not in text, (lang, banned)
+    pt, en = _messages("pt"), _messages("en")
+    for key in ("gal.clear_n", "mgal.unmark_all", "trash.clear_selection", "ds.tasks_none", "cmp.clear"):
+        assert pt[key].startswith("Limpar seleção") and en[key].startswith("Clear selection"), key
+    assert pt["gal.remove"] == "Remover {name} do filtro"
+    assert en["gal.remove"] == "Remove {name} from the filter"
