@@ -94,3 +94,21 @@ test('a wrong N asks nothing and turns the button off; a refusal is said in the 
   }, true);
   assert.equal(calls.length, 1, 'only the first count, refused');
 });
+
+test('#4386: changing N turns Confirm off at once and Confirm applies the N of the count shown', async () => {
+  const calls = await withServer(async () => {
+    const view = openKeepOneIn({ projectId: 3, ids: ['i1', 'i2', 'i3', 'i4'], done: () => {} });
+    await settle();
+    assert.equal(view.confirm.disabled, false);
+    view.input.value = '2';
+    view.input.dispatchEvent(new window.Event('input'));
+    assert.equal(view.confirm.disabled, true, 'the count of N = 3 no longer describes the field');
+    assert.equal(await applyKeepOneIn(view, () => {}), false, 'nothing is applied before the new count');
+    await recount(view);
+    assert.equal(view.confirm.disabled, false);
+    document.querySelector('dialog').close('ok');
+    await settle();
+  });
+  assert.equal(calls.filter(([, b]) => b && b.apply).length, 1);
+  assert.equal(calls.find(([, b]) => b && b.apply)[1].every, 2);
+});

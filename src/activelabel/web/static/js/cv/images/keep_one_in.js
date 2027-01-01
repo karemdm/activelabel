@@ -26,6 +26,7 @@ const RECOUNT_DELAY = 250;
  * @property {HTMLElement} failure Why the server refused.
  * @property {HTMLButtonElement} confirm The button that excludes.
  * @property {number} left The frames N leaves out (0 until counted).
+ * @property {number|null} counted The N of the count shown, null while it is not (what Confirm applies, #4386).
  * @property {number} token The last count asked (an answer a newer one overtook is dropped).
  */
 
@@ -81,6 +82,7 @@ function paintConfirm(view) {
 export async function recount(view) {
   view.failure.textContent = '';
   view.left = 0;
+  view.counted = null;
   paintConfirm(view);
   const every = everyOf(view.input);
   if (every === null) { view.status.textContent = t('thin.invalid'); return; }
@@ -90,6 +92,7 @@ export async function recount(view) {
     if (mine !== view.token) return;
     view.status.textContent = countText(answer);
     view.left = answer.left_out;
+    view.counted = every;
     paintConfirm(view);
   } catch (err) {
     if (mine === view.token) view.failure.textContent = err.message;
@@ -107,7 +110,7 @@ export function openKeepOneIn(o) {
   const confirm = /** @type {HTMLButtonElement} */ (el('button', { type: 'submit', value: 'ok', class: 'btn primary', 'data-act': 'confirm-thin' }));
   /** @type {KeepView} */
   const view = {
-    projectId: o.projectId, ids: o.ids, input, confirm, left: 0, token: 0,
+    projectId: o.projectId, ids: o.ids, input, confirm, left: 0, counted: null, token: 0,
     status: el('p', { class: 'thin-count', id: 'thin-count', role: 'status' }),
     failure: el('p', { class: 'field-error', role: 'alert' }),
   };
@@ -122,7 +125,13 @@ export function openKeepOneIn(o) {
       view.failure,
       el('div', { class: 'form-actions' }, cancel, confirm))));
   let timer = 0;
-  input.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(() => recount(view), RECOUNT_DELAY); });
+  input.addEventListener('input', () => {
+    view.left = 0;   // the count shown is of the old N: Confirm waits for the new one (#4386)
+    view.counted = null;
+    view.token += 1;   // an answer still on its way is of the old N
+    paintConfirm(view);
+    clearTimeout(timer); timer = window.setTimeout(() => recount(view), RECOUNT_DELAY);
+  });
   dlg.addEventListener('close', () => {
     clearTimeout(timer);
     dlg.remove();
@@ -142,7 +151,7 @@ export function openKeepOneIn(o) {
  * @returns {Promise<boolean>} True when the frames were excluded.
  */
 export async function applyKeepOneIn(view, done) {
-  const every = everyOf(view.input);
+  const every = view.counted;   // the N of the count the person saw, not what the field says now
   if (every === null) return false;
   return excludeWithUndo({
     projectId: view.projectId, done,
