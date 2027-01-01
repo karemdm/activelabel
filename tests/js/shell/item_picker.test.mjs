@@ -138,6 +138,11 @@ test('#1701: an answer to an older search is dropped', async () => {
   picker.close();
 });
 
+test('#4460: the search box is a text field, so one Esc closes the picker even with text typed', () => {
+  const { node } = make({ label: 'Project' });
+  assert.equal(node.querySelector('.ipk-search').getAttribute('type'), 'text');
+});
+
 test('#2016: the label of the search box follows the language (the name of what is picked is a text of its own)', () => {
   const { node } = make({ label: 'Project' });
   document.body.append(node);

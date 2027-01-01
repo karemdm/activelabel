@@ -85,7 +85,7 @@ export function itemPicker(o) {
   p.value = el('span', { class: 'ipk-value' }, p.empty);
   p.button = el('button', { type: 'button', class: 'ipk-btn tip-row', id: `${o.id}-btn`, 'aria-haspopup': 'listbox', 'aria-expanded': 'false', onclick: () => (p.pop.hidden ? open(p) : close(p, true)) },
     el('span', { class: 'ipk-label' }, o.label), p.value, icon('chevron', 16));
-  p.input = el('input', { type: 'search', class: 'ipk-search', id: `${o.id}-search`, role: 'combobox', autocomplete: 'off', 'aria-autocomplete': 'list',
+  p.input = el('input', { type: 'text', class: 'ipk-search', id: `${o.id}-search`, role: 'combobox', autocomplete: 'off', 'aria-autocomplete': 'list',
     'aria-expanded': 'true', 'aria-controls': `${o.id}-list`, 'aria-label': t('item_picker.search', { what: o.label.toLowerCase() }), placeholder: o.placeholder || t('item_picker.search', { what: o.label.toLowerCase() }) });
   p.list = el('ul', { class: 'ipk-list', id: `${o.id}-list`, role: 'listbox', 'aria-label': o.label });
   p.more = el('button', { type: 'button', class: 'btn small ipk-more', hidden: true, onclick: () => loadMore(p) }, t('item_picker.more'));

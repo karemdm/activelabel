@@ -196,7 +196,7 @@ function fillMatches(state, adder, query, mine) {
  * @returns {HTMLElement} The field.
  */
 function searchField(state, adder, id, cls, mine, add) {
-  return el('input', { type: 'search', id: `${id}-q`, class: 'md-map-search', placeholder: t('md.mapping_search'),
+  return el('input', { type: 'text', id: `${id}-q`, class: 'md-map-search', placeholder: t('md.mapping_search'),
     'aria-label': tn('md.mapping_search_label', state.st.categories.length, { cls }), autocomplete: 'off',
     oninput: (e) => fillMatches(state, adder, e.target.value, mine),
     onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } } });

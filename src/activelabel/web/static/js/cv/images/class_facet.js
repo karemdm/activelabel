@@ -81,7 +81,7 @@ export function classFacet(o) {
   };
   const search = o.classes.length >= SEARCH_FROM
     ? el('input', {
-      type: 'search', class: 'gf-search-input gf-class-search', id: 'gf-class-search', autocomplete: 'off', spellcheck: 'false',
+      type: 'text', class: 'gf-search-input gf-class-search', id: 'gf-class-search', autocomplete: 'off', spellcheck: 'false',
       placeholder: t('gal.classes_search'), 'aria-label': t('gal.classes_search'), value: o.ui.query,
       oninput: (e) => { o.ui.query = e.target.value; o.ui.shown = PAGE; paint(); },
     })

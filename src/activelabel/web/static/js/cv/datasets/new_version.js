@@ -272,7 +272,7 @@ function buildTasksAndShares(state) {
  */
 function taskTools(state) {
   if (state.taskBoxes.length < TASKS_TOOLS_FROM) return null;
-  const search = /** @type {HTMLInputElement} */ (el('input', { type: 'search', class: 'bars-search', 'aria-label': t('ds.tasks_search'), placeholder: t('ds.tasks_search') }));
+  const search = /** @type {HTMLInputElement} */ (el('input', { type: 'text', class: 'bars-search', 'aria-label': t('ds.tasks_search'), placeholder: t('ds.tasks_search') }));
   search.addEventListener('input', () => {
     const q = search.value.trim().toLowerCase();
     state.taskBoxes.forEach((li) => { li.hidden = !!q && !(li.dataset.name || '').includes(q); });
