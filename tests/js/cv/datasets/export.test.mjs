@@ -14,6 +14,7 @@ const { downloadFinished, exportFormats, exportRow, exportUrl, formatName } = aw
 setMessages({
   'ds.export': 'Export', 'ds.export_aria': 'Export version {n} as {format}', 'ds.exporting': 'Preparing {format} of v{n}', 'ds.exporting_labels': 'Preparing {format} of v{n}, annotations only', 'ds.export_labels': 'Annotations only', 'ds.export_labels_help': 'help',
   'error.export_images_missing': '{count} images are gone.', 'ds.fmt_class_folders': 'Class folders',
+  'ds.fmt_mot': 'MOT', 'ds.fmt_cvat_video': 'CVAT for video 1.1', 'ds.export_mot_help': 'mot help', 'ds.export_cvat_video_help': 'cvat help',
 }, 'en');
 
 test('a classification export is named by its class folders, not YOLO (#1771)', () => {
@@ -127,4 +128,31 @@ test('#3579: with "Annotations only" ticked the export asks for no images, and u
     globalThis.fetch = real;
   }
   assert.deepEqual(bodies, [{ format: 'coco' }, { format: 'coco', images: false }]);
+});
+
+test('a detection version with frames of a video offers MOT and CVAT for video 1.1 after its formats (#4468)', async () => {
+  const video = { version: 3, type: 'detection', export_formats: CAPABILITIES.detection.export_formats, track_formats: ['mot', 'cvat_video'] };
+  assert.deepEqual(exportFormats(video), ['yolo', 'coco', 'mot', 'cvat_video']);
+  assert.equal(formatName('cvat_video', video), 'CVAT for video 1.1');
+  const buttons = [...exportRow({ projectId: 1 }, video).querySelectorAll('button')];
+  assert.deepEqual(buttons.map((b) => [b.dataset.format, b.textContent, b.getAttribute('title')]), [
+    ['yolo', 'YOLO', null], ['coco', 'COCO', null], ['mot', 'MOT', 'mot help'], ['cvat_video', 'CVAT for video 1.1', 'cvat help'],
+  ]);
+  const plain = exportRow({ projectId: 1 }, { ...video, track_formats: [] });
+  assert.deepEqual([...plain.querySelectorAll('button')].map((b) => b.dataset.format), ['yolo', 'coco']);   // no video: no track format
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    asked.push([url, options.body]);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'j9', kind: 'dataset_export', status: 'queued', params: { number: 3 } }) };
+  };
+  try {
+    const row = exportRow({ projectId: 5, jobStarted: async () => {} }, video);
+    document.body.appendChild(row);
+    row.querySelector('[data-format="cvat_video"]').click();
+    await settle();
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(asked, [['/api/projects/5/datasets/3/export', JSON.stringify({ format: 'cvat_video' })]]);
 });

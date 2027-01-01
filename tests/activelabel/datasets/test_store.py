@@ -11,6 +11,7 @@ from activelabel.core.storage import write_json
 from activelabel.datasets import store as store_module
 from activelabel.datasets.plan import fingerprint
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.exporting.tracks import TRACK_FORMATS
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import Label, load_annotations, save_annotations
 from activelabel.workspace.projects import ProjectStore
@@ -34,6 +35,7 @@ def test_store_versions_immutable_numbering_and_incomplete(tmp_path):
     assert "labels" not in store.get(1) and sum(store.get(1)["sizes"].values()) == 30
     assert store.get(1)["export_formats"] == ["yolo", "coco"]  # the formats of its task (#1915)
     assert store.get(1)["single_class"] is False  # its YOLO export is not a folder per class
+    assert store.get(1)["track_formats"] == []  # no frame of a video: no MOT nor CVAT for video (#4468)
     # numbers are never reused, even after deleting the newest
     store.delete(2)
     assert store.create(plan(pdir, project))["version"] == 3
@@ -164,6 +166,8 @@ def test_summary_keeps_the_video_report(tmp_path):
     store = DatasetStore(pdir)
     made = store.create(plan(pdir, project))
     assert made["videos"][0]["split"] and store.versions()[0]["videos"] == made["videos"]
+    assert store.versions()[0]["track_formats"] == list(TRACK_FORMATS)  # what the export writes (#4468)
+    assert store_module.TRACK_FORMATS == TRACK_FORMATS
     assert any(w["code"] == "video_split" for w in made["warnings"])
 
 
