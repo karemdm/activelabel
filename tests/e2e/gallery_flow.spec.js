@@ -158,6 +158,12 @@ for (const { lang, locale, other } of LANGS) {
       await page.keyboard.press('Escape');
       await expect(page.locator('#gallery-selection')).toBeHidden();
       await expect(top).toHaveAttribute('data-act', 'all');
+      /* #4426: and from anywhere else on the page, with the focus out of the grid */
+      await top.click();
+      await expect(page.locator('#gallery-selection')).toBeVisible();
+      await page.locator('#gallery-filters').click({ position: { x: 2, y: 2 } });
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#gallery-selection')).toBeHidden();
     });
 
     test('exclude the selected images from the gallery and undo it from the toast', async ({ page, request }) => {

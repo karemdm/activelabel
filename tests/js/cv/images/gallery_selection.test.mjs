@@ -16,7 +16,7 @@ if (!proto.close) {
   };
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { clearSelection, drawSelection, knownTags, openSelectionTags, rareActions, refreshDataSteps } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_selection.js');
+const { clearOnPageEscape, clearSelection, drawSelection, knownTags, openSelectionTags, rareActions, refreshDataSteps } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_selection.js');
 
 /** A step whose grid has `ids` selected out of `total` images. */
 function makeStep(ids, total) {
@@ -237,4 +237,44 @@ test('#4178: Export N selected sits before Delete and opens the export dialog', 
   exportBtn.click();
   assert.ok(document.querySelector('.sel-export-dialog'));
   document.querySelector('.sel-export-dialog').close();
+});
+
+test('#4426: Esc clears the selection from anywhere on the page, but not in a text field, with a dialog or menu open, or once the grid took it', () => {
+  const step = makeStep(['a', 'b'], 2);
+  step.grid.node = document.createElement('div');
+  const field = document.createElement('input');
+  const outside = document.createElement('button');
+  document.body.append(step.grid.node, field, outside);
+  clearOnPageEscape(step);
+  const press = (target, opts = {}) => {
+    const e = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...opts });
+    target.dispatchEvent(e);
+    return e;
+  };
+  press(field);
+  assert.equal(step.grid.selected.size, 2, 'typing in a field keeps the selection');
+  const menu = document.createElement('button');
+  menu.setAttribute('aria-haspopup', 'menu');
+  menu.setAttribute('aria-expanded', 'true');
+  document.body.append(menu);
+  press(outside);
+  assert.equal(step.grid.selected.size, 2, 'an open menu takes Esc first');
+  menu.remove();
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('open', '');
+  document.body.append(dialog);
+  press(outside);
+  assert.equal(step.grid.selected.size, 2, 'an open dialog takes Esc first');
+  dialog.remove();
+  const taken = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  taken.preventDefault();
+  outside.dispatchEvent(taken);
+  assert.equal(step.grid.selected.size, 2, 'a key already handled is left alone');
+  const e = press(outside);
+  assert.equal(step.grid.selected.size, 0);
+  assert.equal(e.defaultPrevented, true);
+  step.grid.selected = new Set(['a']);
+  step.grid.node.remove();
+  press(outside);
+  assert.equal(step.grid.selected.size, 1, 'a gallery that left the page no longer listens');
 });

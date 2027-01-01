@@ -15,7 +15,7 @@ import { newTaskDialog } from './new_task.js';
 import { drawTasks, initTasksTab, loadTasks } from './tasks_tab.js';
 import { toastTaskChanged } from './tasks_table.js';
 import { taskOpening } from './task_open.js';
-import { drawSelection, refreshDataSteps } from './gallery_selection.js';
+import { clearOnPageEscape, drawSelection, refreshDataSteps } from './gallery_selection.js';
 import { drawFilter, filterFromUrl, filterToUrl, searchFromUrl, searchToUrl, setFilter } from './task_filter.js';
 import { galleryFromSearch, galleryToUrl, splitKey, splitOf } from './gallery_address.js';
 import { savedFilters } from './saved_filters.js';
@@ -61,6 +61,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {*} exploreCard The card that leads to the map.
  * @property {HTMLElement} excludedNote The note shown when every image is excluded.
  * @property {boolean} [popstateBound] Whether the listener of the browser's Forward is set (once per step).
+ * @property {boolean} [escBound] Whether the Esc listener of the page is set (once per step, #4426).
  * @property {HTMLElement} excludedLink The button of the view controls that opens the Excluded tab while some images are (it
  *   takes a place that already exists, so excluding the first image moves nothing).
  * @property {any[]} versions The dataset versions, newest first.
@@ -363,6 +364,7 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     step.saved.load();   // a saved filter the address names is applied once the list is read
     const reading = Promise.allSettled([loadTasks(step), step.grid.reload(shown.page)]);   // the step shows a skeleton until both answered (#1103)
     reading.then(() => { openFromLink(step); step.offerClassFolders(); });   // the jobs may have been read before the project was   // once the page of the grid is there, the window can turn through it
+    if (!step.escBound) { step.escBound = true; clearOnPageEscape(step); }   // Esc clears the selection from anywhere on the page (#4426)
     if (!step.popstateBound) {   // once per step, however many times it is reloaded
       step.popstateBound = true;
       const onPop = () => {
