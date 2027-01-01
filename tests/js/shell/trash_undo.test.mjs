@@ -31,7 +31,7 @@ test('the next page shows the deleted project once, with Undo and the link to th
   u.rememberDeleted({ trash: '4-20261223T101500000000', name: 'Birds', extra: 'x' });
   await withApi({}, async () => {
     const note = u.showDeletedToast(() => {});
-    assert.match(note.textContent, /Project “Birds” moved to the Trash\.\s*Undo\s*Open Trash/);
+    assert.match(note.textContent, /Project “Birds” moved to the trash\.\s*Undo\s*Open Trash/);
     assert.equal(note.querySelector('a').getAttribute('href'), '/settings#trash');
     const actions = note.querySelector('.toast-actions');
     assert.ok(actions && actions.querySelector('[data-act="undo-delete"]') && actions.querySelector('a'), 'Undo and the link are buttons on their own line, apart from the sentence (#2367)');

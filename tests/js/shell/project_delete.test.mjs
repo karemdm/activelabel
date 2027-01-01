@@ -19,8 +19,8 @@ const IMPACT = { images: 120, annotated: 80, labels: 340, tasks: 1, videos: 0, v
 
 test('the text counts what goes to the trash with the project, with singular and plural, and the size', () => {
   const text = deleteText('Birds', IMPACT);
-  assert.match(text, /“Birds” goes to the Trash with what it holds: 120 images, 340 annotations, 1 task, 2 split versions, 4 training runs, 2 saved models, the FiftyOne dataset\. You can restore it/);
-  assert.match(text, /its 1\.4 GB on disk are freed only when you delete it for good\. 1 export ready to download is removed\.$/)
+  assert.match(text, /“Birds” goes to the trash with what it holds: 120 images, 340 annotations, 1 task, 2 split versions, 4 training runs, 2 saved models, the FiftyOne dataset\. You can restore it/);
+  assert.match(text, /its 1\.4 GB on disk are freed only when you delete it for good\. 1 export ready to download is deleted\.$/)
   assert.doesNotMatch(text, /Type the project name/, 'the name is typed only to delete for good (#2367)');
   assert.doesNotMatch(text, /video/, 'what is not there is not listed');
   assert.match(deleteText('Empty', { ...IMPACT, images: 0, labels: 0, tasks: 0, versions: 0, runs: 0, models: 0, exports: 0, fiftyone: false }), /no images yet/);

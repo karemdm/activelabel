@@ -424,7 +424,7 @@ test('#1775: the first and only delete dialog names the finished runs that used 
     await panel.mount();
     await pickDelete();
     const dlg = document.querySelector('dialog[open]');
-    assert.match(dlg.querySelector('p').textContent, /removed for good.*7 training runs used this version \(#2, #10, #11, #12, #13, …\)/);
+    assert.match(dlg.querySelector('p').textContent, /deleted for good.*7 training runs used this version \(#2, #10, #11, #12, #13, …\)/);
     assert.equal(dlg.querySelector('button[type="submit"]').textContent, en['ds.delete_used_confirm']);
     dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));   // confirming sends the request inside the dialog
     await settle();
