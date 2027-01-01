@@ -67,7 +67,7 @@ import { createToolOptions } from '../cv/annotator/shapes/tool_options.js';
 import { createImageTune } from '../cv/annotator/image_tune.js';
 import { createShapeCopy } from '../cv/annotator/shapes/shape_copy.js';
 import { createGeometryStrip } from '../cv/annotator/shapes/geometry_strip.js';
-import { projectLimits } from '../cv/annotator/shapes/geometry_checks.js';
+import { geometryIssues, projectLimits } from '../cv/annotator/shapes/geometry_checks.js';
 
 /** The project types the screen labels: a class per image, boxes, polygons, or poses. */
 export const TYPES = ANNOTATOR_TYPES;
@@ -518,8 +518,8 @@ async function readMapped(a, projectId) {
  * @param {any} a The state of the screen.
  */
 function drawChips(a) {
-  const { done, empty, issues } = queueCounts(a.items);
-  const counts = { todo: todoCount(a), done, empty, issues, total: a.total ?? a.items.length };
+  const { done, empty, issues, geometry } = queueCounts(a.items);
+  const counts = { todo: todoCount(a), done, empty, issues, geometry, total: a.total ?? a.items.length };
   a.chips.update(statusGroups({ filter: a.filter, counts, pending: a.pending, reviewHref: withMode(location.href, true), shapes: Boolean(a.shapes) }));
   a.check.paint();
   a.top.refreshAction();   // "Suggest by neighbors" is off once nothing is left to annotate (#3422)
@@ -789,6 +789,7 @@ function onSaved(a, id, data) {
     if (a.shapes) item.reviewed = !data.labels.length && data.annotated !== false;   // an undo or redo of the "No objects" mark (#3522)
     item.in_progress = Boolean(data.in_progress);   // finished, or put back in progress by an undo (#3563)
     item.checked_at = data.checked_at ?? null;   // a change takes the check off (#4077)
+    if ('geometry' in item) item.geometry = geometryIssues(data.labels, item.width ? item : null, projectLimits(a.project)).length;   // the chip follows the fix (#4079)
   }
   a.failed.delete(id);
   a.prior.delete(id);

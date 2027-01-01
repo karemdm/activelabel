@@ -962,7 +962,7 @@ test('#4080: Copy previous (Shift + D) puts the boxes of the previous image on a
 test('#4079: the geometry checks show under the image of a detection project, with Fix selecting the object', async () => {
   const before = location.href;
   history.replaceState(null, '', location.pathname);
-  const items = ITEMS.map((i) => (i.id === 'a' ? { ...i, labels: 2 } : { ...i }));
+  const items = ITEMS.map((i) => (i.id === 'a' ? { ...i, labels: 2, geometry: 1 } : { ...i, geometry: 0 }));
   const server = serve({ id: 6, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] }, items);
   server.labels.a = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }, { label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }], revision: 'r0' };
   const root = mount();
@@ -976,6 +976,12 @@ test('#4079: the geometry checks show under the image of a detection project, wi
   root.querySelector('.geo-fix').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
   await settle();
   assert.equal(root.querySelectorAll('.shape-box.is-selected').length, 1);
+  const chipOf = () => root.querySelector('[data-chip="geometry"]');
+  assert.ok(chipOf(), 'the chip Geometry issues counts the image');
+  press('Delete');
+  await settle();
+  await settle();
+  assert.equal(chipOf(), null, 'the fix saved: counted again, no issue left, the chip goes');
   screen.keys.destroy();
   history.replaceState(null, '', before);
 });
