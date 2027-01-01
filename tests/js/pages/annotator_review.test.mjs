@@ -261,6 +261,18 @@ test('#4283: a typed cutoff between two steps is counted by the server and sent 
   assert.equal(slider.value, '0.88', 'the slider stands on the step at or below it');
   assert.match(root.querySelector('.review-all').textContent, /Accept all above 0\.8859 \(2\)/, 'counted by the server, with the same "at least"');
   assert.equal(localStorage.getItem('al-review-threshold:5'), '0.8859');
+  const enter = () => field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  field.focus();
+  field.value = '0.89';
+  enter();
+  await settle();
+  assert.equal(document.activeElement, field, 'Enter keeps the focus in the field');
+  assert.match(root.querySelector('.review-all').textContent, /Accept all above 0\.89 \(1\)/, 'Enter takes the score at once, without leaving the field');
+  field.value = '0.8859';
+  enter();
+  await settle();
+  assert.match(root.querySelector('.review-all').textContent, /Accept all above 0\.8859 \(2\)/);
+  assert.match(root.querySelector('.review-below').textContent, /0\.8859/);
   root.querySelector('.review-all').click();
   await settle();
   assert.match(document.querySelector('dialog').textContent, /2 at 0\.8859 in 2 images/, 'the question names the number sent');
