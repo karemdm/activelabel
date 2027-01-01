@@ -183,6 +183,8 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
 .sel-actions { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .sel-buttons { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }
 .sel-buttons > .btn { flex: none; white-space: nowrap; }   /* the buttons keep their label on one line and the group wraps as one (#1635) */
+.sel-buttons .menu-wrap > .icon-btn.small { width: var(--control-h); height: var(--control-h); border-color: var(--border-control); color: var(--text-primary); }   /* the ⋯ is as tall as the buttons beside it and drawn as one of them, as every button of the selection bar of the Continuous Learning */
+.sel-buttons .menu-wrap > .icon-btn.small:not(:hover) { background: var(--bg-surface); }
 .no-labels .thumb-labels { display: none; }
 .bulk-class { display: inline-flex; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .bulk-class select { min-width: 10rem; max-width: 16rem; }
