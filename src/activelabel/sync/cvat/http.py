@@ -90,6 +90,33 @@ def login_failed(url: str) -> ToolError:
     )
 
 
+def forbidden_reason(r: Any) -> str:
+    """What CVAT says in a 403: the ``detail`` / ``message`` of a JSON body as one sentence, else the text.
+
+    Args:
+        r: The HTTP response (anything with ``json()`` and ``text``).
+
+    Returns:
+        At most 300 characters on one line, ending in punctuation; empty when CVAT said nothing.
+    """
+    try:
+        body = r.json()
+    except Exception:  # noqa: BLE001 - not JSON (or a fake without a body)
+        body = None
+    found: Any = None
+    if isinstance(body, dict):
+        found = body.get("detail") or body.get("message")
+    elif isinstance(body, list) and body:
+        found = body
+    if isinstance(found, (list, tuple)):
+        found = " ".join(str(x) for x in found)
+    if found:
+        text = " ".join(str(found).split())[:300]
+    else:
+        text = " ".join((getattr(r, "text", "") or "").split())[:300]
+    return text if not text or text.endswith((".", "!", "?")) else text + "."
+
+
 def refused(reason: str) -> ToolError:
     """CVAT knows the login but does not allow the request (permissions, plan limits).
 
@@ -184,15 +211,17 @@ class Http:
 
         Raises:
             RemoteNotFound: CVAT answered 404.
-            ToolError: the server is unreachable, the login is refused, CVAT is rate limiting or failing,
-                or the answer is not JSON.
+            ToolError: the server is unreachable, the login is refused, the account may not read it, CVAT
+                is rate limiting or failing, or the answer is not JSON.
         """
         try:
             r = self._http.get(f"{self.url}{path}", params=params, auth=self._auth, timeout=timeouts(TIMEOUT))
         except requests.RequestException:
             raise unreachable(self.url) from None
-        if r.status_code in (401, 403):
+        if r.status_code == 401:
             raise login_failed(self.url)
+        if r.status_code == 403:  # logged in, not allowed (permissions, plan limits)
+            raise refused(forbidden_reason(r))
         if r.status_code == 404:
             raise not_found(path)
         if r.status_code == 429:
