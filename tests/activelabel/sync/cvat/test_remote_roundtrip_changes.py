@@ -481,9 +481,10 @@ def test_4362_a_track_made_here_is_pushed_as_a_cvat_track_and_comes_back_with_it
     assert p["push"] == 4
     ann = srv.annotations(env.tid)
     assert ann["shapes"] == []  # not loose shapes
-    # CVAT keeps it as one track per job (frames 0-2 and 3-5), each with an id of its own (#4424)
+    # CVAT keeps it as one track per job (frames 0-2 and 3-5), each with an id of its own (#4424); the read
+    # of the task ends the first piece on the first frame of the next job (#4447)
     first, second = sorted(ann["tracks"], key=lambda t: t["frame"])
-    assert [(s["frame"], s["outside"]) for s in first["shapes"]] == [(1, False), (2, False)]
+    assert [(s["frame"], s["outside"]) for s in first["shapes"]] == [(1, False), (2, False), (3, True)]
     assert [(s["frame"], s["outside"]) for s in second["shapes"]] == [(3, False), (4, False), (5, True)]
     assert second["shapes"][1]["points"] == pytest.approx([80, 20, 120, 60])
     assert [len(local(env, i)) for i in range(6)] == [0, 1, 1, 1, 1, 0]  # a track ends with its job
@@ -528,6 +529,27 @@ def test_4424_a_track_made_here_never_takes_the_id_of_a_track_made_in_cvat_meanw
     assert [lb.track for lb in local(env, 5)] == [theirs["id"]]
     mine = {lb.track for i in range(1, 5) for lb in local(env, i)}
     assert theirs["id"] not in mine and all(t is not None for t in mine)
+
+
+def test_4447_the_task_read_ends_the_piece_of_a_job_with_an_outside_keyframe_the_job_read_does_not(
+    video: Env,
+) -> None:
+    env, srv = video, video.server
+    box = {"type": "rectangle", "frame": 1, "points": [20, 20, 60, 60]}
+    later = {"type": "rectangle", "frame": 4, "points": [80, 20, 120, 60]}
+    cat = {"frame": 1, "label_id": env.label_id("cat"), "source": "manual", "shapes": [box, later]}
+    url = f"https://cvat.test/api/tasks/{env.tid}/annotations"
+    assert srv.request("PUT", url, json={"tracks": [cat]}).status_code == 200
+    first_job, second_job = srv.jobs_of(env.tid)
+    task_read = sorted(srv.request("GET", url).json()["tracks"], key=lambda t: t["frame"])
+    assert [(s["frame"], s["outside"]) for s in task_read[0]["shapes"]] == [(1, False), (2, False), (3, True)]
+    assert [(s["frame"], s["outside"]) for s in task_read[1]["shapes"]] == [(3, False), (4, False)]
+    job_url = f"https://cvat.test/api/jobs/{first_job['id']}/annotations"
+    (piece,) = srv.request("GET", job_url).json()["tracks"]
+    assert [(s["frame"], s["outside"]) for s in piece["shapes"]] == [(1, False), (2, False)]
+    second_url = f"https://cvat.test/api/jobs/{second_job['id']}/annotations"
+    (last,) = srv.request("GET", second_url).json()["tracks"]
+    assert [s["frame"] for s in last["shapes"]] == [3, 4], "nothing after the last job"
 
 
 # -- task names (#393) ----------------------------------------------------------------------------------

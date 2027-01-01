@@ -10,8 +10,11 @@ each piece is stored in its job with an id of its own:
 * when the track has a keyframe after the job and the shape it shows on the last frame of the job differs
   from the last keyframe of the piece, that shape becomes a keyframe too.
 
-Nothing is added after the last frame of the job. With an ``overlap`` between jobs, CVAT joins the pieces
-again when the task is read; the fake keeps such a track whole instead (the same, for the adapter).
+Nothing is stored after the last frame of the job, and the read of a job shows its pieces as stored. The
+read of the whole task joins the jobs as ``TrackManager._modify_unmatched_object`` of CVAT does (overlap 0):
+a piece whose last keyframe is not ``outside`` gets a copy of it, ``outside``, on the first frame of the next
+job (#4447); the last job adds nothing. With an ``overlap`` between jobs, CVAT joins the pieces again when
+the task is read; the fake keeps such a track whole instead (the same, for the adapter).
 """
 
 from __future__ import annotations
@@ -96,6 +99,34 @@ def split_by_jobs(
     for track in tracks:
         pieces = [_piece(track, start, stop) for start, stop in jobs]
         out += [p for p in pieces if p is not None]
+    return out
+
+
+def close_pieces(
+    tracks: list[dict[str, Any]], jobs: list[tuple[int, int]], overlap: int
+) -> list[dict[str, Any]]:
+    """The stored tracks as the read of the whole task shows them: each piece ends with its job.
+
+    Args:
+        tracks: The stored tracks (one per job it crosses, see :func:`split_by_jobs`).
+        jobs: ``(start, stop)`` task frames of each annotation job, in order.
+        overlap: The ``overlap`` of the task; above 0 the tracks are kept whole and nothing is added.
+
+    Returns:
+        Copies of the tracks; a piece held by one job that is not the last one, whose last keyframe is not
+        ``outside``, ends with a copy of that keyframe, ``outside``, on the first frame of the next job.
+    """
+    out = copy.deepcopy(tracks)
+    if overlap or len(jobs) < 2:
+        return out
+    for track in out:
+        keys = track["shapes"]
+        if not keys or keys[-1]["outside"]:
+            continue
+        first, last = keys[0]["frame"], keys[-1]["frame"]
+        held = [n for n, (start, stop) in enumerate(jobs) if start <= first and last <= stop]
+        if held and held[0] + 1 < len(jobs):
+            keys.append({**copy.deepcopy(keys[-1]), "frame": jobs[held[0] + 1][0], "outside": True})
     return out
 
 
