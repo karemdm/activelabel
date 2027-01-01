@@ -26,6 +26,23 @@ def make_video(path: Path, frames: int = 60, fps: float = 30.0, same: bool = Fal
     raise RuntimeError("OpenCV cannot write a test video here")
 
 
+def make_still_video(path: Path) -> Path:
+    """Write a 20-frame MJPG video at 10 fps: a still scene, then (from frame 10) a white box in it.
+
+    Returns the path (an ``.avi`` next to ``path``).
+    """
+    target = path.with_suffix(".avi")
+    writer = cv2.VideoWriter(str(target), cv2.VideoWriter_fourcc(*"MJPG"), 10.0, (160, 120))
+    scene = np.random.default_rng(0).integers(0, 255, (120, 160, 3), dtype=np.uint8)
+    for number in range(20):
+        frame = scene.copy()
+        if number >= 10:
+            frame[40:80, 60:100] = 255
+        writer.write(frame)
+    writer.release()
+    return target
+
+
 if __name__ == "__main__":
     import sys
 

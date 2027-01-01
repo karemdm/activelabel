@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { POLL_LOST, buildVideoForm, discardVideo, formProblems, loadSavedVideos, resetVideo, showNamePlaceholder } = await import('../../../../src/activelabel/web/static/js/cv/images/new_task_video.js');
+const { POLL_LOST, buildVideoForm, createFromVideo, discardVideo, formProblems, loadSavedVideos, resetVideo, showNamePlaceholder } = await import('../../../../src/activelabel/web/static/js/cv/images/new_task_video.js');
 
 /** The part of the dialog the Video tab needs, with the redraws of the Create button counted. */
 function makeDialog() {
@@ -107,5 +107,30 @@ test('#3585: the Video tab lists the videos no task was made from, and none when
     videos = [];
     await loadSavedVideos(dialog);
     assert.equal(dialog.vSaved.hidden, true);
+  } finally { globalThis.fetch = real; }
+});
+
+test('#4294: Skip nearly equal frames is on, its hint shows only while it is on, and the request carries it', async () => {
+  const real = globalThis.fetch;
+  const bodies = [];
+  globalThis.fetch = async (url, opts) => {
+    if (opts && opts.body) bodies.push({ url, body: JSON.parse(opts.body) });
+    return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'j1', status: 'queued', frames: 4, step: 1, first: 0, last: 3, videos: [] }) };
+  };
+  try {
+    const dialog = makeDialog();
+    Object.assign(dialog, { readJobSize: () => '', closeBtn: document.createElement('button'), closeX: document.createElement('button'), poller: { start() {}, stop() {} } });
+    const box = dialog.vSel.querySelector('#video-similar');
+    assert.equal(box, dialog.vSimilar);
+    assert.equal(box.checked, true);
+    assert.equal(box.getAttribute('aria-describedby'), dialog.vSimilarHint.id);
+    box.checked = false;
+    box.dispatchEvent(new window.Event('change'));
+    assert.equal(dialog.vSimilarHint.hidden, true);
+    dialog.vid.video = { id: 'v1', frames: 4, fps: 10, name: 'a.mp4' };
+    dialog.vStart.value = '0'; dialog.vStop.value = '3'; dialog.vEvery.value = '1';
+    await createFromVideo(dialog);
+    const sent = bodies.find((b) => b.url.endsWith('/tasks/from-video'));
+    assert.equal(sent.body.skip_similar, false);
   } finally { globalThis.fetch = real; }
 });

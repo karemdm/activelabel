@@ -74,10 +74,11 @@ def video_of(project_dir: Path, task: ImageTask) -> tuple[Path, dict[str, Any]] 
 
     Returns:
         ``(video file, selection with the video name)``, or None when the task is not made from a
-        video or the video is no longer there.
+        video, the video is no longer there, or frames nearly equal to the one before them were left out
+        (``skipped``: the frames are no longer one every ``step``, so they are sent as images).
     """
     source = task.source or {}
-    if not source.get("video"):
+    if not source.get("video") or source.get("skipped"):
         return None
     store = VideoStore(project_dir)
     try:

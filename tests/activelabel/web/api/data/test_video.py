@@ -7,7 +7,7 @@ from io import BytesIO
 
 import pytest
 from api_client import make_client, upload
-from make_video import make_video
+from make_video import make_still_video, make_video
 from PIL import Image
 from sample_images import make_image
 
@@ -193,15 +193,15 @@ def _tick_cancelling_at_six(self, state, calls, real, message):
     real(self, message)
 
 
-def _extract_cancelling(state, real, video, start, stop, step, target, progress=None):
+def _extract_cancelling(state, real, video, start, stop, step, target, progress=None, skipped=None):
     """``extract_frames`` that cancels the job first."""
     state.jobs.cancel(state.jobs.list(1)[0].id)
-    return real(video, start, stop, step, target, progress)
+    return real(video, start, stop, step, target, progress, skipped)
 
 
-def _extract_short(real, video, start, stop, step, target, progress=None):
+def _extract_short(real, video, start, stop, step, target, progress=None, skipped=None):
     """``extract_frames`` that gives only three frames: the file ended early."""
-    return real(video, start, stop, step, target, progress)[:3]
+    return real(video, start, stop, step, target, progress, skipped)[:3]
 
 
 def test_cancel_leaves_nothing(tmp_path, monkeypatch):
@@ -307,6 +307,27 @@ def test_early_end_stores_the_real_last_frame(tmp_path, monkeypatch):
     assert job["status"] == "done", job
     assert (job["result"]["frames"], job["result"]["planned"], job["result"]["stopped_early"]) == (3, 6, True)
     assert job["result"]["task"]["source"]["stop"] == 20
+
+
+def test_frames_nearly_equal_to_the_last_one_are_skipped_only_when_asked(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification"})
+    vid = _upload(client, make_still_video(tmp_path / "still.avi")).json()["id"]
+    kept = _make_task(client, video=vid, name="Every", step=5)
+    assert (kept["result"]["frames"], kept["result"]["skipped"]) == (4, 0)
+    assert "skipped" not in kept["result"]["task"]["source"]  # off unless asked: every frame is taken
+    job = _make_task(client, video=vid, name="Thin", step=5, skip_similar=True)
+    result = job["result"]
+    got = (result["frames"], result["planned"], result["skipped"], result["stopped_early"])
+    assert got == (2, 4, 2, False)
+    assert result["task"]["source"]["skipped"] == [5, 15] and result["task"]["source"]["stop"] == 10
+    params = state.jobs.get(job["id"]).params
+    assert params["request"]["skip_similar"] is True
+    again = _queue_again(client, state, params)  # queued again after a stop: the same frames, the same count
+    assert again["result"]["task"]["id"] == result["task"]["id"] and again["result"]["skipped"] == 2
+    request = {k: v for k, v in params["request"].items() if k != "skip_similar"}
+    older = _queue_again(client, state, {**params, "request": request, "token": "older"})
+    assert older["result"]["skipped"] == 0  # a request saved before the option takes every frame
 
 
 def test_delete_video_refused_while_a_video_task_runs(tmp_path):

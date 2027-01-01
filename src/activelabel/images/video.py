@@ -20,6 +20,7 @@ from activelabel.core.locks import folder_lock_registry
 from activelabel.core.safe_paths import is_safe_name
 from activelabel.core.storage import known_fields, read_json, write_json
 from activelabel.images.video_seek import read_frames
+from activelabel.images.video_similar import LastFrame
 from activelabel.jobs.jobs import Progress
 
 VIDEO_EXTENSIONS = frozenset({".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"})
@@ -313,13 +314,20 @@ def check_extraction(info: VideoInfo, frames: int, folder: Path) -> None:
 
 
 def extract_frames(
-    video: Path, start: int, stop: int, step: int, target: Path, progress: Progress | None = None
+    video: Path,
+    start: int,
+    stop: int,
+    step: int,
+    target: Path,
+    progress: Progress | None = None,
+    skipped: list[int] | None = None,
 ) -> list[tuple[int, Path]]:
     """Write frames ``start, start+step, ... <= stop`` as JPEG files in ``target``.
 
     Frames come from :func:`~activelabel.images.video_seek.read_frames`: it seeks past the frames
     before the range when the timestamps of the video allow it, and gives exactly the frames that
-    reading in sequence gives.
+    reading in sequence gives. With ``skipped``, a frame nearly equal to the last frame written
+    (:mod:`~activelabel.images.video_similar`) is not written and its index is added to ``skipped``.
 
     Args:
         video: the video file.
@@ -328,9 +336,11 @@ def extract_frames(
         step: take one frame every ``step`` frames.
         target: existing folder for the files (named by the frame index, ``<index:08d>.jpg``).
         progress: reports progress and checks for cancellation (None = neither).
+        skipped: where the frames left out as nearly equal are listed, in order (None = every frame is
+            written).
 
     Returns:
-        ``(frame index, file)`` in order; fewer than planned when the file ends early.
+        ``(frame index, file)`` in order; fewer than planned when the file ends early or frames were skipped.
 
     Raises:
         Cancelled: the job was canceled (the caller removes ``target``).
@@ -338,7 +348,12 @@ def extract_frames(
     """
     total = plan(start, stop, step)["frames"]
     written: dict[int, Path] = {}  # a read that starts again gives a frame twice: same file, same place
+    last = LastFrame()
     for index, image in read_frames(video, start, stop, step, progress):
+        if skipped is not None and _skip_frame(last, index, image, written, skipped):
+            if progress is not None:
+                progress.update(len(written) + len(skipped), total, "Extracting frames")
+            continue
         path = target / f"{index:08d}.jpg"
         # encode in memory and write with Python: cv2.imwrite fails on non-ASCII paths on Windows
         ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
@@ -347,8 +362,37 @@ def extract_frames(
         path.write_bytes(encoded.tobytes())
         written[index] = path
         if progress is not None:
-            progress.update(len(written), total, "Extracting frames")
+            progress.update(len(written) + len(skipped or ()), total, "Extracting frames")
     return list(written.items())
+
+
+def _skip_frame(
+    last: LastFrame, index: int, image: Any, written: dict[int, Path], skipped: list[int]
+) -> bool:
+    """Decide whether a frame read is left out as nearly equal to the last frame written.
+
+    A read that starts again gives its frames again, in the same order: each keeps what was decided for it,
+    and a frame written before becomes again the one the next frames are compared with.
+
+    Args:
+        last: the last frame written.
+        index: the frame read.
+        image: its picture (BGR).
+        written: the frames written so far.
+        skipped: the frames left out so far, in order; a frame left out now is added to it.
+
+    Returns:
+        True when the frame is not written.
+    """
+    if skipped and index <= skipped[-1] and index in skipped:
+        return True
+    if index in written:
+        last.take(image)
+        return False
+    if last.nearly_equal(image):
+        skipped.append(index)
+        return True
+    return False
 
 
 def frame_jpeg(video: Path, index: int, width: int = 320) -> bytes:

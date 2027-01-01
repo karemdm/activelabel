@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 import pytest
-from make_video import make_video
+from make_video import make_still_video, make_video
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
@@ -83,6 +83,28 @@ def test_frames_are_saved_on_a_path_with_accents(tmp_path):
     target.mkdir()
     frames = extract_frames(video, 0, 5, 2, target)
     assert [i for i, _ in frames] == [0, 2, 4] and all(p.stat().st_size > 0 for _, p in frames)
+
+
+def test_frames_nearly_equal_to_the_last_one_written_are_skipped_when_asked(tmp_path):
+    video = make_still_video(tmp_path / "still.avi")
+    target = tmp_path / "out"
+    target.mkdir()
+    skipped: list[int] = []
+    frames = extract_frames(video, 0, 19, 5, target, skipped=skipped)
+    assert [i for i, _ in frames] == [0, 10] and skipped == [5, 15]
+    assert sorted(p.name for p in target.iterdir()) == ["00000000.jpg", "00000010.jpg"]
+    every = extract_frames(video, 0, 19, 5, tmp_path)  # without the list every frame is written
+    assert [i for i, _ in every] == [0, 5, 10, 15]
+
+
+def test_a_read_that_starts_again_keeps_what_was_skipped(tmp_path, monkeypatch):
+    still = np.zeros((48, 64, 3), np.uint8)
+    moved = np.full((48, 64, 3), 200, np.uint8)
+    replay = [(0, still), (5, still), (0, still), (5, still), (10, still), (15, moved)]
+    monkeypatch.setattr(video_module, "read_frames", lambda *args: iter(replay))
+    skipped: list[int] = []
+    frames = extract_frames(tmp_path / "v.mp4", 0, 15, 5, tmp_path, skipped=skipped)
+    assert [i for i, _ in frames] == [0, 15] and skipped == [5, 10]
 
 
 def _stored(tmp_path, video_id="v1"):

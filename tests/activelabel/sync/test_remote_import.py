@@ -34,6 +34,8 @@ def test_video_is_sent_under_its_original_name(tmp_path):
     )
     path, selection = remote_import.video_of(tmp_path, task)
     assert path.name == f"{'a' * 16}.mp4" and selection["name"] == "abbey_road.mp4" and selection["step"] == 3
+    thinned = ImageTask(2, "Clip", "2026-01-01T00:00:00", source={**task.source, "skipped": [3, 6]})
+    assert remote_import.video_of(tmp_path, thinned) is None  # not one frame every step: sent as images
 
 
 def test_a_damaged_video_store_is_logged_and_the_frames_are_sent_as_images(tmp_path, caplog):

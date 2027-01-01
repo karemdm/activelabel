@@ -1,6 +1,8 @@
 // @ts-check
 /* The Video tab of the New task dialog: upload a video, choose the frames to take (start, end, every n frames or
- * seconds) and follow the job that makes the task. */
+ * seconds) and follow the job that makes the task. "Skip nearly equal frames" (on by default, as in Continuous
+ * Learning) has the job leave out a frame that looks like the one taken before it; only reading every frame tells how
+ * many, so the plan counts them all and the end of the job says how many were skipped. */
 import { fmtClock, parseFrame } from './video_time.js';
 import { dropEntries } from './upload_report.js';
 import { jobMessage } from '../../integrations/tools.js';
@@ -45,6 +47,9 @@ export function buildVideoForm(dialog) {
   dialog.vInfo = el('p', { class: 'video-info muted' });
   dialog.vSummary = el('p', { class: 'video-summary', 'aria-live': 'polite' });
   dialog.vStrip = el('ul', { class: 'plain video-strip' });
+  dialog.vSimilar = el('input', { type: 'checkbox', id: 'video-similar', checked: true, 'aria-describedby': 'video-similar-hint' });
+  dialog.vSimilarHint = el('p', { class: 'muted video-similar-hint', id: 'video-similar-hint' }, t('video.skip_similar_hint'));
+  dialog.vSimilar.addEventListener('change', () => { dialog.vSimilarHint.hidden = !dialog.vSimilar.checked; });
   dialog.vAnother = el('button', { type: 'button', class: 'btn', onclick: () => discardVideo(dialog) }, t('video.change'));
   add(dialog.vSel,
     dialog.vInfo,
@@ -55,6 +60,7 @@ export function buildVideoForm(dialog) {
       el('label', { for: 'video-every' }, t('video.every')),
       el('div', { class: 'video-every-row' }, dialog.vEvery, dialog.unitSwitch)),
     dialog.vSummary, dialog.vStrip,
+    el('div', { class: 'field' }, el('label', { class: 'check', for: 'video-similar' }, dialog.vSimilar, t('video.skip_similar')), dialog.vSimilarHint),
     el('div', { class: 'drop-actions' }, dialog.vAnother));
   const fields = [dialog.vStart, dialog.vStop, dialog.vEvery];
   /* a change can fix another field too (a new Start fixes an End that was "before Start"): the plan marks again what is still wrong */
@@ -211,6 +217,8 @@ function showVideo(dialog, v, kept = false) {
   dialog.vStart.value = '0';
   dialog.vStop.value = String(Math.max(0, v.frames - 1));
   dialog.vEvery.value = '1';
+  dialog.vSimilar.checked = true;
+  dialog.vSimilarHint.hidden = false;
   dialog.vid.unit = 'frames';
   setUnit(dialog, 'frames');
   updateAlt(dialog);
@@ -321,7 +329,7 @@ export async function createFromVideo(dialog) {
   const jobSize = dialog.readJobSize();
   if (jobSize == null) return;
   /** @type {Record<string, *>} */
-  const body = { video: dialog.vid.video.id, name: dialog.nameInput.value.trim(), ...sel };
+  const body = { video: dialog.vid.video.id, name: dialog.nameInput.value.trim(), ...sel, skip_similar: dialog.vSimilar.checked };
   if (jobSize) body.job_size = Number(jobSize);
   dialog.vid.busy = true;
   dialog.vid.taskMade = true; // from now on the server owns the video
@@ -387,7 +395,8 @@ async function readJob(dialog) {
   if (job.status === 'done') {
     dialog.nameInput.value = '';
     dialog.jobSizeInput.value = '';
-    showRunEnd(dialog, true, tn('video.created', frames));
+    const skipped = Number((job.result && job.result.skipped) || 0);
+    showRunEnd(dialog, true, skipped ? `${tn('video.created', frames)} · ${tn('video.skipped', skipped)}` : tn('video.created', frames));
   } else {
     dialog.vid.taskMade = !!(job.result && job.result.task);
     showRunEnd(dialog, false, job.status === 'cancelled' ? t('video.cancelled') : job.error || tr(`job.status.${job.status}`, job.status));
