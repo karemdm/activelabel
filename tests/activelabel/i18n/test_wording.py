@@ -229,3 +229,20 @@ def test_clearing_a_selection_a_search_or_a_filter_says_clear_as_in_continuous_l
         assert pt[key].startswith("Limpar seleção") and en[key].startswith("Clear selection"), key
     assert pt["gal.remove"] == "Remover {name} do filtro"
     assert en["gal.remove"] == "Remove {name} from the filter"
+
+
+def test_portuguese_says_treinamento_execucao_sugestao_remover_and_cluster() -> None:
+    """Training is "treinamento", one of them an "execução", the model "sugere"; no "Tirar" (#3965)."""
+    pt = _messages("pt")
+    for key, text in pt.items():
+        if key == "search.kw_train":  # the typed word "treino" still finds the step
+            continue
+        assert not re.search(r"\btreinos?\b", text, re.I), key
+        assert not re.search(r"\bpredi|\bprevis|\bTir(ar|a|e)\b|agrupamento", text, re.I) or key in {
+            "tr.alert.only_background",
+            "ds.w_background_heavy",
+            "tr.ph.loss",
+            "annotate.fo_mouse_hint",
+            "annotate.fo_mouse_hint_semantic",
+        }, key
+    assert pt["rt.run"] == "Execução" and pt["rs.runs"] == "Execuções"

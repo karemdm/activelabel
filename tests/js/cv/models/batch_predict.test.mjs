@@ -32,9 +32,9 @@ test('statusText: waiting, queued, running, done with the unreadable, failed and
   assert.equal(mod.statusText(null), '');
   assert.equal(mod.statusText({ waiting: 2 }), '2 images waiting to start.');
   assert.equal(mod.statusText({ status: 'queued' }), en['queue.waiting']);
-  assert.equal(mod.statusText({ status: 'running', done: 3, total: 9 }), 'Predicting: 3 of 9…');
+  assert.equal(mod.statusText({ status: 'running', done: 3, total: 9 }), 'Suggesting: 3 of 9…');
   assert.equal(mod.statusText({ status: 'running', message: 'train_env_install:torch' }), 'Installing torch…');
-  assert.equal(mod.statusText({ status: 'done', images: 1, rows: 4, unreadable: 1 }), '1 image predicted (4 rows). 1 could not be read.');
+  assert.equal(mod.statusText({ status: 'done', images: 1, rows: 4, unreadable: 1 }), 'Suggestions for 1 image (4 rows). 1 could not be read.');
   assert.equal(mod.statusText({ status: 'failed', error: 'boom' }), 'The prediction failed. Try again; if it keeps failing, see the process log. Detail: boom');
   assert.equal(mod.statusText({ status: 'failed', error: 'interrupted' }), en['bp.interrupted']);
   assert.equal(mod.statusText({ status: 'cancelled' }), en['bp.cancelled']);
@@ -100,7 +100,7 @@ test('a finished batch offers the CSV and the delete; another model running is n
   assert.equal(bx.actions.querySelector('[data-act="csv"]'), null);
   bx.state = { status: 'running', model: 5, done: 0, total: 3, job: 'j5' };
   mod.draw(bx);
-  assert.match(bx.actions.textContent, /A batch is being predicted by m5/);
+  assert.match(bx.actions.textContent, /A batch is getting suggestions from m5/);
   fakeFetch([[200, { status: 'cancelled', model: 5 }]], calls);
   bx.actions.querySelector('[data-act="cancel"]').click();
   await settle();

@@ -39,7 +39,7 @@ GLOSSARY = {
     "Near duplicates": "Quase duplicatas",
     "Near duplicate": "Quase duplicata",
     "Compute map": "Calcular mapa",
-    "Train": "Treino",
+    "Train": "Treinamento",
     "Training": "Treinamento",
 }
 

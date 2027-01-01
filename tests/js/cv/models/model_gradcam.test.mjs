@@ -69,7 +69,7 @@ test('figure: one map when right, two when wrong, a note without truth', () => {
   const right = mod.figure(1, DONE.images[0], 't1');
   assert.equal(right.querySelectorAll('img').length, 1);
   assert.equal(right.querySelector('figcaption').textContent, `cat_7.jpg · ${en['gc.right']}`);
-  assert.match(right.textContent, /Predicted a \(90%\)/);
+  assert.match(right.textContent, /Suggested a \(90%\)/);
   const wrong = mod.figure(1, DONE.images[1], 't1');
   assert.equal(wrong.querySelectorAll('img').length, 2);
   assert.ok(wrong.classList.contains('wrong'));
