@@ -128,7 +128,7 @@ class Api(Http):
         if status == 401:
             raise cvat_http.login_failed(self.url)
         if status == 403:  # logged in, not allowed (plan limits, permissions)
-            raise cvat_http.refused(_forbidden_reason(r))
+            raise cvat_http.refused(cvat_http.forbidden_reason(r))
         if status == 404:
             raise cvat_http.not_found(where)
         if status == 429:
@@ -156,30 +156,3 @@ class Api(Http):
             The decoded JSON of the answer (None when it has no body).
         """
         return self.request("GET", path, params=params)
-
-
-def _forbidden_reason(r: Any) -> str:
-    """What CVAT says in a 403: the ``detail`` / ``message`` of a JSON body as one sentence, else the text.
-
-    Args:
-        r: The HTTP response (anything with ``json()`` and ``text``).
-
-    Returns:
-        At most 300 characters on one line, ending in punctuation; empty when CVAT said nothing.
-    """
-    try:
-        body = r.json()
-    except Exception:  # noqa: BLE001 - not JSON (or a fake without a body)
-        body = None
-    found: Any = None
-    if isinstance(body, dict):
-        found = body.get("detail") or body.get("message")
-    elif isinstance(body, list) and body:
-        found = body
-    if isinstance(found, (list, tuple)):
-        found = " ".join(str(x) for x in found)
-    if found:
-        text = " ".join(str(found).split())[:300]
-    else:
-        text = " ".join((getattr(r, "text", "") or "").split())[:300]
-    return text if not text or text.endswith((".", "!", "?")) else text + "."

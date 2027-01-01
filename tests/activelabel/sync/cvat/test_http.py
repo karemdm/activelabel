@@ -69,6 +69,36 @@ def test_failed_answers_become_readable_errors(monkeypatch, status, error, code)
     assert caught.value.code == code
 
 
+def test_a_forbidden_answer_is_a_refusal_with_the_reason_not_a_failed_login(monkeypatch) -> None:
+    http, _ = _client(monkeypatch, Answer(403, {"detail": "You do not have permission"}))
+    with pytest.raises(ToolError) as caught:
+        http.get("/api/projects/7")
+    assert caught.value.code == "cvat_refused"
+    assert "You do not have permission." in str(caught.value)
+
+
+def test_a_forbidden_answer_about_the_plan_is_a_plan_limit(monkeypatch) -> None:
+    http, _ = _client(monkeypatch, Answer(403, {"detail": "Please upgrade your plan"}))
+    with pytest.raises(ToolError) as caught:
+        http.get("/api/tasks")
+    assert caught.value.code == "cvat_plan_limit"
+
+
+@pytest.mark.parametrize(
+    ("body", "text", "reason"),
+    [
+        ({"message": ["a", "b"]}, "", "a b."),
+        (["list", "body"], "", "list body."),
+        (None, "  plain\n text ", "plain text."),
+        (None, "", ""),
+    ],
+)
+def test_forbidden_reason_reads_json_or_text(body, text, reason) -> None:
+    answer = Answer(403, body)
+    answer.text = text
+    assert cvat_http.forbidden_reason(answer) == reason
+
+
 class _Dead:
     """A session whose every request fails to connect."""
 
