@@ -658,8 +658,9 @@ test('#853: selecting images shows the bar; Select all asks for the ids of the f
     assert.equal(bar.hidden, false);
     assert.equal(bar.querySelector('.sel-count').textContent, '1 selected');
     const toggle = () => panel.node.querySelector('.gf-tools #gallery-select-toggle button');
-    assert.equal(toggle().textContent, 'Clear selection (1)', 'the toggle sits at the top, in the controls row (#3569)');
-    toggle().click();
+    assert.equal(toggle().textContent, 'Select all (3)', 'the toggle sits at the top, in the controls row, and stays Select all while the selection is partial (#3569, #4399)');
+    assert.ok(bar.querySelector('#gallery-clear'), 'the × of the bar clears the partial selection');
+    bar.querySelector('#gallery-clear').click();
     await settle();
     assert.equal(bar.hidden, true);
     assert.equal(toggle().textContent, 'Select all (3)');
@@ -667,6 +668,8 @@ test('#853: selecting images shows the bar; Select all asks for the ids of the f
     await settle();
     assert.ok(seen.some(([, url]) => url.includes('ids_only=true')));
     assert.equal(bar.querySelector('.sel-count').textContent, '3 selected');
+    assert.equal(toggle().textContent, 'Clear selection (3)', 'with everything selected the top button clears');
+    assert.equal(bar.querySelector('#gallery-clear'), null, 'and the × of the bar is gone: one Clear at a time (#4399)');
     assert.ok(bar.compareDocumentPosition(panel.node.querySelector('.thumb-grid')) & window.Node.DOCUMENT_POSITION_PRECEDING, 'the bar comes after the grid, so a click that selects never moves the thumbnails (#4118)');
     toggle().click();
     await settle();

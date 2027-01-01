@@ -1,7 +1,7 @@
 // @ts-check
-/* The selection of the gallery of step 1 (#3569): one button at the top, "Select all (N)" while nothing is selected
- * and "Clear selection (n)" after, and the bar after the grid, held at the foot of the window as in the Continuous
- * Learning so the thumbnails never move (#4118): the × that clears it, how many images are selected, their class, their
+/* The selection of the gallery of step 1 (#3569): one button at the top, "Select all (N)" until everything is selected
+ * and "Clear selection (n)" then (#4399), and the bar after the grid, held at the foot of the window as in the Continuous
+ * Learning so the thumbnails never move (#4118): the × that clears it (off while the top button does), how many images are selected, their class, their
  * tags, open them in the annotator, edit them in the FiftyOne App, export them (#4178), keep one frame in N of each
  * video (#4295), exclude them or delete them (#4119). */
 import { MAX_IDS, annotatorPath } from '../annotator/annotator_queue.js';
@@ -15,7 +15,7 @@ import { menuButton, once, openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { toastError } from '../../shell/toast.js';
 import { setUnavailable, whenOn } from '../../shell/unavailable.js';
-import { selectToggle } from '../../shell/select_toggle.js';
+import { allSelected, selectToggle } from '../../shell/select_toggle.js';
 import { t, tn } from '../../shell/i18n.js';
 
 /** @typedef {import('./images.js').ImagesStep} ImagesStep */
@@ -24,14 +24,15 @@ import { t, tn } from '../../shell/i18n.js';
  *  @param {ImagesStep} step */
 export function drawSelection(step) {
   const n = step.grid.selected.size;
-  fill(step.selToggle, selectToggle(step.grid, null, step.galleryTotal));
+  const everything = allSelected(step.grid, step.galleryTotal);   // the top button clears then: one Clear at a time (#4399)
+  fill(step.selToggle, selectToggle(step.grid, null, step.galleryTotal, step.selToggle.firstElementChild));
   step.selBar.hidden = !n;
   step.selCount.textContent = n ? tn('cur.selected', n) : '';
   if (!n) { fill(step.selActions); fill(step.selLead); return; }
   step.bulk.update();
   /* one 44 px line (#1395, #3569): the × and the count on the left, the class in the middle, Tags, the primary action
      and the others behind ⋯ (a single one stays a button) at the right, Export (#4178) and Delete last, in red (#4119) */
-  fill(step.selLead, clearButton(step), step.selCount);
+  fill(step.selLead, everything ? null : clearButton(step), step.selCount);
   const rare = rareActions(step);
   const primary = step.canAnnotate() ? annotateAction(step, n) : step.canEditInApp() ? editAction(step, 'btn small primary') : null;
   fill(step.selActions,

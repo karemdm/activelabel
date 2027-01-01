@@ -141,6 +141,24 @@ for (const { lang, locale, other } of LANGS) {
       }
     });
 
+    test('#4399: the top button stays Select all (N) with part of the images marked and clears only with all marked; the × then leaves', async ({ page, request }) => {
+      const { id } = await makeProject(request, `All ${lang}`);
+      const ids = await addImages(request, id, 6, 'all');
+      await labelImages(request, id, ids);
+      await page.goto(`/projects/${id}#images`);
+      await expect(page.locator(`${GALLERY} .thumb`)).toHaveCount(6);
+      for (const n of [0, 1, 2]) await page.locator(`${GALLERY} .thumb input[type="checkbox"]`).nth(n).check();
+      const top = page.locator('#gallery-select-toggle button');
+      await expect(top).toHaveAttribute('data-act', 'all');
+      await expect(page.locator('#gallery-clear')).toBeVisible();
+      await top.click();
+      await expect(top).toHaveAttribute('data-act', 'clear');
+      await expect(page.locator('#gallery-clear')).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#gallery-selection')).toBeHidden();
+      await expect(top).toHaveAttribute('data-act', 'all');
+    });
+
     test('exclude the selected images from the gallery and undo it from the toast', async ({ page, request }) => {
       const { id } = await makeProject(request, `Exclude ${lang}`);
       const ids = await addImages(request, id, 6, 'ex');

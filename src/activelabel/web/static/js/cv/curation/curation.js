@@ -825,18 +825,19 @@ function onMapButton(state) {
   return el('button', { type: 'button', class: 'btn', 'data-act': 'on-map', title: t('cur.on_map_hint'), onclick: once(() => showOnMap(state)) }, t('cur.on_map'));
 }
 /**
- * The first button of the bar (#3569, #3975): Select all, or with a selection the × that clears it, the ticks of the
- * grid or the selection of the map (as Esc), as in the Continuous Learning (#3977). With no image to select there is
- * nothing to offer (#4116).
+ * The first buttons of the bar (#3569, #3975, #4399): Select all (N) until every image of the filter is selected, then
+ * Clear selection (n); with a partial selection the × that clears the ticks of the grid or the selection of the map
+ * (as Esc) follows it, as in the Continuous Learning (#3977). With no image to select there is nothing to offer (#4116).
  * @param {CurationState} state The step.
  * @param {number} n The images the actions touch.
- * @returns {HTMLElement|null} The button, or null.
+ * @returns {(HTMLElement|null)[]} The buttons.
  */
 function clearOrSelect(state, n) {
-  if (!n && !state.filterTotal) return null;
-  if (!n) return selectToggle(state.grid, state.selLine, state.filterTotal);
+  if (!n && !state.filterTotal) return [];
+  const toggle = state.filterTotal ? selectToggle(state.grid, state.selLine, state.filterTotal, state.toolbar.querySelector('[data-act="all"], [data-act="clear"]:not(.icon-btn)')) : null;
+  if (!n || (toggle && toggle.dataset.act === 'clear')) return [toggle];
   const clear = () => (state.grid.selected.size ? state.grid.setSelected([]) : state.explore.clearPicks());
-  return el('button', { type: 'button', class: 'icon-btn cur-clear', 'data-act': 'clear', 'aria-label': t('cur.clear_selection'), title: t('cur.clear_selection'), 'aria-keyshortcuts': 'Escape', onclick: clear }, icon('close', 16));
+  return [toggle, el('button', { type: 'button', class: 'icon-btn cur-clear', 'data-act': 'clear', 'aria-label': t('cur.clear_selection'), title: t('cur.clear_selection'), 'aria-keyshortcuts': 'Escape', onclick: clear }, icon('close', 16))];
 }
 /**
  * "Exclude N ▾" in red, with the reasons (#3977): the menu keeps the reason the Excluded tab shows.
@@ -904,7 +905,7 @@ function drawToolbar(state) {
      row of the buttons that change it: one line above the grid, not three (#2636) */
   const beside = lineBesideMap(state);
   if (beside) fill(state.explore.sideSlot, state.selLine.node);
-  redraw(state.toolbar, clearOrSelect(state, n), ...buttons, beside ? null : state.selLine.node);   // Select all, or Clear selection with one (#3569), first of the actions on the selection (#3771)
+  redraw(state.toolbar, ...clearOrSelect(state, n), ...buttons, beside ? null : state.selLine.node);   // Select all, or Clear selection with one (#3569), first of the actions on the selection (#3771)
   state.toolbar.classList.toggle('has-selection', n > 0);   // with a selection the bar stays in the window, at its foot over the map (#4114)
   readParts(state.partsRead, state.view === 'active' ? actionIds(state) : [], state.task);   // the line says what the selection holds (#3977)
 }
