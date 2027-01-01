@@ -4,7 +4,7 @@ import yaml
 from ann_helpers import make_manifest, write
 
 from activelabel.annotations import parse
-from activelabel.exporting.yolo import data_yaml, label_lines
+from activelabel.exporting.yolo import class_numbers, data_yaml, label_lines, numbered_names, source_numbers
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 from activelabel.training.workers import yolo_lines
@@ -112,3 +112,22 @@ def test_pose_lines_take_the_number_of_points_of_the_version():
     pose = Label("cat", bbox=[0.0, 0.0, 0.5, 0.5], keypoints=[[0.1, 0.2, 2]])
     assert label_lines(Task.KEYPOINTS, [pose], CLASSES, keypoints=2) == []  # another number of points
     assert len(label_lines(Task.KEYPOINTS, [pose], CLASSES, keypoints=1)) == 1
+
+
+def test_4284_a_class_keeps_its_number_in_the_yolo_source_and_a_new_one_comes_after():
+    source = ["zebra", "apple", "mango", "kiwi"]
+    classes = ["mango", "Zebra", "pear", "apple"]  # out of order, a case apart, one added later, kiwi unused
+    assert source_numbers(classes, source) == [2, 0, 4, 1]
+    assert numbered_names(classes, source) == ["Zebra", "apple", "mango", "kiwi", "pear"]
+    lines = label_lines(Task.DETECTION, [Label("mango", bbox=[0.1, 0.2, 0.4, 0.2])], classes, source=source)
+    assert lines[0].startswith("2 ")
+    assert source_numbers(["a", "b"], ["b", "b", "a"]) == [2, 0]  # the first number of a name
+    assert source_numbers(["a"], []) == [0]
+
+
+def test_4284_without_a_source_classes_named_by_their_number_keep_it_else_the_position():
+    assert class_numbers(["class_3", "class_0"]) == [3, 0]
+    assert numbered_names(["class_3", "class_0"]) == ["class_0", "class_1", "class_2", "class_3"]
+    assert class_numbers(["class_3", "cat"]) == [0, 1]
+    assert class_numbers(["class_03"]) == [0]  # not a plain number: by position
+    assert numbered_names(CLASSES) == CLASSES

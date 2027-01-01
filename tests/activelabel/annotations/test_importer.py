@@ -3,6 +3,7 @@ import json
 import zipfile
 
 import pytest
+import yaml
 from ann_helpers import make_project
 
 from activelabel.annotations import (
@@ -19,6 +20,7 @@ from activelabel.annotations import (
 from activelabel.annotations.importer import _attribute_changes, _completed
 from activelabel.annotations.models import ParseResult
 from activelabel.core.errors import CodedError
+from activelabel.exporting.selection import export_selection
 from activelabel.exporting.yolo import data_yaml, label_lines
 from activelabel.labels.history import load_history, record_changes
 from activelabel.labels.model import (
@@ -599,6 +601,34 @@ def test_a_project_with_classes_keeps_them_and_gets_the_new_ones_in_file_order(t
         {"id": 1, "class": "apple"},
         {"id": 2, "class": "mango"},
     ]
+
+
+def test_4284_a_yolo_export_keeps_the_class_numbers_of_the_yolo_source(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="detection", classes=["mango"])
+    files = [
+        ("data.yaml", io.BytesIO(b"names: {0: zebra, 1: apple, 2: mango, 3: kiwi, 5: fig}\n")),
+        ("labels/a.txt", io.BytesIO(b"2 0.5 0.5 0.2 0.4\n0 0.5 0.5 0.2 0.4\n")),
+        ("labels/b.txt", io.BytesIO(b"5 0.3 0.3 0.2 0.2\n")),
+    ]
+    apply(store, project.id, manifest, stage(store.dir(project.id), files), "import")
+    project = store.get(project.id)
+    assert project.classes == ["mango", "zebra", "fig"]  # apple and kiwi are not used
+    assert project.yolo_names == ["zebra", "apple", "mango", "kiwi", "class_4", "fig"]
+    archive = tmp_path / "out.zip"
+    ids = [r.id for r in manifest.all()]
+    export_selection(store.dir(project.id), project, ids, "yolo", archive, with_images=False)
+    with zipfile.ZipFile(archive) as zf:
+        data = yaml.safe_load(zf.read("data.yaml"))
+        lines = {name: zf.read(name).decode() for name in zf.namelist() if name.startswith("labels/")}
+    assert data["names"] == {0: "zebra", 1: "apple", 2: "mango", 3: "kiwi", 4: "class_4", 5: "fig"}
+    assert sorted(line.split()[0] for text in lines.values() for line in text.splitlines()) == ["0", "2", "5"]
+    pear = [
+        ("data.yaml", io.BytesIO(b"names: [pear, zebra]\n")),
+        ("labels/a.txt", io.BytesIO(b"0 0.1 0.1 0.2 0.1\n")),
+    ]
+    again = stage(store.dir(project.id), pear)
+    apply(store, project.id, manifest, again, "import", mode="merge")
+    assert store.get(project.id).yolo_names == project.yolo_names  # the first names file keeps its numbers
 
 
 def test_a_merge_import_orders_the_new_classes_as_the_file_does(tmp_path):

@@ -10,12 +10,14 @@ from typing import Any
 import pytest
 import yaml
 from ann_helpers import make_manifest
+from dataset_cases import build, plan
 from raisers import Raises
 
 from activelabel.annotations.parsing import parse
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
-from activelabel.datasets.store import DatasetNotFound
+from activelabel.datasets.plan import DRIFT
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.exporting import version
 from activelabel.exporting.masks import label_mask
 from activelabel.exporting.version import (
@@ -555,3 +557,23 @@ def test_the_check_lists_each_image_folder_once_instead_of_asking_for_each_file(
     with pytest.raises(CodedError) as caught:
         check_export(project_dir, 1, "yolo")
     assert caught.value.code == "export_images_missing" and caught.value.params == {"count": 2}
+
+
+@pytest.mark.parametrize("videos", ["whole", "auto"])
+def test_4284_an_export_keeps_every_video_whole_and_the_real_shares_of_its_version(tmp_path, videos):
+    spec = {f"v{v:02d}f{k}": [["a", "b", "c"][v % 3]] for v in range(20) for k in range(3)}
+    pdir, project = build(tmp_path, spec, videos={i: i.split("f")[0] for i in spec}, fps=1)
+    asked = {"train": 70, "val": 20, "test": 10}
+    made = DatasetStore(pdir).create(plan(pdir, project, videos=videos, split=asked))
+    archive = tmp_path / "out.zip"
+    export_version(pdir, made["version"], "yolo", archive, with_images=False)
+    groups: dict[str, set[str]] = {}
+    sizes = dict.fromkeys(made["sizes"], 0)
+    for name in _names(archive):
+        if name.startswith("labels/"):
+            _, group, file = name.split("/")
+            groups.setdefault(file.split("f")[0], set()).add(group)
+            sizes[group] += 1
+    assert len(groups) == 20 and all(len(parts) == 1 for parts in groups.values())  # no video in two parts
+    assert sizes == made["sizes"]  # the export is the split of the version, the shares it shows
+    assert all(abs(100 * sizes[part] / 60 - asked[part]) <= DRIFT for part in asked)  # else a warning says so

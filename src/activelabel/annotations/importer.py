@@ -43,6 +43,9 @@ from activelabel.labels.tasks import Task
 from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import Project, ProjectStore, check_classes
 
+YOLO_EXPORT_TASKS = (Task.DETECTION, Task.SEGMENTATION, Task.KEYPOINTS)
+"""The tasks a YOLO export numbers classes in (classification is folders of class names)."""
+
 ACTIONS = (IMPORT, CHANGE_TASK, CONVERT, DISCARD)
 #: ``merge`` is the old API name of "complete" (images without labels are filled); ``add``: "Add objects"
 MODES = ("replace", "merge", "add", "update")  # "update" is for regression values only
@@ -440,6 +443,30 @@ def _schema_changes(
     return {"keypoint_names": names, "keypoint_flip_pairs": pairs, "keypoint_skeleton": skeleton}
 
 
+def _yolo_changes(project: Project, staged: _Staged, names: dict[str, str]) -> dict[str, Any]:
+    """The names of a YOLO names file, kept so that a YOLO export keeps each class's number (#4284).
+
+    Only the first YOLO import with a names file (``data.yaml``, ``classes.txt``...) of a detection,
+    segmentation or pose project gives them; a later one leaves the numbers as they are.
+
+    Args:
+        project: the project before the import.
+        staged: the staged files (their format, task and the number the file gives each class).
+        names: ``{class of the file in lower case: class of the project}`` for the classes the person mapped.
+
+    Returns:
+        ``{"yolo_names": [name by number]}`` (a mapped class written as the project's class, a number the
+        file skips as ``class_<n>``), or ``{}``.
+    """
+    ids = staged.result.class_ids
+    if project.yolo_names or staged.fmt != "yolo" or not ids or staged.task not in YOLO_EXPORT_TASKS:
+        return {}
+    by_number: dict[int, str] = {}
+    for name, number in ids.items():
+        by_number.setdefault(number, names.get(name.lower(), name))
+    return {"yolo_names": [by_number.get(n, f"class_{n}") for n in range(max(by_number) + 1)]}
+
+
 def _attribute_changes(project: Project, task: Task, result: ParseResult) -> list[dict[str, Any]]:
     """The label attributes of the project after an import: its own plus those the files bring (#702).
 
@@ -559,6 +586,7 @@ def apply(
         if new_classes != project.classes:
             changes["classes"] = new_classes
         changes.update(_schema_changes(project, task, result, labels))
+        changes.update(_yolo_changes(project, staged, names))
         if attributes != project.attributes:
             changes["attributes"] = attributes
         updated = store.update(project_id, **changes) if changes else project
