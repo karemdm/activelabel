@@ -22,7 +22,7 @@ import { api } from '../../shell/api.js';
 /**
  * A change kept for Undo and Redo: the image, its labels before and after, whether it was annotated on each side
  * (an empty list either "no objects" or "not annotated", #3522) and whether it was in progress (#3563).
- * @typedef {{id: string, before: Array<{label: string}>, after: Array<{label: string}>, marks?: {before: boolean, after: boolean}, progress?: {before: boolean, after: boolean}}} Change
+ * @typedef {{id: string, before: Array<{label: string}>, after: Array<{label: string}>, marks?: {before: boolean, after: boolean}, progress?: {before: boolean, after: boolean}, failed?: boolean}} Change
  */
 
 /**
@@ -147,9 +147,47 @@ async function read(s, imageId, again) {
  * @returns {Promise<boolean>} Whether the save worked.
  */
 function queue(s, imageId, labels, record, annotated = true, complete = undefined) {
+  const change = record === 'new' ? note(s, imageId) : null;
+  return run(s, () => write(s, imageId, labels, record, annotated, complete, change));
+}
+
+/**
+ * Runs a write after the ones already queued.
+ * @param {*} s The state of the session.
+ * @param {() => Promise<boolean>} job The write.
+ * @returns {Promise<boolean>} Whether it worked.
+ */
+function run(s, job) {
   s.queued += 1;
-  s.chain = s.chain.then(() => write(s, imageId, labels, record, annotated, complete)).finally(() => { s.queued -= 1; });
+  s.chain = s.chain.then(job).finally(() => { s.queued -= 1; });
   return s.chain;
+}
+
+/**
+ * Puts a change on the undo list when it is made, before its save comes back, so Ctrl+Z always takes back the last
+ * change (#4364); its labels before and after are filled in when the save comes back.
+ * @param {*} s The state of the session.
+ * @param {string} imageId The image changed.
+ * @returns {Change} The change, still without its labels.
+ */
+function note(s, imageId) {
+  const change = { id: imageId, before: [], after: [] };
+  s.past.push(change);
+  s.future = [];
+  return change;
+}
+
+/**
+ * Takes a change whose save failed off the undo and redo lists.
+ * @param {*} s The state of the session.
+ * @param {Change} change The change.
+ */
+function drop(s, change) {
+  change.failed = true;
+  for (const list of [s.past, s.future]) {
+    const at = list.lastIndexOf(change);
+    if (at >= 0) list.splice(at, 1);
+  }
 }
 
 /**
@@ -160,9 +198,10 @@ function queue(s, imageId, labels, record, annotated = true, complete = undefine
  * @param {string} record `new` or `none`, as for `queue`.
  * @param {boolean} annotated As for `queue`.
  * @param {boolean|undefined} complete As for `queue`.
+ * @param {Change|null} [change] The change already on the undo list (`new`), filled in here.
  * @returns {Promise<boolean>} Whether it worked (a conflict or a failure leaves the state to say so).
  */
-async function write(s, imageId, labels, record, annotated, complete) {
+async function write(s, imageId, labels, record, annotated, complete, change = null) {
   setState(s, 'saving', imageId);
   try {
     const before = await read(s, imageId, false);
@@ -171,9 +210,8 @@ async function write(s, imageId, labels, record, annotated, complete) {
     const data = { labels: answer.labels || labels, annotated: answer.annotated ?? (annotated || labels.length > 0), in_progress: Boolean(answer.in_progress), revision: answer.revision, ...(answer.history ? { history: answer.history } : {}) };
     s.data.set(imageId, data);
     s.pending = null;
-    if (record === 'new') {
-      s.past.push({ id: imageId, before: before.labels, after: data.labels, marks: { before: before.annotated ?? true, after: data.annotated }, progress: { before: Boolean(before.in_progress), after: data.in_progress } });
-      s.future = [];
+    if (change) {
+      Object.assign(change, { before: before.labels, after: data.labels, marks: { before: before.annotated ?? true, after: data.annotated }, progress: { before: Boolean(before.in_progress), after: data.in_progress } });
     }
     setState(s, 'saved', imageId);
     s.onSaved(imageId, data);
@@ -183,6 +221,7 @@ async function write(s, imageId, labels, record, annotated, complete) {
     const conflict = failure.status === 409 && failure.code === 'labels_changed';
     s.pending = conflict ? null : { id: imageId, labels, record, annotated, complete };
     if (conflict) s.refused = { id: imageId, labels };
+    if (change) drop(s, change);
     setState(s, conflict ? 'conflict' : 'failed', imageId);
     return false;
   }
@@ -191,7 +230,8 @@ async function write(s, imageId, labels, record, annotated, complete) {
 /**
  * Undo or redo: takes the last change of `from`, moves it to `to` at once and writes its `side`; a failed write puts
  * it back. Moving it before the write comes back lets a quick Redo find the change a pending Undo took, so every key
- * counts, in order, while another image loads (#3171).
+ * counts, in order, while another image loads (#3171). The labels are read when the write runs: a change whose own
+ * save is still on its way is filled in by then, and one whose save failed writes nothing (#4364).
  * @param {*} s The state of the session.
  * @param {Change[]} from The changes to take from.
  * @param {Change[]} to Where a done change goes.
@@ -203,11 +243,11 @@ async function travel(s, from, to, side) {
   const change = from.pop();
   if (!change) return null;
   to.push(change);
-  const ok = await queue(s, change.id, change[side], 'none', change.marks?.[side] ?? true, change.progress ? !change.progress[side] : undefined);
+  const ok = await run(s, async () => !change.failed && write(s, change.id, change[side], 'none', change.marks?.[side] ?? true, change.progress ? !change.progress[side] : undefined));
   if (ok) return change.id;
   const at = to.lastIndexOf(change);
   if (at >= 0) to.splice(at, 1);
-  from.push(change);
+  if (!change.failed) from.push(change);
   return null;
 }
 
