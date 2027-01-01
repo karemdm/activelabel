@@ -640,6 +640,28 @@ class TaskStore:
             self._write(next_id, tasks)
             return task
 
+    def cut_jobs_again(self, task_id: int) -> ImageTask:
+        """Cut the jobs of a task again in plain chunks of ``job_size``, as the annotation tool cuts them.
+
+        A task sent for the first time after images were deleted gets jobs of ``job_size`` there; its jobs
+        here follow, so job N is the same images on both sides (#4317).
+
+        Args:
+            task_id: the task.
+
+        Returns:
+            The task after the change.
+
+        Raises:
+            TaskNotFound: unknown id.
+        """
+        with self._lock:
+            next_id, tasks, task = self._change(task_id)
+            if task.job_sizes is not None:
+                task.job_sizes = None
+                self._write(next_id, tasks)
+            return task
+
     def delete(self, task_id: int) -> list[str]:
         """Remove a task.
 
