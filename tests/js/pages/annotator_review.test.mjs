@@ -32,7 +32,7 @@ function serve(task = 'detection', start = null, { linked = false, teaches = fal
   const gate = {};   // gate[id] = a promise the GET of the labels of that image waits for
   const labels = start ?? { a: { labels: [guess('cat', 0.9)], revision: 'r0' }, b: { labels: [guess('dog', 0.4)], revision: 'r0' } };
   const waiting = () => Object.entries(labels).filter(([, d]) => d.labels.some((l) => l.model));
-  const queue = () => waiting().map(([id, d]) => ({ id, name: `${id}.png`, width: 40, height: 30, pending: d.labels.filter((l) => l.model).length }));
+  const queue = () => waiting().map(([id, d]) => ({ id, name: `${id}.png`, width: 40, height: 30, pending: d.labels.filter((l) => l.model).length, ...(d.video ? { video: d.video, frame: d.frame, time: 0 } : {}) }));
   const scores = () => {   // the summary of GET /review: [model, class, hundredth, count]
     const counts = new Map();
     for (const [, d] of waiting()) for (const l of d.labels) if (l.model && l.score != null) {
@@ -113,6 +113,23 @@ test('#1669, #4073: laid out as in Continuous Learning: the filters on the line 
   assert.equal(strip.querySelector('.review-waiting').nextElementSibling, strip.querySelector('.review-decide'), 'the answers follow what waits on the image');
   assert.equal(root.querySelector('.annot-toolbar .review-decide'), null, 'no answer left under the image');
   assert.equal(root.querySelector(':scope > .review-bar'), null, 'no separate band under the header');
+  screen.keys.destroy();
+});
+
+test('#4296: the review shows the frame ruler of a frame of a video, and . and , open the next and the previous frame', async () => {
+  serve('detection', { a: { labels: [guess('cat', 0.9)], revision: 'r0', video: 'v1', frame: 8 }, b: { labels: [guess('dog', 0.4)], revision: 'r0', video: 'v1', frame: 2 } });
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const ruler = root.querySelector('.annot-toolbar > .frame-ruler');
+  assert.equal(ruler.hidden, false);
+  assert.equal(ruler.querySelector('[data-current="true"]').dataset.from, '1', 'the frames come in the order of the frames');
+  press('Comma', { key: ',' });
+  await settle();
+  assert.match(location.search, /image=b/);
+  press('Period', { key: '.' });
+  await settle();
+  assert.match(location.search, /image=a/);
   screen.keys.destroy();
 });
 

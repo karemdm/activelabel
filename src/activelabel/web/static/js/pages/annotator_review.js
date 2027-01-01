@@ -47,6 +47,7 @@ import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { DELETE_LIST, followSelection, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 import { message, openHelp, refreshUnsent, scopeName, toggleQueue, travel } from './annotator.js';
 import { suggestionAt } from '../cv/annotator/annotator_layers.js';
+import { createFrameRuler } from '../cv/annotator/frame_ruler.js';
 import { readItem, writeItem } from '../shell/storage.js';
 import { answerText, drawChips, drawEnd, hiddenCount, placeNow, shownPending, topSuggestion, track } from '../cv/annotator/review_screen.js';
 import { addTools, pickTool, removeOwn, toggleSam } from '../cv/annotator/review_tools.js';
@@ -100,6 +101,7 @@ function build(root, project, review, scope, back) {
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => pickFilter(a, f), extra: a.order.element });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), dotOf: reviewDot, legend: [['is-done', 'review.row_done'], ['', 'review.row_todo'], ['is-cleared', 'annotator.row_todo']] });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo', go), redo: () => travel(a, 'redo', go), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, fill: a.shapes && !['keypoints', 'classification'].includes(a.project.task) ? () => a.view?.stepFill() : undefined });   // no shapes to fill in classification
+  a.frames = createFrameRuler({ list: () => rowsOf(a.items, a.filter).map((at) => a.items[at]), current: () => a.items[a.at] ?? null, labelled: (item) => !(item.pending > 0), open: (id) => go(a, a.items.findIndex((i) => i.id === id)) });   // the frame ruler (#4296)
   a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
   a.bar = reviewBar({ answers: a.decide.element, projectId: project.id, models: review.models, origins: a.origins, classes: project.classes, threshold: a.threshold, hideLow: a.hideLow, onModel: (m) => chooseModel(a, m), onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => batch(a, 'accept'), onRejectBelow: () => batch(a, 'reject'), onHideLow: (on) => setHideLow(a, on) });
   a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
@@ -121,7 +123,7 @@ function build(root, project, review, scope, back) {
       el('a', { class: 'btn', href: `/projects/${project.id}#training` }, t('review.end_train')), el('a', { class: 'btn', href: `/projects/${project.id}#annotations/preannotate` }, t('review.end_more')), a.endBack, a.endGo));   // what to do with the images just reviewed (#3575)
   a.meta = el('div', { class: 'annot-meta' });
   a.announce = el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });   // H and O say what they did
-  const stage = stageSection({ head: [a.meta, a.options?.element ?? null], strip: a.bar.strip, rail: a.tools?.element, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.end], hint: a.shapes.status ?? null, bar: [a.float.element] });   // the answers are in the strip, beside the chip of the suggestion (#4073)
+  const stage = stageSection({ head: [a.meta, a.options?.element ?? null], strip: a.bar.strip, rail: a.tools?.element, canvas: [a.canvas.element, a.announce, a.shapes.notice, a.end], hint: a.shapes.status ?? null, bar: [a.frames.element, a.float.element] });   // the answers are in the strip, beside the chip of the suggestion (#4073)
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   root.classList.toggle('hide-low', a.hideLow);
@@ -300,6 +302,7 @@ function drawQueue(a) {
   a.bar.strip.hidden = !a.items.length;   // no image: nothing to say about "this image" (#4074)
   const place = placeNow(a, a.total - reviewed);
   a.float.setPosition(place.at, place.total);
+  a.frames?.show();
   showCounts(a);
 }
 
@@ -783,6 +786,7 @@ function reviewKeys(a) {
     ...viewBindings({ fit: () => a.canvas.fit(), full: () => a.toggleFull() }),
     ...a.view.bindings,
     ...zoomBindings((d) => a.canvas.zoomBy(d)),
+    ...a.frames.bindings,   // , and . open the previous and the next frame of the same video (#4296)
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
     ...(a.tools ? toolBindings((id) => pickTool(a, id), toolsFor(a.project.task)) : []),   // S picks Segment by click, as on the labeling screen
   ]);

@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/5/annotate' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { createFrameRuler, frameCells, framesOf, neighbour, rulerText } = await import('../../../../src/activelabel/web/static/js/cv/annotator/frame_ruler.js');
+
+setMessages({ 'video.frame_alt': 'Frame {n}', 'annotator.frame_place': '{index} of {total} in the list', 'annotator.frames_track': 'Frames of this video', 'annotator.key_frame': 'Previous or next frame' });
+
+const done = (item) => Boolean(item.done);
+
+test('#4296: the frames of one video come in the order of the frames, and the marks share long runs', () => {
+  const items = [
+    { id: 'c', video: 'v1', frame: 20, time: 2, done: true },
+    { id: 'p', name: 'photo.jpg' },
+    { id: 'a', video: 'v1', frame: 0, time: 0, done: true },
+    { id: 'x', video: 'v2', frame: 5, time: 1 },
+    { id: 'b', video: 'v1', frame: 10, time: 1 },
+  ];
+  const frames = framesOf(items, 'v1', done);
+  assert.deepEqual(frames.map((f) => f.id), ['a', 'b', 'c'], 'an image that is not a frame of that video is never on the ruler');
+  assert.deepEqual(frames.map((f) => f.labelled), [true, false, true]);
+  assert.deepEqual(frameCells(frames, 'b').map((c) => [c.from, c.state, c.current]), [[0, 'done', false], [1, 'todo', true], [2, 'done', false]]);
+  assert.deepEqual(frameCells(frames, 'c', 2).map((c) => [c.from, c.state, c.current]), [[0, 'done', false], [1, 'some', true]]);
+  assert.equal(neighbour(frames, 'a', 1)?.id, 'b');
+  assert.equal(neighbour(frames, 'a', -1), null);
+  assert.equal(neighbour(frames, 'p', 1), null);
+  assert.equal(rulerText({ id: 'c', frame: 20, time: 65 }, frames), 'Frame 20 · 01:05 · 3 of 3 in the list');
+});
+
+test('#4296: the ruler shows only for a frame; the keys , and . and a click on a mark open the neighbour', () => {
+  const items = [{ id: 'f0', video: 'v', frame: 0, time: 0, done: true }, { id: 'f5', video: 'v', frame: 5, time: 0.5 }, { id: 'f9', video: 'v', frame: 9, time: 0.9 }, { id: 'photo' }];
+  let at = 1;
+  const opened = [];
+  const ruler = createFrameRuler({ list: () => items, current: () => items[at], labelled: done, open: (id) => { opened.push(id); at = items.findIndex((i) => i.id === id); } });
+  ruler.show();
+  assert.equal(ruler.element.hidden, false);
+  assert.equal(ruler.active(), true);
+  assert.equal(ruler.element.querySelector('.frame-ruler-text').textContent, 'Frame 5 · 00:01 · 2 of 3 in the list');
+  assert.deepEqual([...ruler.element.querySelectorAll('.frame-ruler-cell')].map((c) => [c.dataset.state, c.dataset.current ?? null]), [['done', null], ['todo', 'true'], ['todo', null]]);
+  const [binding] = ruler.bindings;
+  assert.deepEqual(binding.codes, ['Comma', 'Period']);
+  assert.equal(binding.listLabel(), ', / .', 'the help lists the keys while the list holds frames of a video');
+  assert.equal(binding.when(), true);
+  binding.handler(/** @type {any} */ ({ code: 'Period' }));
+  ruler.show();
+  binding.handler(/** @type {any} */ ({ code: 'Comma' }));
+  ruler.show();
+  ruler.element.querySelectorAll('.frame-ruler-cell')[1].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  ruler.element.querySelectorAll('.frame-ruler-cell')[2].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  assert.deepEqual(opened, ['f9', 'f5', 'f9'], 'a click on the mark of the frame on screen opens nothing');
+  ruler.show();
+  assert.equal(ruler.step(1), false, 'the last frame has no next one');
+  at = 3;
+  ruler.show();
+  assert.equal(ruler.element.hidden, true, 'an image that is not a frame of a video has no ruler');
+  assert.equal(ruler.active(), false);
+  assert.equal(binding.when(), false, ', and . are left to the rest of the page');
+  items.splice(0, 3);
+  assert.equal(binding.listLabel(), '', 'a list with no frame of a video leaves the keys out of the help');
+});
