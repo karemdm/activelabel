@@ -36,7 +36,7 @@ export function drawShapes(a) {
   a.list.update(rows, a.shapes.selected(), { hidden: a.hide.places(), all: a.view?.hidden() ?? false });
   a.list.setDetails(selectedAttributes(a));
   a.panel.refresh();
-  const now = imageState(item, a.shapes.labels());
+  const now = imageState(item, a.copy?.waiting() ? [] : a.shapes.labels());   // a copy that waits is not the image's yet: the strip says only the shapes kept (#4080)
   a.now = now;   // a change of the shapes reads it: an image not annotated yet stays in progress (#3563)
   const cls = currentClass(a);
   a.picker?.setCurrent(cls);   // the class the next shape gets is always marked in the list (#4087)

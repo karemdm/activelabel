@@ -961,6 +961,9 @@ test('#4080: Copy previous (Shift + D) puts the boxes of the previous image on a
   await settle();
   assert.equal(root.querySelectorAll('.shape-box').length, 2, 'the copy is on the image');
   assert.equal(server.labels.b?.labels?.length ?? 0, 0, 'and waits: nothing is saved yet');
+  const strip = root.querySelector('.annot-state');
+  assert.equal(strip.dataset.state, 'todo', 'the strip counts only the shapes kept: the copy that waits is not the image\'s yet');
+  assert.doesNotMatch(strip.textContent, /2/);
   press('KeyZ', { ctrlKey: true });
   await settle();
   assert.equal(root.querySelectorAll('.shape-box').length, 0, 'Undo takes the whole copy back');
@@ -970,6 +973,7 @@ test('#4080: Copy previous (Shift + D) puts the boxes of the previous image on a
   await settle();
   document.querySelector('.toast [data-act="keep-copy"]').click();
   await settle();
+  assert.equal(server.puts.at(-1).complete, false, 'the copy kept leaves the image in progress until it is marked complete, as in Continuous Learning');
   assert.deepEqual(server.labels.b.labels, [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] }, { label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }], 'Keep copy saves it; the suggestion stays behind');
   press('KeyZ', { ctrlKey: true });
   await settle();
