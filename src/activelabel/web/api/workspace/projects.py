@@ -78,6 +78,7 @@ class ProjectChanges(Body):
     segmentation_mode: str | None = None  # instance or semantic (#986)
     class_colors: dict[str, str] | None = None  # the color of each class (#1391)
     batch_teaches: bool | None = None  # the labels accepted in a batch train the models too (#4072)
+    geometry_limits: dict[str, float | None] | None = None  # the thresholds of the geometry checks (#4079)
     annotations: Literal["convert", "discard"] | None = (
         None  # what to do with the ground truth on a task change
     )

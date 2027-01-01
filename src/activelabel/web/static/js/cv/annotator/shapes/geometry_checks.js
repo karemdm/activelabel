@@ -28,6 +28,19 @@ export const KINDS = Object.freeze(['tiny', 'duplicate', 'inside', 'self_interse
 /** The limits used when the project sets none. */
 export const LIMITS = Object.freeze({ minArea: MIN_AREA, duplicateIou: DUPLICATE_IOU, islandPixels: ISLAND_PIXELS, islandCount: ISLAND_COUNT });
 
+/** The key of each threshold in the project (`geometry_limits`, set in the settings) and here. */
+export const LIMIT_KEYS = Object.freeze({ min_area: 'minArea', duplicate_iou: 'duplicateIou', island_pixels: 'islandPixels', island_count: 'islandCount' });
+
+/**
+ * The thresholds of a project (#4079): those it keeps, the default for each other one.
+ * @param {{geometry_limits?: Record<string, number>}|null|undefined} project The project.
+ * @returns {Limits} The thresholds.
+ */
+export function projectLimits(project) {
+  const kept = project?.geometry_limits ?? {};
+  return /** @type {Limits} */ (Object.fromEntries(Object.entries(LIMIT_KEYS).map(([key, limit]) => [limit, Number.isFinite(kept[key]) ? kept[key] : LIMITS[/** @type {keyof Limits} */ (limit)]])));
+}
+
 /**
  * The area of a ring, by the shoelace formula, always positive.
  * @param {number[][]} ring The vertices.

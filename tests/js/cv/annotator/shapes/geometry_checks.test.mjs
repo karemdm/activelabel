@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { LIMITS, boxIou, contains, geometryIssues, ringArea } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/geometry_checks.js');
+const { LIMITS, boxIou, contains, geometryIssues, projectLimits, ringArea } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/geometry_checks.js');
 
 const size = { width: 1000, height: 1000 };
 const kinds = (found) => found.map((f) => `${f.place}:${f.kind}`);
@@ -51,4 +51,9 @@ test('#4079: a hole is taken from the area, and a polygon with a hole is not che
     { label: 'a', bbox: [0.1, 0.1, 0.1, 0.1], polygons: [square(0.1, 0.1, 0.1)] },
   ];
   assert.deepEqual(kinds(geometryIssues(labels, size)), ['0:tiny'], 'polygons are not compared as boxes');
+});
+
+test('#4079: the limits of a project fill the defaults it does not keep', () => {
+  assert.deepEqual(projectLimits({ geometry_limits: { min_area: 0.01, island_count: 3 } }), { minArea: 0.01, duplicateIou: 0.9, islandPixels: 16, islandCount: 3 });
+  assert.deepEqual(projectLimits(null), { minArea: 0.0005, duplicateIou: 0.9, islandPixels: 16, islandCount: 5 });
 });

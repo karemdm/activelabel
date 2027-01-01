@@ -1,8 +1,9 @@
 // @ts-check
 /* The settings of a project (#1391, #1392): one page with anchors, not tabs. A subnavigation on the left (a strip on a
- * small screen) marks the section in view: General, Classes (Targets for a regression project), the editors that apply to the type (Keypoints, Attributes),
- * CVAT, Integrity, Storage and Export; the Danger zone closes the page, out of the subnavigation (#4066). The sections that hold fields (Keypoints, Attributes) have one
+ * small screen) marks the section in view: General, Classes (Targets for a regression project), the editors that apply to the type (Keypoints, Attributes, Geometry issues #4079),
+ * CVAT, Integrity, Storage and Export; the Danger zone closes the page, out of the subnavigation (#4066). The sections that hold fields (Keypoints, Attributes, Geometry issues) have one
  * Save for the whole page, in a bar at the bottom: it shows when any of them has a change and sends the ones that do. */
+import { CHECK_TASKS, checksSection } from './settings_checks.js';
 import { classesSection } from './settings_classes.js';
 import { cvatSection } from './settings_cvat.js';
 import { deleteSection } from './settings_delete.js';
@@ -26,12 +27,12 @@ export const sectionId = (name) => `settings/${name}`;
 /**
  * The sections the page shows for a project, in order.
  * @param {Record<string, any>} project The project, with its capabilities.
- * @returns {string[]} Their names; a regression project (its classes are targets) has Targets in place of Classes and no Attributes section, only a keypoints project has Keypoints, and Delete is always the last.
+ * @returns {string[]} Their names; a regression project (its classes are targets) has Targets in place of Classes and no Attributes section, only a keypoints project has Keypoints, only a detection or segmentation project has Geometry issues, and Delete is always the last.
  */
 export function sectionsOf(project) {
   const targets = can(project, 'numeric_targets');
   return ['general', targets ? 'targets' : 'classes', ...(can(project, 'keypoint_schema') ? ['keypoints'] : []), ...(targets ? [] : ['attributes']),
-    'cvat', 'integrity', 'storage', 'package', 'delete'];
+    ...(CHECK_TASKS.includes(project.task) ? ['checks'] : []), 'cvat', 'integrity', 'storage', 'package', 'delete'];
 }
 
 /** How each section is made: `(page, id) => part`. A part has `node` and, when it needs them, `load` (reads what it shows), `draw` or
@@ -42,6 +43,7 @@ const MAKERS = {
   targets: (page, id) => classesSection(page, id, true),
   keypoints: keypointsSection,
   attributes: attributesSection,
+  checks: checksSection,
   cvat: cvatSection,
   integrity: integritySection,
   storage: (page, id) => storageSection(page.projectId, id, () => { page.ctx.panels.training.count(); page.ctx.panels.training.refresh(); }),
