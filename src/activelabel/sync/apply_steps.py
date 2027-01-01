@@ -40,7 +40,7 @@ from activelabel.sync.remote_import import import_remote_task, key_frame, key_ta
 from activelabel.sync.renames import renamed_classes
 from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.renames import rename_project_classes
-from activelabel.workspace.tasks_store import TaskStore
+from activelabel.workspace.tasks_store import TaskStore, jobs
 
 
 def _check_unchanged(
@@ -257,10 +257,10 @@ def create_tasks(
     progress: Progress,
     checkpoint: Callable[[], None],
 ) -> _Sent:
-    """Create the tasks never sent: whole, in order, with jobs of job_size; excluded images as deleted frames.
+    """Create the tasks never sent: whole, in order, with their jobs; excluded images as deleted frames.
 
-    A task whose jobs kept their images after a deletion has them cut again in chunks of job_size, as the
-    tool cuts them.
+    A task whose jobs kept their images after a deletion goes with those jobs; when the tool makes
+    other jobs, the jobs here follow them (#4317).
 
     Each task is saved in the link as soon as it exists in the tool, so a later failure leaves no task
     there that the project does not know (#4320).
@@ -286,6 +286,7 @@ def create_tasks(
             continue
         ordered = [i for i in task.images if i in records]
         uploads = [(records[i], run.manifest.file_path(records[i]), local.get(i, [])) for i in ordered]
+        sizes = [len(j.image_ids) for j in jobs(task)] if task.job_sizes is not None else None
         rtask, keys = run.remote.add_task(
             run.settings,
             rid,
@@ -294,9 +295,10 @@ def create_tasks(
             task.job_size,
             uploads,
             video_of(run.project_dir, task),
+            sizes,
         )
-        if task.job_sizes is not None:  # the tool cut the jobs in plain chunks: the jobs here follow (#4317)
-            tasks.cut_jobs_again(task.id)
+        if sizes is not None:  # the jobs here are the jobs the tool made (#4317)
+            tasks.follow_jobs(task.id, [j.stop - j.start + 1 for j in rtask.jobs])
         tmap[str(task.id)] = {  # recorded at once: a later failure no longer counts it as not sent (#4321)
             "remote_task": rtask.id,
             "name": task.name,

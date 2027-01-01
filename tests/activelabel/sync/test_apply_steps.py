@@ -225,11 +225,22 @@ def test_a_task_created_before_a_failure_is_in_the_link_and_not_created_again(tm
     assert [t["task"] for t in plan(env)["tasks_create"]] == [2]
 
 
-def test_a_task_first_sent_after_images_were_deleted_has_the_same_jobs_on_both_sides(tmp_path, monkeypatch):
-    """#4317: 30 images in jobs of 10, 3 deleted from job 2: job N is the same frames on both sides."""
+def test_a_task_first_sent_after_images_were_deleted_keeps_its_jobs_on_both_sides(tmp_path, monkeypatch):
+    """#4317: 30 images in jobs of 10, 3 deleted from job 2: CVAT gets the jobs as they are (10, 7, 10)."""
     env = make_env(tmp_path, monkeypatch, count=30, job_size=10)
     delete_images(env.dir, Manifest(env.dir), env.ids[12:15])
     assert [len(j.image_ids) for j in jobs(TaskStore(env.dir).get(1))] == [10, 7, 10]
+    first_push(env)
+    here = [(j.n, j.first - 1, j.last - 1) for j in jobs(TaskStore(env.dir).get(1))]
+    there = [(n + 1, j["start_frame"], j["stop_frame"]) for n, j in enumerate(env.server.jobs_of(env.tid))]
+    assert here == there == [(1, 0, 9), (2, 10, 16), (3, 17, 26)]
+
+
+def test_a_task_whose_job_file_mapping_is_refused_has_its_jobs_cut_like_cvat(tmp_path, monkeypatch):
+    """#4317: a CVAT that refuses the mapping cuts plain chunks of 10: the jobs here follow."""
+    env = make_env(tmp_path, monkeypatch, count=30, job_size=10)
+    env.server.mapping = False
+    delete_images(env.dir, Manifest(env.dir), env.ids[12:15])
     first_push(env)
     here = [(j.n, j.first - 1, j.last - 1) for j in jobs(TaskStore(env.dir).get(1))]
     there = [(n + 1, j["start_frame"], j["stop_frame"]) for n, j in enumerate(env.server.jobs_of(env.tid))]

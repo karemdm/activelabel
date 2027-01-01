@@ -640,14 +640,17 @@ class TaskStore:
             self._write(next_id, tasks)
             return task
 
-    def cut_jobs_again(self, task_id: int) -> ImageTask:
-        """Cut the jobs of a task again in plain chunks of ``job_size``, as the annotation tool cuts them.
+    def follow_jobs(self, task_id: int, sizes: list[int]) -> ImageTask:
+        """Make the jobs of a task the jobs the annotation tool made for it, in order.
 
-        A task sent for the first time after images were deleted gets jobs of ``job_size`` there; its jobs
-        here follow, so job N is the same images on both sides (#4317).
+        A task sent for the first time keeps its jobs there when the tool takes them as they are; an
+        emptied job then goes away and the numbers close up. When the tool cut the task in chunks of
+        ``job_size`` instead, the jobs here are cut the same way, so job N is the same images on both
+        sides (#4317).
 
         Args:
             task_id: the task.
+            sizes: the images of each job in the tool, in order.
 
         Returns:
             The task after the change.
@@ -657,8 +660,11 @@ class TaskStore:
         """
         with self._lock:
             next_id, tasks, task = self._change(task_id)
-            if task.job_sizes is not None:
-                task.job_sizes = None
+            size = task.job_size or len(task.images) or 1
+            plain = [min(size, len(task.images) - s) for s in range(0, len(task.images), size)]
+            wanted = None if sizes == plain or sum(sizes) != len(task.images) else list(sizes)
+            if task.job_sizes != wanted:
+                task.job_sizes = wanted
                 self._write(next_id, tasks)
             return task
 

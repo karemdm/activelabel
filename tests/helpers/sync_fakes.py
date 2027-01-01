@@ -185,7 +185,9 @@ class FakeRemote:
             )
         return out
 
-    def add_task(self, settings, remote_id, project: Project, name, job_size, images, video=None):
+    def add_task(
+        self, settings, remote_id, project: Project, name, job_size, images, video=None, job_sizes=None
+    ):
         self._check()
         self.calls.append(("add_task", name, job_size, [r.name for r, _, _ in images]))
         if video is not None:

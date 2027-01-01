@@ -52,7 +52,10 @@ from cvat_fake_validator import (
     Validator,
     check_spec,
     drop_label,
+    job_file_mapping,
     listed_label,
+    mapping_order,
+    png,
     stored_svg,
     unknown_fields,
 )
@@ -98,6 +101,7 @@ class FakeCvatServer:
         self.polls: dict[str, int] = {}
         self.fail: dict[tuple[str, str], int] = {}
         self.after: dict[tuple[str, str], Callable[[], None]] = {}
+        self.mapping = True  # False: a CVAT that does not know job_file_mapping (an unknown field there)
 
     # -- plumbing -------------------------------------------------------------------------------
     def install(self, monkeypatch: Any) -> FakeCvatServer:
@@ -426,27 +430,15 @@ class FakeCvatServer:
         self._finish_data(task)
         return task.id
 
-    @staticmethod
-    def png(width: int, height: int) -> bytes:
-        """A small PNG of the given size.
+    png = staticmethod(png)  # a small PNG of the given size (also used by the tests)
 
-        Args:
-            width: pixels.
-            height: pixels.
-
-        Returns:
-            The file bytes.
-        """
-        out = io.BytesIO()
-        Image.new("RGB", (width, height), (90, 90, 90)).save(out, format="PNG")
-        return out.getvalue()
-
-    def _finish_data(self, task: _Task) -> None:
+    def _finish_data(self, task: _Task, sizes: list[int] | None = None) -> None:
         task.has_data = True
         self.anns[task.id] = {"version": 0, "tags": [], "shapes": [], "tracks": []}
         step = task.segment_size or task.size or 1
-        for start in range(0, task.size, step):
-            self.add_job(task.id, start, min(start + step, task.size) - 1)
+        starts = [sum(sizes[:n]) for n in range(len(sizes))] if sizes else range(0, task.size, step)
+        for n, start in enumerate(starts):
+            self.add_job(task.id, start, start + sizes[n] - 1 if sizes else min(start + step, task.size) - 1)
 
     def add_job(self, task_id: int, start: int, stop: int, kind: str = "annotation") -> int:
         """Add a job over task frames ``start``..``stop`` (inclusive).
@@ -550,13 +542,15 @@ class FakeCvatServer:
             return Response(404, {"detail": "Not found."})
         if task.has_data:
             raise BadRequest("data: the task already has data")
-        data = kw.get("data") or {}
+        data, files = dict(kw.get("data") or {}), kw.get("files") or []
+        mapping = (
+            job_file_mapping(data, task.segment_size, [f[1][0] for f in files]) if self.mapping else None
+        )
         unknown_fields(
             data, {"image_quality", "sorting_method", "start_frame", "stop_frame", "frame_filter"}, "data"
         )
         if "image_quality" not in data:
             raise BadRequest("data: image_quality is required")
-        files = kw.get("files") or []
         if not files:
             raise BadRequest("data: no files")
         if len(files) == 1 and files[0][1][0].lower().endswith(VIDEO_SUFFIXES):
@@ -572,9 +566,15 @@ class FakeCvatServer:
                 raise BadRequest(f"data: {fname} is not an image") from None
             task.frames.append({"name": fname, "width": width, "height": height, "related_files": 0})
             task.media[number] = raw
+        if mapping:  # the files of the mapping only, in its order: one job per entry
+            order = mapping_order(task.frames, mapping)
+            task.frames, task.media = (
+                [task.frames[n] for n in order],
+                {i: task.media[n] for i, n in enumerate(order)},
+            )
         task.size = len(task.frames)
         task.stop_frame = task.size - 1
-        self._finish_data(task)
+        self._finish_data(task, [len(job) for job in mapping] if mapping else None)
         self.polls[f"rq{task.id}"] = 0
         return Response(202, {"rq_id": f"rq{task.id}"})
 
