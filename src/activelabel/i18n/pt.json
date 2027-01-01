@@ -839,6 +839,7 @@
   "problem.keypoint_count_mismatch": "Alguns objetos têm um número de keypoints diferente do esperado.",
   "problem.unsupported_annotation": "Algumas anotações não têm caixa, polígono nem keypoints e foram ignoradas.",
   "problem.unsupported_shape": "Algumas formas de um tipo não suportado foram ignoradas.",
+  "problem.crowd_skipped": "Regiões de multidão do COCO (iscrowd) cobrem vários objetos de uma vez e não foram importadas como objetos, como a própria avaliação do COCO as ignora.",
   "problem.rle_bbox_only": "Objetos com máscara RLE comprimida foram importados apenas como caixas; num projeto de segmentação, ficam como caixas sem máscara para “Máscaras a partir das caixas”.",
   "problem.invalid_annotation": "Algumas anotações estão malformadas e foram ignoradas.",
   "problem.frames_not_in_task": "Algumas anotações estão em frames que a task não usa.",
