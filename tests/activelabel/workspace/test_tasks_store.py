@@ -89,6 +89,17 @@ def test_remove_images_keeps_each_job_its_images(tmp_path):
     assert [(j.n, j.image_ids) for j in jobs(store.load()[0])] == [(2, ids[8:])]
 
 
+def test_jobs_cut_again_are_plain_chunks_of_job_size(tmp_path):
+    store = TaskStore(tmp_path)
+    ids = [f"i{k}" for k in range(16)]
+    store.create("A", 8, ids)
+    store.remove_images(ids[:3])
+    assert store.cut_jobs_again(1).job_sizes is None
+    assert [(j.n, j.image_ids) for j in jobs(store.load()[0])] == [(1, ids[3:11]), (2, ids[11:])]
+    with pytest.raises(TaskNotFound):
+        store.cut_jobs_again(9)
+
+
 def test_migration_creates_task_one(tmp_path):
     manifest = Manifest(tmp_path)
     manifest.add([ImageRecord(f"id{k}", f"{k}.jpg", f"images/id{k}.jpg", 8, 8, 1, "t") for k in (3, 1, 2)])

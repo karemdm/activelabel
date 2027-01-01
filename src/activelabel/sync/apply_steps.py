@@ -259,6 +259,9 @@ def create_tasks(
 ) -> _Sent:
     """Create the tasks never sent: whole, in order, with jobs of job_size; excluded images as deleted frames.
 
+    A task whose jobs kept their images after a deletion has them cut again in chunks of job_size, as the
+    tool cuts them.
+
     Each task is saved in the link as soon as it exists in the tool, so a later failure leaves no task
     there that the project does not know (#4320).
 
@@ -292,6 +295,8 @@ def create_tasks(
             uploads,
             video_of(run.project_dir, task),
         )
+        if task.job_sizes is not None:  # the tool cut the jobs in plain chunks: the jobs here follow (#4317)
+            tasks.cut_jobs_again(task.id)
         tmap[str(task.id)] = {  # recorded at once: a later failure no longer counts it as not sent (#4321)
             "remote_task": rtask.id,
             "name": task.name,
