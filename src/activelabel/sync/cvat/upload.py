@@ -28,6 +28,28 @@ from activelabel.sync.remote import RemoteTask
 from activelabel.workspace.projects import Project
 
 
+def whole_selection(batch: list[tuple[ImageRecord, Path, list[Label]]], selection: dict[str, Any]) -> bool:
+    """Whether the images of a video task are still every frame of its selection, in order.
+
+    CVAT makes one frame per selected frame of the video; a task that lost a frame (deleted for good)
+    would not match it, so its frames are sent as images.
+
+    Args:
+        batch: For each image its record (``frame``: index in the video, when known), file and labels.
+        selection: The selection of the video ``{start, stop, step}`` (video frame indices, stop included).
+
+    Returns:
+        True when the frames of the records are exactly the selected ones (or, when a record does not
+        know its frame, when there are as many images as selected frames).
+    """
+    start, stop = int(selection.get("start") or 0), int(selection["stop"])
+    wanted = list(range(start, stop + 1, max(int(selection.get("step") or 1), 1)))
+    frames = [rec.frame for rec, _, _ in batch]
+    if any(f is None for f in frames):
+        return len(frames) == len(wanted)
+    return frames == wanted
+
+
 class CvatUpload(CvatBase):
     """Uploads to a CVAT project: tasks created with their images (or a video) and their first labels."""
 
@@ -77,6 +99,8 @@ class CvatUpload(CvatBase):
 
         ``video``: ``(video file, {start, stop, step})`` for a task made from a video (docs/VIDEO.md):
         the original video is sent with the same selection, so frame *i* of the CVAT task is image *i*.
+        When the task no longer has every frame of the selection (one was deleted for good), the frames
+        go as images instead (:func:`whole_selection`).
 
         Args:
             settings: Address and login of the CVAT server.
@@ -182,7 +206,7 @@ class CvatUpload(CvatBase):
         Raises:
             ToolError: CVAT did not register an image or changed the order of the images.
         """
-        if video is not None:
+        if video is not None and whole_selection(batch, video[1]):
             return self._fill_from_video(api, tid, video, batch, ids, specs, skeletons, attrs)
         names: dict[str, str] = {}  # image id -> file name in CVAT (unique inside the task)
         for rec, _, _ in batch:

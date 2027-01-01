@@ -1,6 +1,7 @@
 """upload"""
 
 import io
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -149,19 +150,59 @@ def test_add_task_of_a_video_without_a_selection_name_uses_the_file_name(
 def test_add_task_of_a_video_refuses_a_different_number_of_frames(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any
 ) -> None:
-    """CVAT makes 5 frames of the selection but the task has 3 images: its jobs would not match."""
+    """CVAT makes 4 frames of a selection of 5 (a shorter video): the jobs would not match."""
     _, pid = _strict_server(monkeypatch)
+    monkeypatch.setattr(
+        upload.CvatUpload, "_frames", lambda self, api, tid: [{"width": 64, "height": 48}] * 4
+    )
     video = tmp_path / "car.mp4"
     video.write_bytes(b"x")
-    with pytest.raises(ToolError, match="made 5 frames .* the task has 3") as raised:
+    with pytest.raises(ToolError, match="made 4 frames .* the task has 5") as raised:
         CvatRemote().add_task(
             SETTINGS,
             str(pid),
             project(),
             "clip",
             None,
-            _video_images(tmp_path, 3),
+            _video_images(tmp_path, 5),
             (video, {"start": 0, "stop": 120, "step": 30}),
         )
     assert raised.value.code == "cvat_frames_mismatch"
-    assert raised.value.params == {"frames": 5, "expected": 3}
+    assert raised.value.params == {"frames": 4, "expected": 5}
+
+
+def test_a_video_task_that_lost_a_frame_is_sent_as_images(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """A frame of the selection was deleted for good: the 4 left go as images, in order (#4318)."""
+    server, pid = _strict_server(monkeypatch)
+    video = tmp_path / "car.mp4"
+    video.write_bytes(b"x")
+    images = _video_images(tmp_path, 5)
+    images = [(replace(rec, frame=i * 30), f, labels) for i, (rec, f, labels) in enumerate(images)]
+    for _, f, _ in images:
+        f.write_bytes(FakeCvatServer.png(64, 48))
+    del images[2]
+    task, keys = CvatRemote().add_task(
+        SETTINGS, str(pid), project(), "clip", 2, images, (video, {"start": 0, "stop": 120, "step": 30})
+    )
+    tid = int(task.id)
+    assert keys == {rec.id: f"{tid}:{i}" for i, (rec, _, _) in enumerate(images)}
+    meta = server.get(f"https://cvat.test/api/tasks/{tid}/data/meta").json()
+    assert [f["name"] for f in meta["frames"]] == [rec.name for rec, _, _ in images]
+
+
+@pytest.mark.parametrize(
+    ("frames", "count", "whole"),
+    [
+        ([0, 30, 60, 90, 120], 5, True),
+        ([0, 30, 90, 120], 4, False),
+        ([0, 30, 60, 90, 150], 5, False),
+        ([None] * 5, 5, True),
+        ([None] * 4, 4, False),
+    ],
+)
+def test_whole_selection_compares_the_frames_or_else_the_count(tmp_path: Any, frames, count, whole) -> None:
+    images = _video_images(tmp_path, count)
+    batch = [(replace(rec, frame=f), p, labels) for f, (rec, p, labels) in zip(frames, images, strict=True)]
+    assert upload.whole_selection(batch, {"start": 0, "stop": 120, "step": 30}) is whole
