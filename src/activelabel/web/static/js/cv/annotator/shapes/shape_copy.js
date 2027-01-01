@@ -5,11 +5,13 @@
  * score, no model), goes in as one change, so one Undo takes it all back, and is selected to be nudged. The arrow beside
  * it opens "Choose what to copy": one class, or a tick per object. The control is off, with its reason in the tooltip,
  * while the image is read, when no earlier image has labels or when this one already has some; it is not offered on a
- * read-only image. Shift + D copies, Shift + S chooses. Unlike Continuous Learning the copy is saved at once, like any
- * other change of the annotator. */
+ * read-only image. Shift + D copies, Shift + S chooses. As in Continuous Learning the copy waits, not saved, with a
+ * note and its Keep copy button: an edit of a shape, Keep copy or marking the image saves it, Undo takes it all back
+ * and another image drops it. */
 import { dialogCancelButton, openModal } from '../../../shell/dialogs.js';
 import { el, icon } from '../../../shell/dom.js';
 import { num, t, tn } from '../../../shell/i18n.js';
+import { closeToastsWith, toast } from '../../../shell/toast.js';
 import { isPrediction } from '../../common/labels.js';
 
 /**
@@ -62,6 +64,7 @@ export function copyView({ item, source, count, loaded, editable }) {
  */
 function paint(s) {
   const item = s.o.item();
+  if (s.pending && s.pending.item !== item) settle(s);   // another image: the copy that waited is dropped
   const source = item ? previousSource(s.o.items(), s.o.at()) : null;
   const view = copyView({ item, source, count: s.o.shapes.labels().length, loaded: s.o.loaded(), editable: s.o.shapes.editable() });
   s.element.hidden = view.hidden;
@@ -99,7 +102,7 @@ async function readSource(s) {
 }
 
 /**
- * Puts the copies on the image as one change and selects the first.
+ * Puts the copies on the image, not saved yet, selects the first and shows the note with Keep copy.
  * @param {object} s The state of the control.
  * @param {CopyItem} item The image the copy was asked on.
  * @param {CopyItem} source The image it comes from.
@@ -109,9 +112,48 @@ async function readSource(s) {
 function stage(s, item, source, labels) {
   if (s.o.item() !== item || s.o.shapes.labels().length) return false;   // another image, or the person drew meanwhile
   if (!labels.length) { s.o.warn(t('shapes.copy_none')); return false; }
-  if (!s.o.shapes.replace(labels)) return false;
-  s.o.shapes.select(0);
-  s.o.announce(tn('shapes.copy_done', labels.length, { name: source.name }));
+  s.pending = { item };
+  s.o.show(labels, 0);
+  const text = tn('shapes.copy_pending', labels.length, { name: source.name });
+  const keep = el('button', { type: 'button', class: 'btn small', 'data-act': 'keep-copy', onclick: () => { keepCopy(s); } }, t('shapes.copy_keep'));
+  toast(el('span', { class: 'copy-note' }, el('span', null, text), ' ', keep), 'info', 0);
+  s.o.announce(text);
+  paint(s);
+  return true;
+}
+
+/**
+ * Forgets the copy that waited and takes its note away.
+ * @param {object} s The state of the control.
+ */
+function settle(s) {
+  s.pending = null;
+  closeToastsWith('[data-act="keep-copy"]');
+}
+
+/**
+ * Saves the copy that waits on the image on screen (Keep copy, or the image marked): one change, one Undo.
+ * @param {object} s The state of the control.
+ * @returns {boolean} Whether a copy waited.
+ */
+function keepCopy(s) {
+  if (!s.pending || s.pending.item !== s.o.item()) return false;
+  settle(s);
+  s.o.shapes.replace(s.o.shapes.labels());
+  s.o.announce(t('shapes.copy_kept'));
+  return true;
+}
+
+/**
+ * Takes the copy that waits back (Undo): nothing of it was saved.
+ * @param {object} s The state of the control.
+ * @returns {boolean} Whether a copy waited.
+ */
+function dropCopy(s) {
+  if (!s.pending || s.pending.item !== s.o.item()) return false;
+  settle(s);
+  s.o.show([], null);
+  s.o.announce(t('shapes.copy_dropped'));
   paint(s);
   return true;
 }
@@ -191,14 +233,16 @@ async function openPick(s) {
  * @param {() => CopyItem|null} o.item The image on screen.
  * @param {() => boolean} o.loaded Whether the labels of the image on screen were read.
  * @param {(imageId: string) => Promise<{labels: any[]}>} o.read Reads the labels of an image.
- * @param {{labels: () => any[], editable: () => boolean, replace: (labels: any[]) => boolean, select: (place: number|null) => void}} o.shapes The editor of the shapes.
+ * @param {{labels: () => any[], editable: () => boolean, replace: (labels: any[]) => boolean}} o.shapes The editor of the shapes.
+ * @param {(labels: any[], selected: number|null) => void} o.show Shows labels on the image on screen without saving them.
  * @param {(text: string) => void} o.warn Says why nothing was copied.
  * @param {(text: string) => void} o.announce Says what was copied.
  * @returns {{element: HTMLElement, refresh: () => void, copy: () => Promise<boolean>, pick: () => Promise<HTMLDialogElement|null>,
- *   bindings: object[]}} The group of the bar, what draws it again, the commands and their keys.
+ *   keep: () => boolean, drop: () => boolean, edited: () => void, bindings: object[]}} The group of the bar, what draws
+ *   it again, the commands (keep saves the copy that waits, drop takes it back, edited tells an edit saved it) and their keys.
  */
 export function createShapeCopy(o) {
-  const s = /** @type {any} */ ({ o });
+  const s = /** @type {any} */ ({ o, pending: null });
   s.text = el('span', { class: 'annot-copy-prev-text' });
   s.button = el('button', { type: 'button', class: 'btn small annot-copy-prev', 'aria-keyshortcuts': 'Shift+D', 'aria-disabled': 'true', onclick: () => { void copyAll(s); } }, icon('copy', 16), s.text);
   s.arrow = el('button', { type: 'button', class: 'btn small annot-copy-pick', 'aria-keyshortcuts': 'Shift+S', hidden: true, onclick: () => { void openPick(s); } }, icon('down', 14));
@@ -209,6 +253,9 @@ export function createShapeCopy(o) {
     refresh: () => paint(s),
     copy: () => copyAll(s),
     pick: () => openPick(s),
+    keep: () => keepCopy(s),
+    drop: () => dropCopy(s),
+    edited: () => { if (s.pending) settle(s); },
     bindings: [
       { id: 'shapes.copy_prev', codes: ['KeyD'], shift: true, label: '⇧D', description: () => t('shapes.key_copy_prev'), handler: () => { void copyAll(s); } },
       { id: 'shapes.copy_pick', codes: ['KeyS'], shift: true, label: '⇧S', description: () => t('shapes.key_copy_pick'), handler: () => { void openPick(s); } },
