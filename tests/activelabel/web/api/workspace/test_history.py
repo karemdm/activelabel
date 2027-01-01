@@ -144,7 +144,7 @@ def test_event_of_a_deleted_project_is_marked_deleted(tmp_path):
     assert client.request("DELETE", "/api/projects/2", json={"confirm_name": "B"}).status_code == 200
     items = {e["id"]: e for e in client.get("/api/activity/history?project=2").json()["items"]}
     assert set(items) == {"j2", "j3"}
-    assert all(e["project_deleted"] and e["project_name"] == "" for e in items.values())
+    assert all(e["project_deleted"] and e["project_name"] == "B" for e in items.values())
     live = client.get("/api/activity/history?project=1").json()["items"][0]
     assert live["project_name"] == "A" and not live["project_deleted"]
 
@@ -155,10 +155,21 @@ def test_event_of_a_deleted_project_keeps_the_name_its_job_recorded(tmp_path):
     assert client.request("DELETE", "/api/projects/2", json={"confirm_name": "B"}).status_code == 200
     items = {e["id"]: e for e in client.get("/api/activity/history?project=2").json()["items"]}
     assert (items["j3"]["project_deleted"], items["j3"]["project_name"]) == (True, "B")
-    assert (items["j2"]["project_deleted"], items["j2"]["project_name"]) == (
-        True,
-        "",
-    )  # never recorded: no name
+    assert (items["j2"]["project_deleted"], items["j2"]["project_name"]) == (True, "B")  # the Trash's name
+    assert items["j2"]["project_trashed"] and items["j3"]["project_trashed"]
+
+
+def test_a_project_in_the_trash_gives_its_name_first_and_one_deleted_for_good_falls_back_to_the_job(tmp_path):
+    client, state = _setup(tmp_path)
+    state.history.record(state.jobs._jobs["j3"])  # kept with the name "B"
+    assert client.request("DELETE", "/api/projects/2", json={"confirm_name": "B"}).status_code == 200
+    copy = client.get("/api/trash").json()["projects"][0]
+    event = next(e for e in client.get("/api/activity/history").json()["items"] if e["id"] == "j2")
+    assert (event["project_name"], event["project_trashed"], event["project_deleted"]) == ("B", True, True)
+    assert client.request("DELETE", f"/api/trash/{copy['id']}", json={"confirm": True}).status_code == 200
+    items = {e["id"]: e for e in client.get("/api/activity/history").json()["items"]}
+    assert (items["j3"]["project_name"], items["j3"]["project_trashed"]) == ("B", False)
+    assert (items["j2"]["project_name"], items["j2"]["project_trashed"]) == ("", False)
 
 
 def test_an_import_that_made_a_project_belongs_to_it(tmp_path):
