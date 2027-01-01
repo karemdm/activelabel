@@ -17,7 +17,7 @@ const MASKS = [1, 4, 9].map((n) => ({ mask: { size: [10, 10], counts: [0, n, 100
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** A tool on a stand-in canvas (200 × 100 px on screen) with a stand-in server. */
-function make({ masks = MASKS, packages = [], ready = true, consent = false, answer = true, labels = [], target, status = 'running', warm = null, loaded, models = null } = {}) {
+function make({ masks = MASKS, packages = [], ready = true, consent = false, answer = true, labels = [], target, status = 'running', warm = null, loaded, models = null, outline = null } = {}) {
   const element = document.createElement('div');
   document.body.append(element);
   const layers = { labels: document.createElement('div'), suggestions: document.createElement('div') };
@@ -36,7 +36,7 @@ function make({ masks = MASKS, packages = [], ready = true, consent = false, ans
     },
     ...(warm ? { warm: async (wait) => { calls.push(['warm', wait]); return warm(); } } : {}),
     decode: async (image, prompt) => { calls.push(['decode', image, structuredClone(prompt)]); return { candidates: masks, best: masks.length - 1 }; },
-    outline: async (mask, simplify) => { calls.push(['outline', mask, simplify]); return { objects: [{ polygons: [[[0, 0], [0.1, 0], [0.1, 0.1]]], holes: [] }] }; },
+    outline: async (mask, simplify) => { calls.push(['outline', mask, simplify]); if (outline) await outline(); return { objects: [{ polygons: [[[0, 0], [0.1, 0], [0.1, 0.1]]], holes: [] }] }; },
     close: async () => { calls.push(['close']); },
     ...(models ? { model: () => model, setModel: (key) => { calls.push(['model', key]); model = key; }, models: async () => ({ models }) } : {}),
   };
@@ -524,5 +524,84 @@ test('#4089: the next image still being prepared does not say it is ready', asyn
   tool.setOn(true);
   await settle();
   assert.equal(next.includes(true), false);
+  tool.close();
+});
+
+/** An outline answer held back until `release` is called. */
+function heldOutline() {
+  document.body.replaceChildren();   // the tools of the tests before leave the page, so their keys go
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  return { outline: () => held, release: () => release() };
+}
+
+test('#4363: Enter twice before the outline answers keeps the mask once, and Accept waits meanwhile', async () => {
+  const { outline, release } = heldOutline();
+  const { tool, element, committed, calls } = make({ outline });
+  tool.setOn(true);
+  await settle();
+  press(element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  await settle();
+  key('Enter');
+  const accept = tool.panel.querySelector('.sam-actions .btn.primary');
+  assert.equal(accept.disabled, true, 'Accept cannot be pressed while the outline is traced');
+  key('Enter');
+  accept.click();
+  release();
+  await settle();
+  await settle();
+  assert.equal(calls.filter((c) => c[0] === 'outline').length, 1, 'one outline asked');
+  assert.equal(committed.length, 1, 'one change');
+  tool.setOn(false);
+  tool.close();
+});
+
+test('#4363: Esc or Discard while the outline is traced keeps nothing', async () => {
+  for (const cancel of ['Escape', 'discard']) {
+    const { outline, release } = heldOutline();
+    const { tool, element, committed } = make({ outline });
+    tool.setOn(true);
+    await settle();
+    press(element, 'pointerdown', 100, 50);
+    press(window, 'pointerup', 100, 50);
+    await settle();
+    key('Enter');
+    if (cancel === 'Escape') key('Escape');
+    else tool.panel.querySelectorAll('.sam-actions .btn')[1].click();
+    release();
+    await settle();
+    await settle();
+    assert.equal(committed.length, 0, `${cancel}: nothing kept`);
+    assert.equal(tool.panel.querySelector('.sam-actions .btn.primary').disabled, true, `${cancel}: nothing left to accept`);
+    tool.setOn(false);
+    tool.close();
+  }
+});
+
+test('#4363: a press cut short keeps the box the candidates were asked for, and another image drops the press', async () => {
+  document.body.replaceChildren();
+  const { tool, element, calls } = make();
+  tool.setOn(true);
+  await settle();
+  press(element, 'pointerdown', 20, 20);
+  press(window, 'pointermove', 120, 80);
+  press(window, 'pointerup', 120, 80);
+  await settle();
+  const box = tool.state.box;
+  assert.ok(box, 'a box was drawn');
+  press(element, 'pointerdown', 40, 40);
+  press(window, 'pointermove', 160, 90);
+  window.dispatchEvent(new window.Event('pointercancel'));
+  assert.deepEqual(tool.state.box, box, 'the box of the candidates stays');
+  assert.equal(tool.state.candidates.length, 3);
+  press(element, 'pointerdown', 40, 40);
+  tool.imageChanged();
+  assert.equal(tool.state.gesture, null, 'the press on the other image is dropped');
+  const decodes = calls.filter((c) => c[0] === 'decode').length;
+  press(window, 'pointerup', 40, 40);
+  await settle();
+  assert.equal(calls.filter((c) => c[0] === 'decode').length, decodes, 'its release asks nothing');
+  tool.setOn(false);
   tool.close();
 });
