@@ -170,6 +170,22 @@ def test_coco_damaged_geometry_is_reported_never_imported_as_is(env):
     assert len(res.labels[recs["a.png"].id]) == 1  # only the clipped box
 
 
+def test_a_coco_polygon_entirely_outside_the_image_makes_no_label(env):
+    """It is counted in the report as a box outside is, never kept as a polygon without area (#4376)."""
+    folder, images, recs = env
+    data = {
+        "images": [{"id": 1, "file_name": "a.png", "width": 100, "height": 50}],
+        "categories": [{"id": 1, "name": "cat"}],
+        "annotations": [{"image_id": 1, "category_id": 1, "segmentation": [[200, 60, 300, 60, 300, 90]]}],
+    }
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "outside.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    res = parse([path], "coco", images)
+    assert res.labels.get(recs["a.png"].id, []) == []
+    assert [p.code for p in res.problems] == ["polygon_outside"]
+
+
 def _pose_file(folder, category):
     data = {
         "images": [{"id": 1, "file_name": "a.png", "width": 100, "height": 50}],

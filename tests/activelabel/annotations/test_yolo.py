@@ -160,3 +160,16 @@ def test_yolo_flip_idx_that_is_no_swap_of_the_points(env, flip_idx):
     res = parse([write(folder, "data.yaml", yaml)], "yolo", images)
     assert res.keypoint_flip_pairs in (None, [])  # identity: no twins; anything else: not usable
     assert (res.keypoint_flip_pairs == []) == (flip_idx == "[0, 1, 2, 3]")
+
+
+def test_a_polygon_in_pixels_is_dropped_as_outside_not_kept_in_the_corner(env):
+    """A YOLO-seg line in pixels read as relative values made an object without area in the corner (#4376)."""
+    folder, images, recs = env
+    files = [
+        write(folder, "labels/a.txt", "0 100 100 300 100 300 250 100 250\n0 0.1 0.1 0.5 0.1 0.5 0.5\n"),
+        write(folder, "classes.txt", "cat\n"),
+    ]
+    res = parse(files, "yolo", images)
+    (kept,) = res.labels[recs["a.png"].id]
+    assert kept.polygons == [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]]]
+    assert {p.code: p.count for p in res.problems} == {"polygon_outside": 1}

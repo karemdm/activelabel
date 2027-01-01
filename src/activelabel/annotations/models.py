@@ -37,10 +37,12 @@ PROBLEMS: dict[str, tuple[str, str]] = {
     "box_clipped": ("warning", "Some boxes went outside the image and were clipped."),
     "geometry_clipped": (
         "warning",
-        "Some polygon points or keypoints went outside the image and were moved to its border.",
+        "Some polygons or keypoints went outside the image and were cut or moved to its border.",
     ),
     "box_degenerate": ("warning", "Some boxes have no area and were skipped."),
     "box_outside": ("warning", "Some boxes are entirely outside the image and were skipped."),
+    "polygon_degenerate": ("warning", "Some polygons have no area and were skipped."),
+    "polygon_outside": ("warning", "Some polygons are entirely outside the image and were skipped."),
     "polygon_too_few_points": ("warning", "Some polygons have fewer than 3 points and were skipped."),
     "yolo_pose_ambiguous": (
         "warning",

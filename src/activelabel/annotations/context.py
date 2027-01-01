@@ -18,6 +18,8 @@ EPS = 1e-6
 #: How far (as a fraction of the image side) a box or point may lie outside the image before it is reported as
 #: clipped: files rounded to a few decimals (a YOLO x of -0.00001) are not a problem. It is still clipped.
 CLIP_TOLERANCE = 1e-4
+#: The area (as a fraction of the image) under which a polygon ring counts as having none.
+MIN_RING_AREA = 1e-12
 
 
 def norm_name(name: str) -> str:
@@ -96,6 +98,67 @@ def declared_size(
     if (int(w), int(h)) != (rec.width, rec.height):
         ctx.problem("size_mismatch", f"{name}: {int(w)}x{int(h)} vs {rec.width}x{rec.height}")
     return w, h
+
+
+def _clip_side(ring: list[Point], axis: int, bound: float, upper: bool) -> list[Point]:
+    """One pass of Sutherland-Hodgman: the part of a ring on the image side of one border.
+
+    Args:
+        ring: relative ``[x, y]`` points.
+        axis: 0 for a vertical border (x), 1 for a horizontal one (y).
+        bound: where the border is (0 or 1).
+        upper: True when the image side is below ``bound``, False when it is above.
+
+    Returns:
+        The points kept, with a new point where an edge crosses the border.
+    """
+    kept: list[Point] = []
+    for index, current in enumerate(ring):
+        previous = ring[index - 1]
+        now_in = current[axis] <= bound if upper else current[axis] >= bound
+        was_in = previous[axis] <= bound if upper else previous[axis] >= bound
+        if now_in != was_in:
+            t = (bound - previous[axis]) / (current[axis] - previous[axis])
+            (x0, y0), (x1, y1) = previous, current
+            cross = [x0 + t * (x1 - x0), y0 + t * (y1 - y0)]
+            cross[axis] = bound
+            kept.append(cross)
+        if now_in:
+            kept.append(list(current))
+    return kept
+
+
+def clip_to_image(ring: list[Point]) -> list[Point]:
+    """The part of a polygon ring inside the image (the image is convex, so Sutherland-Hodgman is exact).
+
+    Unlike moving each vertex to the border, the shape keeps its outline inside the image, and a ring that is
+    all outside comes back without area (#4376).
+
+    Args:
+        ring: relative ``[x, y]`` points.
+
+    Returns:
+        The clipped ring, without repeated consecutive points; empty when nothing is inside.
+    """
+    for axis, bound, upper in ((0, 0.0, False), (0, 1.0, True), (1, 0.0, False), (1, 1.0, True)):
+        if not ring:
+            return []
+        ring = _clip_side(ring, axis, bound, upper)
+    clean = [[clamp01(x), clamp01(y)] for x, y in ring]
+    return [p for i, p in enumerate(clean) if p != clean[i - 1]] if len(clean) > 1 else clean
+
+
+def ring_area(ring: Sequence[Sequence[float]]) -> float:
+    """Area of a ring (shoelace formula).
+
+    Args:
+        ring: ``[x, y]`` points.
+
+    Returns:
+        The area, positive or 0.
+    """
+    twice = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, [*ring[1:], *ring[:1]], strict=True))
+    return abs(twice) / 2
 
 
 def _index(index: dict[str, list[ImageRecord]], key: str, rec: ImageRecord) -> None:
@@ -439,7 +502,9 @@ class ParseContext:
     ) -> list[Point] | None:
         """Relative polygon ring from absolute points; None (with a problem) when unusable.
 
-        Vertices outside the image are moved to its border and reported (``geometry_clipped``).
+        A ring that reaches outside the image is clipped to it and reported (``geometry_clipped``); a
+        ring without area is dropped (``polygon_degenerate``), and so is one entirely outside
+        (``polygon_outside``), as boxes are.
 
         Args:
             points: polygon ``(x, y)`` points in absolute units.
@@ -457,9 +522,18 @@ class ParseContext:
             self.problem("invalid_annotation", where)
             return None
         ring = [[p[0] / width, p[1] / height] for p in points]
+        if ring_area(ring) <= MIN_RING_AREA:
+            self.problem("polygon_degenerate", where)
+            return None
+        if all(0 <= v <= 1 for p in ring for v in p):
+            return ring
+        clipped = clip_to_image(ring)
+        if len(clipped) < 3 or ring_area(clipped) <= MIN_RING_AREA:  # entirely outside: dropped, not clipped
+            self.problem("polygon_outside", where)
+            return None
         if any(self._outside(x, y) for x, y in ring):
             self.problem("geometry_clipped", where)
-        return [[clamp01(x), clamp01(y)] for x, y in ring]
+        return clipped
 
     def point(
         self, x: float, y: float, v: float, width: float, height: float, where: str
