@@ -176,7 +176,7 @@ confirmation first.
   images that are not in the project), `duplicate_image_entry`, `size_mismatch` (the file's image size differs
   from the uploaded image), `box_degenerate` (a box without area, skipped), `polygon_too_few_points` (a ring of
   fewer than 3 points, skipped), `unknown_class_id`, `missing_class_names`, `rle_bbox_only` (a COCO mask is
-  kept as its box), `unsupported_shape`, `invalid_annotation` and `dropped_other_kind`; the texts are in the `problem.*` entries of the language files.
+  kept as its box), `crowd_skipped` (a COCO `iscrowd` region, many objects at once, is not imported), `unsupported_shape`, `invalid_annotation` and `dropped_other_kind`; the texts are in the `problem.*` entries of the language files.
 - **Shapes outside the image are reported**: a box is clipped to the image (`box_clipped`); a polygon vertex or
   a keypoint outside it is moved to its border and the report says so (`geometry_clipped`), since the shape
   changed.

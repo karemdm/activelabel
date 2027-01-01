@@ -839,6 +839,7 @@
   "problem.keypoint_count_mismatch": "Some objects have a different number of keypoints than expected.",
   "problem.unsupported_annotation": "Some annotations have no box, polygon or keypoints and were skipped.",
   "problem.unsupported_shape": "Some shapes of an unsupported type were skipped.",
+  "problem.crowd_skipped": "COCO crowd regions (iscrowd) cover many objects at once and were not imported as objects, as COCO's own evaluation ignores them.",
   "problem.rle_bbox_only": "Compressed mask (RLE) objects were imported as boxes only; in a segmentation project they stay as boxes without a mask for “Masks from boxes”.",
   "problem.invalid_annotation": "Some annotations are malformed and were skipped.",
   "problem.frames_not_in_task": "Some annotations are on frames that the task does not use.",

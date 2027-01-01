@@ -5,6 +5,10 @@ mask) is read as rings and holes along the pixel edges (#2385), so it fills the 
 (``counts`` a string) is not decoded: the object is counted (problem ``rle_bbox_only``) and imported with
 its ``bbox`` only.
 
+An ``iscrowd`` annotation marks a region of many objects, which COCO's own evaluation ignores: it is not
+imported as an object (it would teach a box or mask around a whole crowd) and the report counts it
+(``crowd_skipped``, #4312), as the Continuous Learning import refuses a crowd region (``shape_crowd``).
+
 The ``attributes`` object of an annotation (as CVAT's COCO export and ActiveLabel's write it) gives the
 values of the label's attributes (#702); the ones CVAT adds of its own (``occluded``, ``rotation``,
 ``track_id``, ``keyframe``) are left out. COCO does not define attributes, so their types come from the values
@@ -124,8 +128,11 @@ def parse_annotation(
 
     Returns:
         A label with relative (0..1) geometry; the box comes from ``bbox`` or else from the polygons. None
-        when the category is unknown, the annotation is malformed or has no usable geometry.
+        when the category is unknown, the annotation is a crowd region or malformed or has no usable geometry.
     """
+    if ann.get("iscrowd") in (1, True):
+        ctx.problem("crowd_skipped", where)
+        return None
     cat = cats.get(ann.get("category_id"))
     if cat is None:
         ctx.problem("unknown_class_id", f"{where}: category {ann.get('category_id')}")

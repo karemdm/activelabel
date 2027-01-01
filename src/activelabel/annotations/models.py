@@ -62,6 +62,7 @@ PROBLEMS: dict[str, tuple[str, str]] = {
         "Compressed mask (RLE) objects were imported as boxes only (in a segmentation project: boxes to "
         "segment).",
     ),
+    "crowd_skipped": ("warning", "Some COCO crowd regions (iscrowd) cover many objects and were skipped."),
     "multiple_classes": ("warning", "Some images have more than one class; only the first one is kept."),
     "value_invalid": ("warning", "Some values are not a finite number and were skipped."),
     "repeated_target": (

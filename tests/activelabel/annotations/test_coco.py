@@ -255,3 +255,27 @@ def test_a_coco_file_without_attributes_or_with_a_reserved_name_has_none(env):
     ]
     res = parse([write(folder, "inst.json", data)], "coco", images)
     assert res.attributes == []
+
+
+def test_a_crowd_region_is_not_imported_as_an_object_and_the_report_counts_it(env):
+    """#4312: an ``iscrowd`` region covers many objects; COCO's own evaluation ignores it."""
+    folder, images, recs = env
+    data = {
+        "images": [{"id": 1, "file_name": "a.png", "width": 100, "height": 50}],
+        "categories": [{"id": 1, "name": "person"}],
+        "annotations": [
+            {"image_id": 1, "category_id": 1, "bbox": [10, 5, 20, 10], "iscrowd": 0},
+            {
+                "image_id": 1,
+                "category_id": 1,
+                "bbox": [0, 0, 90, 40],
+                "iscrowd": 1,
+                "segmentation": {"counts": "abc", "size": [50, 100]},
+            },
+        ],
+    }
+    res = parse([write(folder, "crowd.json", json.dumps(data))], "coco", images)
+    assert len(res.labels[recs["a.png"].id]) == 1
+    problem = next(p for p in res.problems if p.code == "crowd_skipped")
+    assert (problem.level, problem.count, problem.examples) == ("warning", 1, ["a.png"])
+    assert "rle_bbox_only" not in {p.code for p in res.problems}
