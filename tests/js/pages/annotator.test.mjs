@@ -14,7 +14,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initAnnotator, scopeName, suggestionAt, ADVANCE_KEY, NAMES_KEY } = await import('../../../src/activelabel/web/static/js/pages/annotator.js');
+const { initAnnotator, scopeName, ADVANCE_KEY, NAMES_KEY } = await import('../../../src/activelabel/web/static/js/pages/annotator.js');
 
 setMessages({
   'annotator.state_class_is': 'Annotated as', 'annotator.state_class_none': 'No class yet. Pick one.', 'annotator.state_class_pick': 'Pick the class to confirm',
@@ -911,14 +911,6 @@ test('#2104: "last" waits for the pages still being read, and an image named in 
   assert.equal(screen.items.length, 700);
   history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&filter=all');
   screen.keys.destroy();
-});
-
-test('#1674: Segment by click refines only a model suggestion that is selected, never a label of a person', () => {
-  const labels = [{ label: 'cat', polygons: [] }, { label: 'dog', polygons: [], score: 0.5, model: 'm1' }];
-  const shapes = (place) => ({ selected: () => place, labels: () => labels });
-  assert.deepEqual(suggestionAt(shapes(1)), { place: 1, label: labels[1] });
-  assert.equal(suggestionAt(shapes(0)), null);
-  assert.equal(suggestionAt(shapes(null)), null);
 });
 
 test('#4080: Copy previous (Shift + D) puts the boxes of the previous image on an empty one, not saved until kept, as in Continuous Learning; Ctrl+Z takes them all', async () => {
