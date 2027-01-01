@@ -6475,6 +6475,7 @@
   "annotator.class_source_confirmed": "confirmada por você",
   "annotator.class_source_corrected": "corrigida por você",
   "annotator.class_source_accepted_batch": "aceita de um batch de sugestões",
+  "annotator.class_source_imported": "importada",
   "annotator.resize_panel": "Largura do painel (arraste ou use as setas; duplo clique volta ao padrão)",
   "annotator.shapes_empty": "Nenhuma forma nesta imagem.",
   "annotator.attributes": "Atributos",

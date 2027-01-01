@@ -52,3 +52,11 @@ test('#4077: Info says when Check labels checked the labels of the image', () =>
   assert.match(rows[1][1], /2026/);
   assert.equal(infoRows({ item: { name: 'a.jpg', checked_at: null }, now: null, task: 'detection' }).length, 1);
 });
+
+test('#4340: a class that came from an import says imported in the origin, as the history does', () => {
+  setMessages({ 'annotator.info_class': 'Class', 'annotator.info_how': 'Origin', 'annotator.class_source_human': 'set by you', 'annotator.class_source_imported': 'imported' }, 'en');
+  const facts = { item: { name: 'a.jpg' }, now: { state: 'done', suggestions: 0, shapes: 0, cls: 'pug', source: 'human' }, task: 'classification' };
+  const at = '2026-12-31T10:00:00+00:00';
+  assert.match(infoRows({ ...facts, current: { at, via: 'import' } })[2][1], /^imported · /);
+  assert.match(infoRows({ ...facts, current: { at, via: 'accept' } })[2][1], /^set by you · /);
+});

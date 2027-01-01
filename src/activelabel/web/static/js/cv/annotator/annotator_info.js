@@ -32,14 +32,16 @@ function labelRow(task, now) {
 }
 
 /**
- * The row of how the class was set, with when (as Continuous Learning: "confirmed by you · 31 Dec 2026, 10:00").
+ * The row of how the class was set, with when; a class that came from an import (the FiftyOne session) says so, as its
+ * history does (as Continuous Learning: "confirmed by you · 31 Dec 2026, 10:00").
  * @param {InfoFacts} facts The facts.
  * @returns {[string, string]|null} The row, or null without a class.
  */
 function howRow(facts) {
   const { now, current } = facts;
   if (!now?.cls || !now.source) return null;
-  return [t('annotator.info_how'), [t(`annotator.class_source_${now.source}`), current ? fmtDateTime(current.at) : null].filter(Boolean).join(' · ')];
+  const source = current?.via === 'import' ? 'imported' : now.source;   // the latest stamp says how it came (#4340)
+  return [t('annotator.info_how'), [t(`annotator.class_source_${source}`), current ? fmtDateTime(current.at) : null].filter(Boolean).join(' · ')];
 }
 
 /**
