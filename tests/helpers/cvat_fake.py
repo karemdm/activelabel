@@ -41,7 +41,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 import requests
-from cvat_fake_tracks import TrackEdits, split_by_jobs
+from cvat_fake_tracks import TrackEdits, close_pieces, split_by_jobs
 from cvat_fake_validator import (
     ANNOTATION_KEYS,
     HOST,
@@ -712,6 +712,8 @@ class FakeCvatServer(TrackEdits):
                 if kept:
                     tracks.append({**tr, "frame": kept[0]["frame"], "shapes": kept})
             ann["tracks"] = tracks
+        else:
+            ann["tracks"] = close_pieces(ann["tracks"], self._job_frames(task), task.overlap)
         return ann
 
     def _check_body(self, body: Any) -> dict[str, Any]:
@@ -767,8 +769,12 @@ class FakeCvatServer(TrackEdits):
 
     def _by_jobs(self, task: _Task, tracks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Tracks written to a task, cut into one track per job as CVAT stores them (``cvat_fake_tracks``)."""
+        return split_by_jobs(tracks, self._job_frames(task), task.overlap)
+
+    def _job_frames(self, task: _Task) -> list[tuple[int, int]]:
+        """The ``(start, stop)`` task frames of the annotation jobs of a task, in order."""
         jobs = [self.jobs[j] for j in task.jobs if self.jobs[j]["type"] == "annotation"]
-        return split_by_jobs(tracks, [(j["start_frame"], j["stop_frame"]) for j in jobs], task.overlap)
+        return sorted((j["start_frame"], j["stop_frame"]) for j in jobs)
 
     @staticmethod
     def _inside(item: dict[str, Any], key: str, frames: range) -> bool:
@@ -840,7 +846,8 @@ class FakeCvatServer(TrackEdits):
         Returns:
             A deep copy: ``{version, tags, shapes, tracks}``.
         """
-        return copy.deepcopy(self.anns[task_id])
+        task = self.tasks[task_id]
+        return self._view(task, range(0, task.size))
 
     def put(self, task_id: int, body: dict[str, Any]) -> None:
         """Replace all the annotations of a task through the strict validation (ids are assigned).
