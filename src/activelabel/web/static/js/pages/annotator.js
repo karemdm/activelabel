@@ -49,6 +49,7 @@ import { classStamp, forgetShown, historySections } from '../cv/annotator/annota
 import { chipRow, keepFilter, nextFilter, startFilter, stateSaid, statusGroups } from '../cv/annotator/annotator_chips.js';
 import { endNote } from '../cv/annotator/annotator_end.js';
 import { createCheck } from '../cv/annotator/annotator_check.js';
+import { createFlag } from '../cv/annotator/annotator_flags.js';
 import { createOrderMenu } from '../cv/annotator/annotator_order.js';
 import { restoreScope } from '../cv/annotator/annotator_scope.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
@@ -166,6 +167,7 @@ function build(root, project, queue, scope, back) {
   if (project.task === 'classification') void readMapped(a, project.id);
   a.order = createOrderMenu({ projectId: project.id, task: project.task, onChange: (user) => (user || (!scope.image && a.at === a.slice.rows[0]) ? go(a, rows(a)[0] ?? a.at) : drawQueue(a)) });   // read at the opening: the first image follows the order unless one was named or another opened (#4075)
   a.check = createCheck({ projectId: project.id, classes: project.classes, shapes: Boolean(a.shapes), items: () => a.items, current: () => a.items[a.at] ?? null, filter: () => a.filter, queueClass: () => a.queueClass, rows: () => rows(a), setFilter: (f, cls) => setFilter(a, f, cls), restart: () => { a.slice = NEW_SLICE; a.end.hide(); }, go: (at) => go(a, at), end: (note) => showEnd(a, note), redraw: () => drawQueue(a), unsaved: () => a.session.unsaved(), flush: () => a.shapes?.flush?.() });   // Check labels (#4077)
+  a.flag = createFlag({ projectId: project.id, current: () => a.items[a.at] ?? null, redraw: () => drawQueue(a) });   // Flag for review (#4078)
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f), extra: el('span', { class: 'annot-chip-extra' }, a.order.element, a.check.button) });
   a.top.element.append(a.chips.element, a.check.element);   // the bar of Check labels under the chips, above the work area (#4077)
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), classes: project.classes, shapes: Boolean(a.shapes), onClass: (name) => setFilter(a, a.filter, name), reasonOf: (item) => a.order.reasonOf(item) });
@@ -618,8 +620,9 @@ function drawInfo(a) {
   const told = item && a.loaded === item.id ? a.session.cached(item.id)?.history : null;   // who, how and when (#4245)
   const cls = a.shapes ? null : (a.stateNow?.cls ?? null);
   const current = classStamp(item && told ? a.session.cached(item.id) : null, cls);
+  a.flag.paint(a.meta);   // the badge beside the name and the flag section, first under the rows (#4078)
   a.panel?.setInfo(infoRows({ item, place: a.place ?? null, now: a.stateNow ?? null, task: a.project.task, tags: a.tags ?? [], told, current }),
-    historySections(told, { cls, current, project: a.project, onForget: (name) => forgetShown(a, item, name, () => drawInfo(a)) }));
+    [a.flag.section, ...historySections(told, { cls, current, project: a.project, onForget: (name) => forgetShown(a, item, name, () => drawInfo(a)) })]);
 }
 
 /**
@@ -920,6 +923,7 @@ function annotatorKeys(a) {
     ...(a.shapes ? [] : [{ id: 'annotator.clear_class', codes: ['Delete', 'Backspace'], label: DELETE_LIST, description: () => t('annotator.key_clear_class'), handler: () => clearClass(a) }, { id: 'annotator.not_here', codes: ['KeyN'], label: 'N', description: () => t('annotator.key_not_here'), handler: () => notHere(a) }]),   // classification: Delete takes the class off (#3418), N says it is not here (#4081)
     ...(a.copy?.bindings ?? []),
     ...a.check.bindings,
+    ...a.flag.bindings,
     ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }] : []),
     ...(a.brush ? [{ id: 'shapes.holes', codes: ['KeyF'], shift: true, label: '⇧F', description: () => t('shapes.key_holes'), handler: () => { a.brush.fillHoles(); } }] : []),
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),

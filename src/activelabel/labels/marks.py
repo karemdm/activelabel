@@ -8,7 +8,10 @@ image read as not checked from then on, and the next write drops the old entry. 
 ``annotations.json`` in ``marks.json`` of the project folder, so the labels, their revision and the exports
 stay as they were::
 
-    {"format_version": 1, "checked": {"<image id>": {"rev": "<revision>", "at": "<time>"}}}
+    {"checked": {"<image id>": {"rev": "<revision>", "at": "<time>"}},
+     "flags": {"<image id>": {"note": "<text>", "at": "<time>"}}}
+
+The flags ("look at this image again", #4078) are in ``labels.flags``.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from activelabel.core.storage import now, read_json, write_json
 from activelabel.labels.model import Label, annotations_lock, is_preannotation, revision
 
 FILE = "marks.json"
+PARTS = ("checked", "flags")  # the kinds of marks of the file: the checks (#4077) and the flags (#4078)
 
 Check = dict[str, str]
 
@@ -128,18 +132,35 @@ def not_checked(project_dir: Path, images: Mapping[str, list[Label]], kept: Iter
     return sum(1 for image in kept if labeled(images.get(image)) and image not in done)
 
 
+def save_part(project_dir: Path, key: str, value: Mapping[str, Any]) -> None:
+    """Write one kind of mark (``checked`` or ``flags``), keeping the other.
+
+    The file goes when no mark is left. Call it under :func:`activelabel.labels.model.annotations_lock`.
+
+    Args:
+        project_dir: Folder of the project.
+        key: The kind of mark.
+        value: Its marks, by image id.
+    """
+    path = marks_path(project_dir)
+    data = read_json(path, {})
+    kept = {k: v for k, v in data.items() if k in PARTS and k != key and v} if isinstance(data, dict) else {}
+    if value:
+        kept[key] = dict(value)
+    if not kept:
+        path.unlink(missing_ok=True)
+        return
+    write_json(path, kept, indent=None)
+
+
 def _save(project_dir: Path, checks: Mapping[str, Check]) -> None:
-    """Write the checks (the file goes when there is none left).
+    """Write the checks, keeping the flags.
 
     Args:
         project_dir: Folder of the project.
         checks: The checks to keep.
     """
-    path = marks_path(project_dir)
-    if not checks:
-        path.unlink(missing_ok=True)
-        return
-    write_json(path, {"checked": dict(checks)}, indent=None)
+    save_part(project_dir, "checked", checks)
 
 
 def check(project_dir: Path, image_ids: Iterable[str], images: Mapping[str, list[Label]]) -> dict[str, str]:

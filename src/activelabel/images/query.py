@@ -16,6 +16,7 @@ from activelabel.core.errors import ConflictError, NotFoundError
 from activelabel.images import curation_record, filters
 from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import ImageRecord
+from activelabel.labels.flags import item_flag, load_flags
 from activelabel.labels.in_progress import is_in_progress, load_in_progress
 from activelabel.labels.marks import item_marks, load_checks
 from activelabel.labels.model import AnnotationSet, image_values, is_preannotation, revision
@@ -163,7 +164,8 @@ def page_items(
 
     Returns:
         One item per image of the page (``in_progress``: shapes drawn in the annotator, not yet marked
-        complete, #3563; ``checked_at`` while its labels are checked and unchanged, #4077); an image kept
+        complete, #3563; ``checked_at`` while its labels are checked and unchanged, #4077; ``flag`` with its
+        note and time when flagged for review, #4078); an image kept
         as it is in Curation lists only the issues that still count in ``issues`` and the kept ones in
         ``kept``.
     """
@@ -176,6 +178,7 @@ def page_items(
     reviewed = curation_record.load_reviewed(project_dir)
     drawing = load_in_progress(project_dir)
     checks = load_checks(project_dir)
+    flagged = load_flags(project_dir)
     items = []
     for record in page:
         mine = every.get(record.id, [])
@@ -183,6 +186,7 @@ def page_items(
         item = image_item(record, len(mine) - pending, pending, record.id in every and not mine)
         item["in_progress"] = is_in_progress(drawing, record.id, mine)  # shapes not marked complete (#3563)
         item.update(item_marks(checks, record.id, every.get(record.id)))  # checked in Check labels (#4077)
+        item.update(item_flag(flagged, record.id))  # flagged for review (#4078)
         if record.id in reviewed:  # a problem a person kept is no longer a tag of the card (#2939)
             item["issues"] = curation_record.open_issues(record, reviewed)
             item["kept"] = [i for i in record.issues if i not in item["issues"]]
