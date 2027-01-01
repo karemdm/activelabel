@@ -6,6 +6,7 @@
  * video (#4295), exclude them or delete them (#4119). */
 import { MAX_IDS, annotatorPath } from '../annotator/annotator_queue.js';
 import { remove } from '../curation/curation_actions.js';
+import { busy } from '../curation/clear_key.js';
 import { excludeIds } from './bulk_exclude.js';
 import { mayHoldFrames, openKeepOneIn } from './keep_one_in.js';
 import { openSelectionExport } from './selection_export.js';
@@ -153,6 +154,20 @@ function keepOneIn(step) {
 export function clearSelection(step) {
   step.grid.setSelected([]);
   step.gridTitle.focus();
+}
+/** Makes Esc clear the selection from anywhere on the page while the gallery is shown (#4426), not only with the focus in the
+ *  grid: the × is gone when everything is marked (#4399), so Esc is the way out. It leaves alone a text field, an open
+ *  dialog or menu (Esc closes that first) and a key the grid already took. The listener goes when the gallery leaves the page.
+ *  @param {ImagesStep} step */
+export function clearOnPageEscape(step) {
+  const onKey = (/** @type {KeyboardEvent} */ e) => {
+    if (!step.grid.node.isConnected) { document.removeEventListener('keydown', onKey); return; }
+    if (e.key !== 'Escape' || e.defaultPrevented || !step.grid.selected.size || step.grid.node.closest('[hidden]')) return;
+    if (busy(e) || document.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
+    e.preventDefault();
+    clearSelection(step);
+  };
+  document.addEventListener('keydown', onKey);
 }
 /** The steps that show the images (Explore, Curation) read them again once the images changed
  *  @param {ImagesStep} step */
