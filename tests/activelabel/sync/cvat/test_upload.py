@@ -31,7 +31,7 @@ def test_add_uploads_waits_and_maps_keys(cvat: FakeCvat, tmp_path: Any) -> None:
     data = next(c for c in cvat.calls if c[1] == f"/api/tasks/{tid}/data")[2]
     assert data["data"] == {"image_quality": 95, "sorting_method": "predefined"}
     assert [f[0] for f in data["files"]] == ["client_files[0]", "client_files[1]", "client_files[2]"]
-    assert data["files"][0][1][0] == "x/one.jpg"
+    assert data["files"][0][1][0] == "one.jpg"  # CVAT keeps the file name without its folders (#4390)
     assert cvat.polls >= 2  # waited for "finished"
     shapes = cvat.tasks[tid]["ann"]["shapes"]
     assert [s["frame"] for s in shapes] == [0, 2]
@@ -251,3 +251,20 @@ def test_only_a_refused_mapping_falls_back() -> None:
     assert upload.mapping_refused(ToolError("x", "cvat_processing_failed"))
     assert not upload.mapping_refused(ToolError("x", "cvat_error", http=500))
     assert not upload.mapping_refused(ToolError("x", "cvat_login_failed"))
+
+
+@pytest.mark.parametrize("job_sizes", [None, [2, 0, 2]])
+def test_images_in_folders_are_sent_by_file_name_as_cvat_keeps_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, job_sizes: list[int] | None
+) -> None:
+    """#4390: CVAT drops the folders of an uploaded name; a name seen twice gets the image id in front."""
+    server, pid = _strict_server(monkeypatch)
+    images = make_images(tmp_path, ["clip/frame_0.png", "clip/frame_1.png", "a/x.png", "b\\x.png"])
+    for _, f, _ in images:
+        f.write_bytes(FakeCvatServer.png(20, 10))
+    task, keys = CvatRemote().add_task(SETTINGS, str(pid), project(), "T", 2, images, None, job_sizes)
+    tid = int(task.id)
+    assert keys == {rec.id: f"{tid}:{i}" for i, (rec, _, _) in enumerate(images)}
+    names = [f["name"] for f in server.get(f"https://cvat.test/api/tasks/{tid}/data/meta").json()["frames"]]
+    assert names == ["frame_0.png", "frame_1.png", "x.png", "id3_x.png"]
+    assert [(j.start, j.stop) for j in task.jobs] == [(0, 1), (2, 3)]

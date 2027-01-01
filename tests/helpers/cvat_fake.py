@@ -50,6 +50,7 @@ from cvat_fake_validator import (
     Request,
     Response,
     Validator,
+    base_name,
     check_spec,
     drop_label,
     job_file_mapping,
@@ -543,9 +544,8 @@ class FakeCvatServer:
         if task.has_data:
             raise BadRequest("data: the task already has data")
         data, files = dict(kw.get("data") or {}), kw.get("files") or []
-        mapping = (
-            job_file_mapping(data, task.segment_size, [f[1][0] for f in files]) if self.mapping else None
-        )
+        uploaded = [base_name(f[1][0]) for f in files]  # CVAT (Django) keeps the file name without folders
+        mapping = job_file_mapping(data, task.segment_size, uploaded) if self.mapping else None
         unknown_fields(
             data, {"image_quality", "sorting_method", "start_frame", "stop_frame", "frame_filter"}, "data"
         )
@@ -556,10 +556,10 @@ class FakeCvatServer:
         if len(files) == 1 and files[0][1][0].lower().endswith(VIDEO_SUFFIXES):
             self._post_video(task, data, files[0])
             return Response(202, {"rq_id": f"rq{task.id}"})
-        for number, (field_name, (fname, handle, _mime)) in enumerate(files):
+        for number, (field_name, (_, handle, _mime)) in enumerate(files):
             if field_name != f"client_files[{number}]":
                 raise BadRequest(f"data: unexpected field {field_name}")
-            raw = handle.read()
+            fname, raw = uploaded[number], handle.read()
             try:
                 width, height = Image.open(io.BytesIO(raw)).size
             except Exception:  # noqa: BLE001 - not an image

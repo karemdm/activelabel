@@ -53,6 +53,18 @@ def whole_selection(batch: list[tuple[ImageRecord, Path, list[Label]]], selectio
     return frames == wanted
 
 
+def file_name(name: str) -> str:
+    """The name CVAT keeps of an uploaded image, without folders (``clip/frame_0.jpg`` -> ``frame_0.jpg``).
+
+    Args:
+        name: The name of the image here, maybe with folders.
+
+    Returns:
+        The file name alone.
+    """
+    return name.replace("\\", "/").rsplit("/", 1)[-1]
+
+
 def mapping_refused(err: ToolError) -> bool:
     """Whether a failure of a task sent with ``job_file_mapping`` means CVAT refused the mapping.
 
@@ -302,8 +314,8 @@ class CvatUpload(CvatBase):
             return self._fill_from_video(api, tid, video, batch, ids, specs, skeletons, attrs)
         names: dict[str, str] = {}  # image id -> file name in CVAT (unique inside the task)
         for rec, _, _ in batch:
-            name = rec.name if rec.name not in names.values() else f"{rec.id}_{Path(rec.name).name}"
-            names[rec.id] = name
+            name = file_name(rec.name)
+            names[rec.id] = name if name not in names.values() else f"{rec.id}_{name}"
         form: dict[str, Any] = {"image_quality": 95}
         if job_sizes:  # CVAT takes no sorting_method with a mapping: the mapping gives the order
             form.update(job_file_mapping([names[rec.id] for rec, _, _ in batch], job_sizes))
