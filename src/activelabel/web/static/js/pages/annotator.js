@@ -16,6 +16,7 @@ import { MEDIUM_QUERY, SMALL_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
 import { setPageTitle } from '../shell/language.js';
 import { openModal } from '../shell/dialogs.js';
+import { setShortcutsOpener } from '../shell/help_dialog.js';
 import { el, fill } from '../shell/dom.js';
 import { emptyState } from '../shell/widgets.js';
 import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
@@ -913,6 +914,7 @@ export async function initAnnotator() {
     }
     const a = build(root, project, queue, scope, back);
     a.keys = annotatorKeys(a);
+    setShortcutsOpener(() => openHelp(a));   // Help > Keyboard shortcuts opens this list here, without leaving the page
     return a;
   } catch (err) {
     message(root, /** @type {Error} */ (err).message || t('common.load_failed'), back);

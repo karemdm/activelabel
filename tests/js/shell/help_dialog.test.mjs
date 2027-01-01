@@ -18,7 +18,7 @@ window.HTMLDialogElement.prototype.close = function close() {
   this.dispatchEvent(new window.Event('close'));
 };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { LOOP, helpScreen, initHelp, showHelp } = await import('../../../src/activelabel/web/static/js/shell/help_dialog.js');
+const { LOOP, helpScreen, initHelp, setShortcutsOpener, showHelp } = await import('../../../src/activelabel/web/static/js/shell/help_dialog.js');
 
 const STEPS = { overview: 'Overview', images: 'Images', curation: 'Curation', annotations: 'Annotate', datasets: 'Data split', training: 'Training', models: 'Models', settings: 'Project settings' };
 const messages = (lang) => ({
@@ -63,6 +63,19 @@ test('? opens the help of the screen with the next step, the loop and the shortc
   dlg.querySelector('[data-leave="close"]').click();
   assert.equal(document.querySelector('dialog.help-dialog'), null);
   assert.equal(document.activeElement, button);
+});
+
+test('#4400: inside the annotator the shortcuts button closes the help and opens the list in place', () => {
+  let opened = 0;
+  setShortcutsOpener(() => { opened += 1; });
+  const dlg = showHelp(null);
+  assert.equal(dlg.querySelector('a.btn'), null);
+  const button = [...dlg.querySelectorAll('button.btn')].find((b) => b.textContent === 'Keyboard shortcuts');
+  button.click();
+  assert.equal(opened, 1);
+  assert.equal(document.querySelector('dialog.help-dialog'), null);
+  setShortcutsOpener(null);
+  assert.equal(showHelp(null).querySelector('a.btn').getAttribute('href'), '/settings#shortcuts');
 });
 
 test('the help is written again when the language changes while it is open', () => {

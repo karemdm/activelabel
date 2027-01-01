@@ -99,7 +99,7 @@ export function topBar(o) {
     el('h1', { class: 'annot-title' }, t('step.annotations')),   // as Continuous Learning: the step is the title, the project is in the breadcrumb and the sidebar
     el('span', { class: 'annot-crumb' }, scope.node),
     el('div', { class: 'annot-progress' }, bar, done),
-    el('div', { class: 'annot-top-end' }, ...(saveGroup ? [] : [save, saveAlert]), unsent, ...(saveGroup ? [] : [retry]), tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), action));
+    el('div', { class: 'annot-top-end' }, ...(saveGroup ? [] : [save, saveAlert]), unsent, ...(saveGroup ? [] : [retry]), tool('icon-btn small annot-help-btn', t('annotator.keyboard'), o.onHelp, icon('keyboard', 16)), action));
   return {
     element,
     saveGroup,
@@ -716,7 +716,8 @@ export function helpDialog(rows, keys, task) {
   const dialog = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog annot-help', 'aria-label': t('annotator.help') },
     el('div', { class: 'dialog-body' }, el('h2', {}, t('annotator.help')),
       oneKeySwitch({ id: 'help-one-key', isOn: () => keys.isEnabled(), setOn: (on) => keys.setEnabled(on) }),
-      el('div', { class: 'annot-keys-groups' }, ...groups))));
+      el('div', { class: 'annot-keys-groups' }, ...groups),
+      el('p', { class: 'annot-keys-foot' }, el('a', { class: 'annot-change-keys', href: '/settings#shortcuts' }, t('annotator.change_keys'))))));
   dialog.addEventListener('close', () => dialog.remove());
   return dialog;
 }

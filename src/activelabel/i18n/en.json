@@ -5648,6 +5648,8 @@
   "annotator.retry": "Try again",
   "annotator.queue": "Image queue",
   "annotator.help": "Shortcuts",
+  "annotator.keyboard": "Keyboard shortcuts (?)",
+  "annotator.change_keys": "Change keys",
   "annotator.keys_general": "General",
   "annotator.keys_images": "Images",
   "annotator.keys_classes": "Classes",

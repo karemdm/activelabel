@@ -18,6 +18,17 @@ const PROJECT_SCREENS = new Set(['overview', ...LOOP, 'settings']);
 /** The names of the screens outside a project. */
 const TITLES = { projects: 'projects.title', activity: 'activity.title', app_settings: 'settings.title' };
 
+/** What opens the list of shortcuts in place (the annotator and the review set it); null goes to Settings. */
+let shortcutsOpener = null;
+
+/**
+ * Sets what the Keyboard shortcuts button of the help does: open the list of the screen in place instead of going to Settings.
+ * @param {(() => void)|null} open Opens the list, or null for the link to Settings.
+ */
+export function setShortcutsOpener(open) {
+  shortcutsOpener = open;
+}
+
 /**
  * Names the screen on display for the help texts (`help.screen.<screen>.what|do`).
  * @param {string} page The page the server rendered (body[data-page]).
@@ -98,7 +109,9 @@ export function showHelp(opener = null, doc = document) {
     fill(content, helpBody({ screen, projectId: projectId && decodeURIComponent(projectId), close }),
       el('div', { class: 'form-actions' },
         el('button', { type: 'button', class: 'btn', 'data-leave': 'close', onclick: close }, t('common.close')),
-        el('a', { class: 'btn', href: '/settings#shortcuts' }, t('help.shortcuts'))));   // as in Continuous Learning: Close, then the shortcuts
+        shortcutsOpener
+          ? el('button', { type: 'button', class: 'btn', onclick: () => { const open = shortcutsOpener; close(); open?.(); } }, t('help.shortcuts'))
+          : el('a', { class: 'btn', href: '/settings#shortcuts' }, t('help.shortcuts'))));   // as in Continuous Learning: Close, then the shortcuts
     const x = dlg.querySelector('.dlg-head [data-act="close"]');
     x?.setAttribute('aria-label', t('common.close'));
     x?.setAttribute('title', t('common.close'));
