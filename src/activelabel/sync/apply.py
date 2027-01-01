@@ -194,7 +194,9 @@ def _apply_names(
         The tasks renamed, whether the project was renamed, the name recorded for the link, and whether the
         names are still open (not compared, or still to settle: the old local name is kept).
     """
-    renamed_tasks = apply_renames(TaskStore(store.dir(project_id)), remote, settings, plan, tmap, warnings)
+    renamed_tasks = apply_renames(
+        TaskStore(store.dir(project_id)), remote, settings, plan, rid, tmap, warnings
+    )
     recorded_name, renamed_project = apply_project_rename(
         store, project_id, remote, settings, {**plan, "rename_project": rename_project}, rid, warnings
     )
