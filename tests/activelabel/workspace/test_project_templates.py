@@ -1,8 +1,12 @@
 """Project templates kept in the workspace (#4060)."""
 
+import threading
+import time
+
 import pytest
 
 from activelabel.core.errors import CodedError, ConflictError, NotFoundError
+from activelabel.workspace import project_templates
 from activelabel.workspace.project_templates import FIELDS, TemplateStore, draft_of
 from activelabel.workspace.projects import ProjectStore
 
@@ -68,3 +72,50 @@ def test_a_damaged_file_is_left_out_of_the_list_and_keeps_its_number(tmp_path):
     (templates.dir / "t0001.json").write_text("{", encoding="utf-8")
     assert templates.list() == []
     assert templates.save(_project(tmp_path), "Street")["id"] == "t0002"
+
+
+def _slow_now():
+    time.sleep(0.05)
+    return "2027-01-01T00:00:00Z"
+
+
+def _save_after(barrier, workspace, project, name, out):
+    barrier.wait()
+    out.append(TemplateStore(workspace).save(project, name))
+
+
+def test_saves_at_once_from_two_requests_get_two_ids_and_two_files(tmp_path, monkeypatch):
+    # Each request builds its own store: the lock must be the folder's, not the store's (#4378).
+    monkeypatch.setattr(project_templates, "now", _slow_now)
+    project, saved, barrier = _project(tmp_path), [], threading.Barrier(4)
+    threads = [
+        threading.Thread(target=_save_after, args=(barrier, tmp_path, project, name, saved))
+        for name in ("Cars", "People", "Bikes", "Trucks")
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(item["id"] for item in saved) == ["t0001", "t0002", "t0003", "t0004"]
+    assert len(list((tmp_path / "templates").glob("t*.json"))) == 4
+
+
+def test_the_same_name_saved_at_once_twice_is_kept_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(project_templates, "now", _slow_now)
+    project, saved, barrier, errors = _project(tmp_path), [], threading.Barrier(2), []
+    threads = [
+        threading.Thread(target=_save_or_note, args=(barrier, tmp_path, project, saved, errors))
+        for _ in range(2)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert (len(saved), [error.code for error in errors]) == (1, ["template_name_taken"])
+
+
+def _save_or_note(barrier, workspace, project, saved, errors):
+    try:
+        _save_after(barrier, workspace, project, "Cars", saved)
+    except ConflictError as error:
+        errors.append(error)
