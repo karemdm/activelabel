@@ -1,4 +1,7 @@
-"""Image endpoints: upload, import, files, exclude, restore, delete (docs/DESIGN.md; the list: image_list)."""
+"""Image endpoints: upload, import, files, exclude, keep one frame in N, restore, delete.
+
+See docs/DESIGN.md; the list of images is in image_list.
+"""
 
 from __future__ import annotations
 
@@ -15,6 +18,8 @@ from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.images.folder_listing import list_folders
 from activelabel.images.ingest import check_folder, ingest_folder, thumbnail
 from activelabel.images.manifest import ImageRecord, Manifest, active_among
+from activelabel.images.video_clips import THIN_REASON
+from activelabel.images.video_thin import EVERY_MAX, EVERY_MIN, thin_frames
 from activelabel.jobs.jobs import Progress
 from activelabel.web.api.data.image_tags import router as tags_router
 from activelabel.web.api.data.images_export import router as export_router
@@ -49,6 +54,14 @@ class ImageIds(Body):
     ids: list[str] = Field(max_length=100_000)
     reason: str = Field("", max_length=500)
     confirm: bool = False
+
+
+class KeepOneIn(Body):
+    """Body of POST /projects/{id}/images/keep-one-in: the selected images, N, and whether to exclude them."""
+
+    ids: list[str] = Field(max_length=100_000)
+    every: int = Field(ge=EVERY_MIN, le=EVERY_MAX)
+    apply: bool = False
 
 
 # -- images -------------------------------------------------------------------
@@ -283,6 +296,42 @@ def exclude_images(project_id: int, body: ImageIds, state: AppState = STATE) -> 
     changed = manifest.set_status(now, EXCLUDED, body.reason)
     follow_images(state, project_id)  # an open FiftyOne shows them excluded at once (#1828)
     return {"changed": changed, "ids": now}
+
+
+@router.post("/projects/{project_id}/images/keep-one-in")
+def keep_one_in(project_id: int, body: KeepOneIn, state: AppState = STATE) -> dict[str, Any]:
+    """Keep one frame in N of each video among the selected images and exclude (or only count) the others.
+
+    The frames of a video are taken in the order of their frame numbers; the first is kept, then one in every
+    N. The others are excluded as the Exclude action does (reason ``video_thin``): they keep their task, file
+    and labels, the Excluded filter lists them and ``POST .../images/restore`` brings them back. Images that
+    are not frames of a video, and excluded ones, are left as they are.
+
+    Args:
+        project_id: Id of the project.
+        body: The ids, ``every`` (N, 2 to 100) and ``apply`` (false: only count).
+        state: The shared state of the application.
+
+    Returns:
+        ``{videos, frames, kept, left_out, changed, ids}``: the videos and the active frames of videos among
+        the selected images, how many stay and how many are (or would be) excluded, and the images excluded
+        now (none when only counting).
+    """
+    manifest = state.manifest(project_id)
+    thinning = thin_frames({r.id: r for r in manifest.active()}, body.ids, body.every)
+    changed, done = 0, []
+    if body.apply and thinning.left_out:
+        done = thinning.left_out
+        changed = manifest.set_status(done, EXCLUDED, THIN_REASON)
+        follow_images(state, project_id)  # an open FiftyOne shows them excluded at once (#1828)
+    return {
+        "videos": thinning.videos,
+        "frames": thinning.frames,
+        "kept": len(thinning.kept),
+        "left_out": len(thinning.left_out),
+        "changed": changed,
+        "ids": done,
+    }
 
 
 @router.post("/projects/{project_id}/images/restore")
