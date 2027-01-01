@@ -1,6 +1,7 @@
 from activelabel.labels.notes import (
     TEXT_MAX,
     add_note,
+    forget_images,
     image_notes,
     note_text,
     notes_path,
@@ -25,3 +26,12 @@ def test_a_note_is_open_until_resolved_and_can_be_opened_again(tmp_path):
     assert resolve_note(tmp_path, 99, True) is None
     assert notes_path(tmp_path).exists()
     assert len(note_text("x" * (TEXT_MAX + 9))) == TEXT_MAX
+
+
+def test_forget_images_drops_their_notes_and_never_gives_an_id_again(tmp_path):
+    add_note(tmp_path, "a", "one")
+    kept = add_note(tmp_path, "b", "two")
+    assert forget_images(tmp_path, ["a"]) is True
+    assert (image_notes(tmp_path, "a"), image_notes(tmp_path, "b")) == ([], [kept])
+    assert forget_images(tmp_path, ["a"]) is False
+    assert add_note(tmp_path, "a", "three")["id"] == 3

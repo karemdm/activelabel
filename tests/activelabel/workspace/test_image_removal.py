@@ -4,6 +4,8 @@ from sample_images import make_image
 
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.similarity_index import SimilarityStore
+from activelabel.labels import flags, history, marks, notes
+from activelabel.labels.model import Label
 from activelabel.workspace import image_removal
 from activelabel.workspace.tasks_store import TaskStore
 
@@ -69,3 +71,37 @@ def test_delete_images_takes_them_out_of_the_saved_map(tmp_path):
     assert saved["near_pairs"] == [[b, c, 0.02]]
     assert saved["points_version"] == "v1:kept2"
     assert a not in (project_dir / "similarity.json").read_text(encoding="utf-8")
+
+
+def test_deleting_for_good_clears_the_flag_notes_checks_and_history_of_the_image(tmp_path):
+    """The id is the hash of the file: nothing may be left to come back on a new import (#4375)."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection"})
+    upload(client, 1, [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)])
+    gone, kept = state.manifest(1).ids()
+    project_dir = state.store.dir(1)
+    labels = {i: [Label("car", bbox=[0.1, 0.1, 0.4, 0.4])] for i in (gone, kept)}
+    flags.flag(project_dir, [gone, kept], "look again")
+    marks.check(project_dir, [gone, kept], labels)
+    notes.add_note(project_dir, gone, "blurred")
+    kept_note = notes.add_note(project_dir, kept, "dark")
+    history.record_changes(project_dir, {i: ([], labels[i]) for i in (gone, kept)}, "correct")
+    image_removal.delete_images(project_dir, state.manifest(1), [gone])
+    assert list(flags.load_flags(project_dir)) == [kept]
+    assert list(marks.load_checks(project_dir)) == [kept]
+    assert notes.image_notes(project_dir, gone) == []
+    assert notes.image_notes(project_dir, kept) == [kept_note]
+    assert list(history.load_history(project_dir)) == [kept]
+    assert notes.add_note(project_dir, kept, "next")["id"] == kept_note["id"] + 1  # never an id twice
+
+
+def test_deleting_the_last_marked_image_removes_the_files_of_marks(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection"})
+    upload(client, 1, [make_image(tmp_path / "in/0.png", seed=0)])
+    (image_id,) = state.manifest(1).ids()
+    project_dir = state.store.dir(1)
+    flags.flag(project_dir, [image_id], "")
+    image_removal.delete_images(project_dir, state.manifest(1), [image_id])
+    assert not marks.marks_path(project_dir).exists()
+    assert flags.load_flags(project_dir) == {}

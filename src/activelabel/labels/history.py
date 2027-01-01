@@ -441,3 +441,25 @@ def image_history(entry: Entry | None, labels: list[Label]) -> Entry | None:
     if live:
         found["live"] = live
     return found or None
+
+
+def forget_images(project_dir: Path, image_ids: Iterable[str]) -> bool:
+    """Drop the history of images deleted for good: stamps, changes and rejections (#4375).
+
+    The caller holds the annotations lock, as for :func:`record_changes`.
+
+    Args:
+        project_dir: Folder of the project.
+        image_ids: The images deleted.
+
+    Returns:
+        True when one of them had an entry.
+    """
+    images = load_history(project_dir)
+    gone = set(image_ids) & images.keys()
+    if not gone:
+        return False
+    for image_id in gone:
+        del images[image_id]
+    write_json(history_path(project_dir), {"images": images}, indent=None)
+    return True

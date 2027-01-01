@@ -148,3 +148,27 @@ def resolve_note(project_dir: Path, note_id: int, resolved: bool) -> Note | None
             note["resolved"] = now() if resolved else None
             write_json(notes_path(project_dir), data, indent=None)
         return note
+
+
+def forget_images(project_dir: Path, image_ids: Iterable[str]) -> bool:
+    """Drop the notes of images deleted for good, open and resolved (#4375).
+
+    As in Continuous Learning (``data/media/image_notes.py``: ``_forget``). The next id stays where it was, so
+    a note id is never given twice.
+
+    Args:
+        project_dir: Folder of the project.
+        image_ids: The images deleted.
+
+    Returns:
+        True when one of them had a note.
+    """
+    gone = set(image_ids)
+    with annotations_lock(project_dir):
+        data = _load(project_dir)
+        kept = [n for n in data["notes"] if n["image"] not in gone]
+        if len(kept) == len(data["notes"]):
+            return False
+        data["notes"] = kept
+        write_json(notes_path(project_dir), data, indent=None)
+        return True
