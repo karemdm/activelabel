@@ -262,7 +262,7 @@ test('#4283: a typed cutoff between two steps is counted by the server and sent 
   assert.equal(field.value, '0.8859');
   assert.equal(slider.value, '0.88', 'the slider stands on the step at or below it');
   assert.match(root.querySelector('.review-all').textContent, /Accept all above 0\.8859 \(2\)/, 'counted by the server, with the same "at least"');
-  assert.equal(localStorage.getItem('al-review-threshold:5'), '0.8859');
+  assert.equal(localStorage.getItem('al-review-threshold:5:all'), '0.8859');
   const enter = () => field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   field.focus();
   field.value = '0.89';
@@ -642,13 +642,44 @@ test('#1807: the threshold starts from the confidence the model suggested until 
   slider.value = '0.7';
   slider.dispatchEvent(new window.Event('input'));
   assert.equal(root.querySelector('.review-suggested').style.visibility, 'hidden', 'the note goes but keeps its room (no reflow)');
-  assert.equal(localStorage.getItem('al-review-threshold:5'), '0.7');
+  assert.equal(localStorage.getItem('al-review-threshold:5:all'), '0.7');
   screen.keys.destroy();
   const again = mount({ hideLow: true });
   const second = await initReview();
   await settle();
   assert.equal(again.querySelector('.review-value').value, '0.70', 'a chosen threshold wins over the suggestion');
   second.keys.destroy();
+  localStorage.clear();
+});
+
+test('#4429: the typed score is kept per model: another model starts from its own suggestion and the first gets its score back', async () => {
+  localStorage.clear();
+  serve();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    const answer = await originalFetch(url, options);
+    if (!url.startsWith('/api/projects/5/review?')) return answer;
+    const body = JSON.parse(await answer.text());
+    return { ok: true, status: 200, text: async () => JSON.stringify({ ...body, models: ['m1', 'm2'], suggested: { m1: 0.61, m2: 0.42 } }) };
+  };
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const pick = (model) => {
+    const select = root.querySelector('.review-select[aria-label="Model"]') ?? root.querySelector('.review-select');
+    select.value = model;
+    select.dispatchEvent(new window.Event('change'));
+  };
+  pick('m1');
+  const slider = root.querySelector('.review-slider');
+  slider.value = '0.8';
+  slider.dispatchEvent(new window.Event('input'));
+  assert.equal(localStorage.getItem('al-review-threshold:5:m:m1'), '0.8');
+  pick('m2');
+  assert.equal(root.querySelector('.review-value').value, '0.42', 'the other model starts from its own suggestion');
+  pick('m1');
+  assert.equal(root.querySelector('.review-value').value, '0.80', 'the first model gets what was typed back');
+  screen.keys.destroy();
   localStorage.clear();
 });
 

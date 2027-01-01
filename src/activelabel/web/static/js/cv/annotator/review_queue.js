@@ -79,24 +79,52 @@ export function withMode(href, review) {
 export const pendingIndexes = (labels) => labels.flatMap((lb, i) => (isPrediction(lb) ? [i] : []));
 
 /**
- * The key the threshold of one project is kept under (#1807: one project's choice does not move another's).
+ * The key the threshold of one project and one model is kept under (#1807: one project's choice does not move
+ * another's; #4429: nor does the score typed for one model move another's, as `cutoffKey` of Continuous Learning).
+ * @param {number|string} projectId The project.
+ * @param {string} [model] The model; left out: the key of the project alone (what was saved before the model counted).
+ * @returns {string} The key in the browser storage.
+ */
+export const thresholdKey = (projectId, model = '') => `${THRESHOLD_KEY}:${projectId}${model ? `:m:${encodeURIComponent(model)}` : ''}`;
+
+/**
+ * The key "all the models" keeps its threshold under (its own, apart from the one of the project alone).
  * @param {number|string} projectId The project.
  * @returns {string} The key in the browser storage.
  */
-export const thresholdKey = (projectId) => `${THRESHOLD_KEY}:${projectId}`;
+const allModelsKey = (projectId) => `${THRESHOLD_KEY}:${projectId}:all`;
 
 /**
- * The threshold saved for a project (a step of the slider or a typed score, #4283), or null when none is saved or the
- * saved text is not a score.
+ * The threshold saved for a project and a model (a step of the slider or a typed score, #4283): the one of the model
+ * itself, else the one saved for the project before the model counted, so nothing a person saved is lost (#4429), or
+ * null when none is saved or the saved text is not a score.
  * @param {number|string} projectId The project.
+ * @param {string} [model] The model ('' for all of them).
  * @param {import('../../shell/storage.js').Store} [storage] Where it is kept.
  * @returns {number|null} A score from 0 to 1 with at most four decimals (more are cut, never rounded up), or null.
  */
-export function savedThreshold(projectId, storage = undefined) {
-  const text = readItem(thresholdKey(projectId), null, storage);
+export function savedThreshold(projectId, model = '', storage = undefined) {
+  const own = asScore(readItem(model ? thresholdKey(projectId, model) : allModelsKey(projectId), null, storage));
+  return own ?? asScore(readItem(thresholdKey(projectId), null, storage));
+}
+
+/**
+ * Reads a saved text as a score.
+ * @param {string|null} text The saved text.
+ * @returns {number|null} The score (four decimals at most), or null when the text is not one.
+ */
+function asScore(text) {
   const saved = Number(text);
   return text !== null && text !== '' && saved >= 0 && saved <= 1 ? stepBelow(saved, TYPED_DIGITS) : null;
 }
+
+/**
+ * The key a threshold chosen now is written under.
+ * @param {number|string} projectId The project.
+ * @param {string} [model] The model ('' for all of them).
+ * @returns {string} The key in the browser storage.
+ */
+export const writeKey = (projectId, model = '') => (model ? thresholdKey(projectId, model) : allModelsKey(projectId));
 
 /**
  * The threshold a screen starts from when the person has not chosen one: the confidence the validation of the model
