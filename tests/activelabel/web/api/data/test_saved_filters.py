@@ -20,6 +20,10 @@ def test_filters_are_saved_listed_renamed_and_deleted(tmp_path):
         False,
     )
     assert saved["filter"]["flagged"] is False  # the images flagged for review (#4078)
+    assert saved["filter"]["split"] is None  # the part of a dataset version (#4394)
+    part = test_client.post(URL, json={"name": "Train", "filter": {"split": "3:train"}}).json()
+    assert part["filter"]["split"] == "3:train"
+    assert test_client.delete(f"{URL}/{part['id']}").status_code == 200
     assert [v["name"] for v in test_client.get(URL).json()["views"]] == ["Night"]
     assert test_client.patch(f"{URL}/v001", json={"name": "Dusk"}).json()["name"] == "Dusk"
     assert test_client.delete(f"{URL}/v001").json()["name"] == "Dusk"

@@ -50,7 +50,7 @@ function gallery(start = NONE) {
 
 test('#3993: a saved filter keeps the groups of the side filters, compares them in any order and knows when nothing filters', () => {
   const f = { ...NONE, classes: ['b', 'a'], scope: 2 };
-  assert.deepEqual(Object.keys(filterOf(f)), ['annotated', 'issue', 'flagged', 'classes', 'tags', 'size', 'objects', 'name'], 'the cluster of the map is not kept');
+  assert.deepEqual(Object.keys(filterOf(f)), ['annotated', 'issue', 'flagged', 'classes', 'tags', 'size', 'objects', 'name', 'split'], 'the cluster of the map is not kept');
   assert.ok(sameFilter(f, { ...NONE, classes: ['a', 'b'] }));
   assert.ok(!sameFilter(f, { ...NONE, classes: ['a'] }));
   assert.ok(sameFilter({ ...NONE, name: ' cat ' }, { ...NONE, name: 'cat' }), 'spaces around the name do not count');
@@ -161,4 +161,21 @@ test('#3993: Delete takes a saved filter away at once; Undo saves it again', asy
   undo.click();
   await tick();
   assert.deepEqual(asked[2], ['POST', '/api/projects/3/views', { name: 'Night', filter: filterOf(NIGHT.filter) }]);
+});
+
+test('#4394: a saved filter keeps the part of a dataset version; one saved before the parts has none', async () => {
+  window.history.replaceState(null, '', '/projects/3?view=v002');
+  const TRAIN = { id: 'v002', name: 'Train', filter: { ...NONE, split: '3:train' } };
+  serve({ 'GET /api/projects/3/views': [200, { views: [TRAIN] }] });
+  assert.ok(!sameFilter({ ...NONE, split: '3:train' }, NONE));
+  assert.ok(!nothingFilters({ ...NONE, split: '3:train' }), 'a part alone is something to save');
+  assert.ok(sameFilter(NONE, { ...NONE, split: undefined }));
+  assert.equal(filterOf(NONE).split, null);
+  const g = gallery();
+  await g.chip.load();
+  assert.equal(g.applied, 1);
+  assert.equal(g.f.split, '3:train', 'the part reaches the gallery');
+  g.f = { ...g.f, split: null };
+  g.chip.sync();
+  assert.equal(document.getElementById('gallery-views').textContent, 'Saved filters', 'taking the part away leaves the saved filter');
 });

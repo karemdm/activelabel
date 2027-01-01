@@ -31,6 +31,8 @@ class ViewFilter(Body):
     size: list[str] = Field(default_factory=list, max_length=LIST_MAX)
     objects: str | None = Field(None, max_length=TEXT_MAX)
     name: str = Field("", max_length=TEXT_MAX)
+    # a part of a dataset version: ``3:train``, ``3:fold1`` (#4394)
+    split: str | None = Field(None, max_length=TEXT_MAX)
 
 
 class ViewIn(Body):
