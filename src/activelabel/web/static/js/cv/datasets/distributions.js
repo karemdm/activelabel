@@ -84,7 +84,7 @@ export function distributionsBlock(data, colourOf) {
     el('div', { class: 'dist-grid' },
       el('div', null, block.classBox, block.more),
       block.classification ? null : chart(t('dist.per_image'), block.perImage, t('dist.per_image_note')),
-      block.data.box_area && block.data.boxes ? chart(t('dist.box_sizes'), block.sizes, t('dist.box_sizes_note', { boxes: num(block.data.boxes) })) : null));
+      block.data.box_area && block.data.boxes ? chart(t('dist.box_sizes'), block.sizes, tn('dist.box_sizes_note', block.data.boxes)) : null));
 }
 
 /**

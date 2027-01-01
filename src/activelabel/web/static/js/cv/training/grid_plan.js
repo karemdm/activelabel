@@ -84,7 +84,7 @@ export function estimateText(plan) {
   if (range) {
     parts.push(tn(e.basis === 'history' ? 'tr.est_history' : 'tr.est_similar', e.runs || 0, { range }));
   } else if (plan.epochs) {
-    parts.push(t('tr.est_none', { trainings: tn('tr.trainings', plan.count), epochs: num(plan.epochs) }));
+    parts.push(t('tr.est_none', { trainings: tn('tr.trainings', plan.count), epochs: tn('tr.est_epochs', plan.epochs) }));
   }
   if (plan.download_mb) parts.push(t('tr.est_download', { mb: nf1.format(plan.download_mb) }));
   return parts.join(' · ');

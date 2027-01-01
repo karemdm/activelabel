@@ -70,9 +70,13 @@ test('reproducibilityRows names the seed, the mode and the software; the dataset
 });
 
 test('tilingText says the tiles a training was cut into, and nothing for whole images (#331)', () => {
-  setMessages({ 'tr.setup_tiles_value': '{size} px, overlap {overlap} · {tiles} training tiles from {photos} images' }, 'en');
+  setMessages({
+    'tr.setup_tiles_value': '{size} px, overlap {overlap} · {tiles} from {photos}', 'tr.setup_tiles_n_one': '{n} training tile', 'tr.setup_tiles_n_other': '{n} training tiles',
+    'tr.setup_tiles_photos_one': '{n} image', 'tr.setup_tiles_photos_other': '{n} images',
+  }, 'en');
   const tiling = { size: 640, overlap: 0.2, min_visible: 0.25, photos: { train: 50, val: 10 }, tiles: { train: 1234, val: 300 } };
   assert.equal(tilingText(tiling), '640 px, overlap 0.2 · 1,234 training tiles from 50 images');
+  assert.equal(tilingText({ size: 640, photos: { train: 1 }, tiles: { train: 1 } }), '640 px, overlap 0 · 1 training tile from 1 image', 'one of each');
   assert.equal(tilingText(null), '');
   assert.equal(tilingText(undefined), '', 'a run made before #331 has no tiling');
   assert.equal(tilingText({ size: 0 }), '');

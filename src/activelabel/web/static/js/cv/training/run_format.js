@@ -267,7 +267,7 @@ export function reproducibilityRows(record, app = '') {
  *  @returns {string} The text. */
 export function tilingText(tiling) {
   if (!tiling || !tiling.size) return '';
-  return t('tr.setup_tiles_value', { size: num(tiling.size), overlap: nf3.format(tiling.overlap || 0), tiles: num((tiling.tiles || {}).train || 0), photos: num((tiling.photos || {}).train || 0) });
+  return t('tr.setup_tiles_value', { size: num(tiling.size), overlap: nf3.format(tiling.overlap || 0), tiles: tn('tr.setup_tiles_n', (tiling.tiles || {}).train || 0), photos: tn('tr.setup_tiles_photos', (tiling.photos || {}).train || 0) });
 }
 
 /**
