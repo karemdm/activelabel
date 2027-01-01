@@ -170,9 +170,10 @@ def get_review(
     page = []
     for item in queue[offset : offset + limit]:
         record = records[item["id"]]
-        page.append({**item, "name": record.name, "width": record.width, "height": record.height})
+        entry = {**item, "name": record.name, "width": record.width, "height": record.height}
         if record.video:  # a frame of a video: the frame ruler of the review places it (#4296)
-            page[-1].update(video=record.video, frame=record.frame, time=record.time)
+            entry = {**entry, "video": record.video, "frame": record.frame, "time": record.time}
+        page.append(entry)
     return {
         "items": page,
         "total": len(queue),
