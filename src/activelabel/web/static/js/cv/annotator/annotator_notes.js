@@ -205,27 +205,34 @@ function open(n) {
 }
 
 /**
- * Writes the note of the box on the image on screen.
+ * Writes the note of the box on the image on screen, then reads the notes again, as Continuous Learning does
+ * (label-notes.js `add`): a note sent from an image left before the answer stays on its image and lands among the
+ * notes of the other images, and the box of the image now on screen keeps what was typed there (#4431).
  * @param {any} n The state of the notes.
  * @param {boolean} [leave] Whether the keys go back to the image after (Enter).
  * @returns {Promise<void>} Resolves when saved and read again.
  */
 async function add(n, leave = false) {
   const text = n.input.value.trim();
-  if (!text || !n.image || n.saving) return;
+  const image = n.image;
+  if (!text || !image || n.saving) return;
   n.saving = true;
   paint(n);
+  let saved = false;
   try {
-    const answer = await api('POST', `/projects/${n.o.projectId}/notes`, { json: { image: n.image, text } });
-    n.notes = [...n.notes, answer.note];
-    n.input.value = '';
-    if (leave) n.o.leave?.();
+    await api('POST', `/projects/${n.o.projectId}/notes`, { json: { image, text } });
+    saved = true;
   } catch (err) {
     toastError(err);
   } finally {
     n.saving = false;
     paint(n);
   }
+  if (!saved || !n.image) return;
+  const same = n.image === image;
+  if (same) n.input.value = '';
+  await read(n);
+  if (same && leave) n.o.leave?.();
 }
 
 /**
