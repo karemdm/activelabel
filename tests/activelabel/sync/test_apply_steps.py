@@ -1,7 +1,7 @@
 """The steps of applying a plan that need no tool: the action of each image and the counts."""
 
 import pytest
-from cvat_roundtrip_cases import first_push, make_env, plan, rel_box, sync
+from cvat_roundtrip_cases import apply, first_push, make_env, plan, rel_box, sync
 from engine_tasks_cases import apply as tasks_apply
 from engine_tasks_cases import build as tasks_build
 from engine_tasks_cases import plan as tasks_plan
@@ -154,3 +154,29 @@ def test_an_image_back_on_both_sides_deleted_in_the_tool_again_is_deleted_here(t
     env.server.delete_frames(env.tid, [1])
     p = plan(env)
     assert p["remove_local"] == 1 and p["restore_remote"] == 0
+
+
+class FrameMetaFails:
+    """A fake CVAT hook: once a task is created, the PATCH of its frames meta fails (a timeout)."""
+
+    def __init__(self, server):
+        self.server = server
+
+    def __call__(self):
+        newest = max(self.server.tasks)
+        self.server.fail[("PATCH", f"/api/tasks/{newest}/data/meta")] = 504
+
+
+def test_classes_sent_with_a_task_stay_when_its_deleted_frames_fail(tmp_path, monkeypatch):
+    """#4321: the task exists in the tool with shapes of the new class, so the class is not removed."""
+    env = make_env(tmp_path, monkeypatch, labels={0: [rel_box("dog", 20, 20, 80, 60)]})
+    Manifest(env.dir).set_status([env.ids[1]], EXCLUDED, "test")
+    pid = env.server.add_project("Team project", ["cat"])["id"]
+    p = plan(env, remote_id=str(pid))
+    env.server.after[("POST", "/api/tasks")] = FrameMetaFails(env.server)
+    with pytest.raises(ToolError):
+        apply(env, p["plan_id"])
+    assert env.server.label_names(pid) == ["cat", "dog"]
+    (task,) = env.server.tasks.values()
+    dog = env.server.label_id(pid, "dog")
+    assert [s["label_id"] for s in env.server.annotations(task.id)["shapes"]] == [dog]
