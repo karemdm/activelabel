@@ -13,7 +13,8 @@ const { writePng } = require('./png');
 const WORKSPACE = path.join(os.tmpdir(), 'activelabel-e2e-workspace');
 const CLUSTER_0 = [[0.15, 0.15], [0.25, 0.2], [0.2, 0.3]];
 const CLUSTER_1 = [[0.75, 0.8], [0.85, 0.7], [0.8, 0.85], [0.9, 0.9]];
-const PAD = 8 / 400;   // the margin of the map inside its canvas, as map_canvas.js lays it out
+const PAD = 24 / 400;   // the margin of the map inside its canvas (left, right, top) and at its foot, as map_canvas.js lays it out (MAP_PAD, MAP_PAD_BOTTOM)
+const PAD_FOOT = 34 / 400;
 
 /** Collects the page's uncaught errors and console errors. */
 function watchErrors(page) {
@@ -62,9 +63,8 @@ async function openMap(page, project) {
 /** The place on the page of a point of the map (x and y in 0..1, y up). */
 async function placeOf(canvas, [x, y]) {
   const box = await canvas.boundingBox();
-  const pad = PAD * box.width;
-  const span = box.width - 2 * pad;
-  return { x: box.x + pad + x * span, y: box.y + box.width - pad - y * span };
+  const [pad, foot] = [PAD * box.width, PAD_FOOT * box.width];
+  return { x: box.x + pad + x * (box.width - 2 * pad), y: box.y + box.width - foot - y * (box.width - pad - foot) };
 }
 
 /** Drags the Box tool from one point of the map to another. */
@@ -100,7 +100,7 @@ test.describe('map selection', () => {
     await page.getByRole('menuitem', { name: /Aplicar tag/ }).click();
     await page.locator('#scope-tag').fill('e2e-box');
     await page.getByRole('button', { name: 'Aplicar tag', exact: true }).click();
-    await expect(page.getByText('Tag "e2e-box" aplicada a 3 imagens.')).toBeVisible();
+    await expect(page.getByText('Tag “e2e-box” aplicada a 3 imagens.')).toBeVisible();
 
     await page.keyboard.press('Escape');
     await expect(page.locator('#panel-curation .toolbar [data-act="view"]')).toHaveCount(0);
