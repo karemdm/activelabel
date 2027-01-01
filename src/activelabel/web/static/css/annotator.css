@@ -209,7 +209,10 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .frame-ruler-cell { flex: 1 1 0; min-width: 1px; height: 8px; border-radius: 1px; background: var(--border-control); }
 .frame-ruler-cell[data-state="some"] { background: color-mix(in srgb, var(--accent) 50%, var(--border-control)); }
 .frame-ruler-cell[data-state="done"] { background: var(--accent); }
+.frame-ruler-cell[data-marked="true"] { height: 14px; background: var(--warning); }   /* the start of a range of frames (#4361) */
 .frame-ruler-cell[data-current="true"] { height: 20px; background: var(--text-primary); }
+.frame-range { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-2); }
+.frame-range[hidden], .frame-range > [hidden] { display: none; }
 .annot-complete-short { display: none; }
 .annot-toolbar { container-type: inline-size; }
 /* as in Continuous Learning, the row stays one line and Mark as complete keeps a word (#4082): under 1000 px the Fill

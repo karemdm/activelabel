@@ -59,6 +59,7 @@ import { DELETE_LIST, followSelection, shapeHelp, toolBindings, toolsFor } from 
 import { addPoints, addPolygons, addShapes, addTools, pickTool } from '../cv/annotator/annotator_layers.js';
 import { createShapeCopy } from '../cv/annotator/shapes/shape_copy.js';
 import { createFrameRuler } from '../cv/annotator/frame_ruler.js';
+import { createFrameRange } from '../cv/annotator/frame_range.js';
 import { createGeometryStrip, shownIssues } from '../cv/annotator/shapes/geometry_strip.js';
 import { projectLimits } from '../cv/annotator/shapes/geometry_checks.js';
 
@@ -170,6 +171,7 @@ function build(root, project, queue, scope, back) {
   a.geo = a.shapes && ['detection', 'segmentation'].includes(project.task) ? createGeometryStrip({ projectId: project.id, shapes: a.shapes, canvas: a.canvas, limits: () => projectLimits(a.project), ignored: (id) => a.items.find((i) => i.id === id)?.geometry_ignored ?? [], onIgnored: (id, list) => keepIgnored(a, id, list) }) : null;   // geometry checks, with the limits of the settings and the findings ignored kept with the image (#4079)
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, copy: a.copy?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: a.shapes.removePose ? (a.shapes.insertVertex ? 'polygon' : 'pose') : undefined, merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined, clear: a.shapes ? undefined : () => clearClass(a), fill: a.shapes && project.task !== 'keypoints' ? () => a.view?.stepFill() : undefined });
   a.frames = createFrameRuler({ list: () => (narrowed(a) ? rows(a).map((at) => a.items[at]) : a.items), current: () => a.items[a.at] ?? null, labelled: isLabelled, open: (id) => go(a, a.items.findIndex((i) => i.id === id)) });   // the frame ruler of a frame of a video (#4296)
+  a.range = a.shapes ? null : createFrameRange({ ruler: a.frames, projectId: project.id, scope: () => a.scope, current: () => a.items[a.at] ?? null, onDone: (done, name) => rangeGiven(a, done.ids, name) });   // the class of a frame given to a range of frames (#4361)
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden(), onDuplicate: (place) => { a.shapes.select(place); a.shapes.duplicate(); }, boxes: project.task === 'detection' }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
   const onAdvance = (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on; Mark as complete does
@@ -480,7 +482,25 @@ function drawQueue(a) {
   if (a.items[a.at]) showImageName(a.meta, a.items[a.at], a.place);
   drawInfo(a);
   a.frames?.show();
+  a.range?.show();
   a.picker.setCounts(classCounts(a.items));
+}
+
+/**
+ * A class was given to a range of frames (#4361): the frames it changed take it in the queue, what was read of them is
+ * stale, and the ruler fills their marks.
+ * @param {any} a The state of the screen.
+ * @param {string[]} ids The frames that took the class.
+ * @param {string} name The class.
+ */
+function rangeGiven(a, ids, name) {
+  for (const id of ids) {
+    const item = a.items.find((/** @type {any} */ i) => i.id === id);
+    if (item) { item.classes = [name]; item.labels = 1; item.suggestions = 0; }
+  }
+  a.session.forget();
+  refreshUnsent(a);
+  drawQueue(a);
 }
 
 /**

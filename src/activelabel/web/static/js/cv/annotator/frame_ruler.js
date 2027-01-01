@@ -4,7 +4,8 @@
  * of that video in the list, then a strip with a mark per frame of that video in the list, in the order of the frames,
  * the annotated ones filled and the one on screen taller. A click on the strip opens the frame under it, and "," and
  * "." open the previous and the next frame. Nothing shows for an image that is not a frame of a video. The list is the
- * queue of the screen, which holds every image of the queue once its pages are read. */
+ * queue of the screen, which holds every image of the queue once its pages are read. A screen may add its own controls at
+ * the end of the ruler and mark one frame of the strip (the start of a range of frame_range.js, #4361). */
 import { el, fill } from '../../shell/dom.js';
 import { num, t } from '../../shell/i18n.js';
 import { fmtClock } from '../images/video_time.js';
@@ -36,17 +37,19 @@ export function framesOf(items, video, labelled) {
  * @param {Frame[]} frames The frames in order.
  * @param {string|null} currentId The image on screen.
  * @param {number} [most] The most marks.
- * @returns {{from: number, state: string, current: boolean}[]} Per mark: its first frame (a place in `frames`),
- *   `done` (every frame annotated), `some` or `todo`, and whether it holds the image on screen.
+ * @param {string|null} [markedId] A frame the screen marks, or null.
+ * @returns {{from: number, state: string, current: boolean, marked: boolean}[]} Per mark: its first frame (a place in
+ *   `frames`), `done` (every frame annotated), `some` or `todo`, and whether it holds the image on screen and the
+ *   marked frame.
  */
-export function frameCells(frames, currentId, most = CELLS_MAX) {
+export function frameCells(frames, currentId, most = CELLS_MAX, markedId = null) {
   const count = Math.min(frames.length, most);
   return Array.from({ length: count }, (_, cell) => {
     const from = Math.floor((cell * frames.length) / count);
     const part = frames.slice(from, Math.floor(((cell + 1) * frames.length) / count));
     const done = part.filter((frame) => frame.labelled).length;
     const state = done === part.length ? 'done' : done > 0 ? 'some' : 'todo';
-    return { from, state, current: part.some((frame) => frame.id === currentId) };
+    return { from, state, current: part.some((frame) => frame.id === currentId), marked: part.some((frame) => frame.id === markedId) };
   });
 }
 
@@ -82,12 +85,14 @@ export function rulerText(item, frames) {
  * @param {(item: any) => boolean} o.labelled Whether an image is annotated.
  * @param {(id: string) => void} o.open Opens an image of the list.
  * @returns {{element: HTMLElement, show: () => void, active: () => boolean, step: (step: number) => boolean,
+ *   mark: (id: string|null) => void, append: (node: HTMLElement) => void,
  *   bindings: import('../../shell/hotkeys.js').Binding[]}} The ruler: `show()` paints it for the image on screen,
- *   `active()` says whether that image is a frame of a video, `step(-1 | 1)` opens the previous or the next frame, and
+ *   `active()` says whether that image is a frame of a video, `step(-1 | 1)` opens the previous or the next frame,
+ *   `mark(id)` marks one frame of the strip (null for none), `append(node)` adds a control at the end of the ruler and
  *   `bindings` are the keys "," and ".".
  */
 export function createFrameRuler(o) {
-  const s = { ...o, frames: /** @type {Frame[]} */ ([]), currentId: /** @type {string|null} */ (null) };
+  const s = { ...o, frames: /** @type {Frame[]} */ ([]), currentId: /** @type {string|null} */ (null), markedId: /** @type {string|null} */ (null) };
   const text = el('p', { class: 'frame-ruler-text' });
   const track = el('div', { class: 'frame-ruler-track', title: t('annotator.frames_track'), 'aria-hidden': 'true' });
   const element = el('div', { class: 'frame-ruler', hidden: true }, text, track);
@@ -103,8 +108,8 @@ export function createFrameRuler(o) {
     s.frames = item?.video ? framesOf(s.list(), item.video, s.labelled) : [];
     if (!item?.video) return;
     text.textContent = rulerText(item, s.frames);
-    fill(track, ...frameCells(s.frames, s.currentId).map((cell) => el('span', {
-      class: 'frame-ruler-cell', 'data-from': String(cell.from), 'data-state': cell.state, 'data-current': cell.current ? 'true' : null,
+    fill(track, ...frameCells(s.frames, s.currentId, CELLS_MAX, s.markedId).map((cell) => el('span', {
+      class: 'frame-ruler-cell', 'data-from': String(cell.from), 'data-state': cell.state, 'data-current': cell.current ? 'true' : null, 'data-marked': cell.marked ? 'true' : null,
     })));
   };
   const active = () => !element.hidden;
@@ -117,5 +122,7 @@ export function createFrameRuler(o) {
     id: 'annotator.frame', codes: ['Comma', 'Period'], label: ', / .', listLabel: () => (s.list().some((item) => item?.video) ? ', / .' : ''),
     when: active, description: () => t('annotator.key_frame'), handler: (/** @type {KeyboardEvent} */ event) => { step(event.code === 'Period' ? 1 : -1); },
   }];
-  return { element, show, active, step, bindings };
+  const mark = (/** @type {string|null} */ id) => { s.markedId = id; show(); };
+  const append = (/** @type {HTMLElement} */ node) => { element.append(node); };
+  return { element, show, active, step, mark, append, bindings };
 }

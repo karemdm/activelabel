@@ -63,3 +63,16 @@ test('#4296: the ruler shows only for a frame; the keys , and . and a click on a
   items.splice(0, 3);
   assert.equal(binding.listLabel(), '', 'a list with no frame of a video leaves the keys out of the help');
 });
+
+test('#4361: a screen marks one frame of the strip and adds its controls at the end of the ruler', () => {
+  const items = [{ id: 'f0', video: 'v', frame: 0, time: 0 }, { id: 'f5', video: 'v', frame: 5, time: 0.5 }];
+  const ruler = createFrameRuler({ list: () => items, current: () => items[1], labelled: done, open: () => {} });
+  ruler.mark('f0');
+  assert.deepEqual([...ruler.element.querySelectorAll('.frame-ruler-cell')].map((c) => c.dataset.marked ?? null), ['true', null]);
+  assert.deepEqual(frameCells([{ id: 'f0', frame: 0, time: 0, labelled: false }], null, 200, 'f0').map((c) => c.marked), [true]);
+  ruler.mark(null);
+  assert.deepEqual([...ruler.element.querySelectorAll('.frame-ruler-cell')].map((c) => c.dataset.marked ?? null), [null, null]);
+  const extra = document.createElement('span');
+  ruler.append(extra);
+  assert.equal(ruler.element.lastElementChild, extra);
+});

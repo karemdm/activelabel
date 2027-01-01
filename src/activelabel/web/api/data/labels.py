@@ -22,6 +22,7 @@ from activelabel.labels.model import Label, annotations_lock
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.api.data.labels_bulk import router as bulk_router
+from activelabel.web.api.data.labels_frame_range import router as frame_range_router
 from activelabel.web.api.data.marks import router as marks_router
 from activelabel.web.api.data.neighbours import router as neighbours_router
 from activelabel.web.api.data.notes import router as notes_router
@@ -33,6 +34,7 @@ from activelabel.workspace.annotator_edits import record as record_edit
 
 router = APIRouter(prefix="/api")
 router.include_router(bulk_router)
+router.include_router(frame_range_router)
 router.include_router(review_router)
 router.include_router(neighbours_router)
 router.include_router(marks_router)
