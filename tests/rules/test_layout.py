@@ -41,6 +41,7 @@ TRANSVERSAL: dict[str, str] = {
     "i18n/test_removal_wording.py": "texts of the interface: no module of its own",
     "i18n/test_us_spelling.py": "texts of the interface: no module of its own",
     "i18n/test_wording.py": "texts of the interface: no module of its own",
+    "i18n/test_quotes.py": "texts of the interface: no module of its own",
     "i18n/test_plural_forms.py": "texts of the interface: no module of its own",
     "importing/test_import_links.py": "import through the API: links of images, manifest and origin together",
     "sync/test_cvat_live.py": "needs a real CVAT server",

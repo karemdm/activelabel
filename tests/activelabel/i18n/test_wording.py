@@ -187,12 +187,11 @@ def test_an_unknown_name_is_written_the_same_in_pt_and_en():
     assert _messages("pt")["error.tool_unknown"].startswith("Ferramenta de anotação desconhecida: ")
 
 
-def test_quotes_are_straight_double_ranges_say_to_and_pt_has_no_english_gloss():
-    """One style of quotes in the texts, "0 a 1" and not "0..1", no "(custom)" inside pt (#3852)."""
+def test_single_quotes_are_not_used_double_ranges_say_to_and_pt_has_no_english_gloss():
+    """Names are curly-quoted (#4039), not single-quoted; "0 a 1", not "0..1"; no "(custom)" in pt (#3852)."""
     for lang in ("pt", "en"):
         messages = _messages(lang)
         for key, text in messages.items():
-            assert not re.search(r"[“”]", text), (lang, key)
             assert not (key.startswith("error.") and re.search(r"(?<!\w)'[^'\n]+'(?!\w)", text)), (lang, key)
             assert "0..1" not in text, (lang, key)
     assert "(custom)" not in " ".join(_messages("pt").values())
