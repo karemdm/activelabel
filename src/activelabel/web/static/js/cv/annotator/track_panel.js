@@ -17,7 +17,7 @@ import { t, tn } from '../../shell/i18n.js';
 import { closeToast, toast, toastError } from '../../shell/toast.js';
 import { isPrediction } from '../common/labels.js';
 import { listPath } from './annotator_queue.js';
-import { confirmedAt, fillReport, isFilled, keyframesOn, newTrack, trackChoices, trackedAt, trackOption } from './box_tracks.js';
+import { confirmedAt, fillReport, isFilled, keyframesOn, newTrack, trackChoices, trackedAt, trackOption, trackRef } from './box_tracks.js';
 
 /** The value of the option that gives the box a new track. */
 const NEW_TRACK = 'new';
@@ -192,7 +192,7 @@ function paint(s) {
   fill(s.select,
     el('option', { value: '' }, t('tracks.none')),
     ...trackChoices(s.known, labels).map((item) => el('option', { value: String(item.track) }, trackOption(item))),
-    el('option', { value: NEW_TRACK }, t('tracks.new', { track: newTrack(s.next, labels) })));
+    el('option', { value: NEW_TRACK }, t('tracks.new')));
   s.select.value = box.label.track ? String(box.label.track) : '';
   const filled = isFilled(box.label);
   s.note.hidden = !filled;
@@ -266,8 +266,8 @@ async function fillTrack(s) {
   const track = box?.label.track;
   if (!box || !track || s.busy) return;
   const yes = await confirmDialog({
-    title: t('tracks.fill_title', { track }),
-    text: t('tracks.fill_body', { name: box.label.label, track }),
+    title: t('tracks.fill_title', { track: trackRef(track) }),
+    text: t('tracks.fill_body', { name: box.label.label, track: trackRef(track) }),
     confirmLabel: t('tracks.fill_action'),
     danger: false,
   });

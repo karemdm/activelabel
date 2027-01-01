@@ -20,12 +20,36 @@ import { t, tn } from '../../shell/i18n.js';
  */
 export const isFilled = (label) => label?.interpolated === true;
 
+/** The first number a track made here takes: above every CVAT id (annotations/tracks.py, #4424). */
+export const LOCAL_TRACK_BASE = 2 ** 31;
+
+/**
+ * Whether a track was made here and the push has not given it the id of CVAT yet.
+ * @param {number} track The track.
+ * @returns {boolean} True for a track that is not pushed yet.
+ */
+export const isLocalTrack = (track) => track >= LOCAL_TRACK_BASE;
+
+/**
+ * The number of a track for a sentence: the CVAT id, or the order of a track not pushed yet ("new 1", #4435).
+ * @param {number} track The track.
+ * @returns {string} The number.
+ */
+export const trackNo = (track) => (isLocalTrack(track) ? t('tracks.local', { n: track - LOCAL_TRACK_BASE + 1 }) : String(track));
+
+/**
+ * The short name of a track ("ID 3", or "new 1" while it is not pushed), never the local number.
+ * @param {number} track The track.
+ * @returns {string} The name.
+ */
+export const trackRef = (track) => (isLocalTrack(track) ? trackNo(track) : t('tracks.mark', { track }));
+
 /**
  * The short mark of the track of a box, for its name on the image and its row ("ID 3").
  * @param {{track?: number|null}} label The label, or a row of the Shapes tab.
  * @returns {string} The mark, or "" without a track.
  */
-export const trackMark = (label) => (label.track ? t('tracks.mark', { track: label.track }) : '');
+export const trackMark = (label) => (label.track ? trackRef(label.track) : '');
 
 /**
  * The track of a box in words, for a screen reader and a tooltip ("track 3, filled between keyframes").
@@ -34,7 +58,7 @@ export const trackMark = (label) => (label.track ? t('tracks.mark', { track: lab
  */
 export function trackText(label) {
   if (!label.track) return '';
-  const name = t('tracks.named', { track: label.track });
+  const name = t('tracks.named', { track: trackNo(label.track) });
   return isFilled(label) ? `${name}, ${t('tracks.filled')}` : name;
 }
 
@@ -129,8 +153,8 @@ export function fillReport(done) {
 }
 
 /**
- * The name of a track in a list ("ID 3 · cat").
+ * The name of a track in a list ("ID 3 · cat", "new 1 · cat").
  * @param {{track: number, label: string}} item The track.
  * @returns {string} The name.
  */
-export const trackOption = (item) => t('tracks.option', { track: item.track, name: item.label });
+export const trackOption = (item) => t('tracks.option', { track: trackRef(item.track), name: item.label });
