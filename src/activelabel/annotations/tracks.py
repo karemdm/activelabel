@@ -10,7 +10,8 @@ frame, marked ``interpolated``: it does not teach until a person moves, resizes,
 (:func:`activelabel.labels.provenance.teaches`). It is the rule CVAT follows for the rectangles of a track
 (``sync/cvat/tracks.py``), so a box filled here is the box CVAT shows on that frame and sending it creates no
 keyframe. Nothing is filled before the first keyframe or after the last one, nor between keyframes of
-different classes.
+different classes. A suggestion of a model linked to a track
+(:mod:`activelabel.annotations.suggestion_tracks`) is no keyframe until a person accepts it.
 
 Filling a track again first takes away the interpolated boxes it has on every frame, so moving, deleting or
 adding a keyframe and filling again gives the boxes of the keyframes now. A frame with a suggestion still to
@@ -26,7 +27,7 @@ from itertools import pairwise
 
 from activelabel.annotations import bulk, edit
 from activelabel.core.errors import CodedError
-from activelabel.labels.model import Label, annotations_lock, has_pending, load_annotations
+from activelabel.labels.model import Label, annotations_lock, has_pending, is_preannotation, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import ProjectStore
@@ -90,7 +91,7 @@ def between(first: Sequence[float], second: Sequence[float], share: float) -> li
 
 
 def _track_box(labels: Sequence[Label], track: int, interpolated: bool) -> Label | None:
-    """The first box of a track on a frame, interpolated or not.
+    """The first reviewed box of a track on a frame, interpolated or not (a suggestion is no keyframe).
 
     Args:
         labels: the labels of the frame.
@@ -104,7 +105,10 @@ def _track_box(labels: Sequence[Label], track: int, interpolated: bool) -> Label
         (
             lb
             for lb in labels
-            if lb.bbox is not None and lb.track == track and bool(lb.interpolated) == interpolated
+            if lb.bbox is not None
+            and lb.track == track
+            and bool(lb.interpolated) == interpolated
+            and not is_preannotation(lb)
         ),
         None,
     )
@@ -156,7 +160,7 @@ def fill_plan(order: Sequence[str], images: Mapping[str, list[Label]], track: in
 def summaries(
     order: Sequence[str], images: Mapping[str, list[Label]], frames: Mapping[str, int]
 ) -> list[TrackSummary]:
-    """Sum up the tracks of a video.
+    """Sum up the tracks of the reviewed boxes of a video (a suggestion linked to a track is left out).
 
     Args:
         order: the frames of the video in order.
@@ -169,7 +173,7 @@ def summaries(
     found: dict[int, tuple[str, list[int], int]] = {}
     for image_id in order:
         for lb in images.get(image_id, []):
-            if lb.bbox is None or lb.track is None:
+            if lb.bbox is None or lb.track is None or is_preannotation(lb):
                 continue
             label, keys, filled = found.get(lb.track, ("", [], 0))
             if lb.interpolated:

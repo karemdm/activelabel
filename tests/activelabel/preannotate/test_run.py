@@ -507,3 +507,25 @@ def test_at_limit_counts_the_images_the_limit_may_have_cut():
     assert preannotate.at_limit(predictions, 3) == 1
     assert preannotate.at_limit(predictions, 2) == 2
     assert preannotate.at_limit(predictions, None) == 0
+
+
+def test_4467_the_suggested_boxes_of_a_video_are_linked_into_tracks_in_the_same_write(tmp_path):
+    ids = ["f2", "f1", "f3"]
+    for image_id in ids:
+        make_image(tmp_path / "images" / f"{image_id}.png", seed=1)
+    records = [
+        ImageRecord(i, f"{i}.png", f"images/{i}.png", 64, 48, 1, "2026-01-01", video="v", frame=int(i[1]))
+        for i in ids
+    ]
+    Manifest(tmp_path).add(records)
+    save_annotations(tmp_path, AnnotationSet(Task.DETECTION, ["a", "b"], {}, {}))
+    box = [0.1, 0.1, 0.2, 0.2]
+    predictions = {
+        "f1": [Label("a", bbox=box, score=0.9, model="m1")],
+        "f2": [Label("a", bbox=[0.12, 0.1, 0.2, 0.2], score=0.8, model="m1")],
+        "f3": [Label("b", bbox=box, score=0.7, model="m1")],  # another class: a track of its own
+    }
+    preannotate.apply_predictions(tmp_path, project(Task.DETECTION), predictions, "unlabeled")
+    images = load_annotations(tmp_path).images
+    first = 2**31
+    assert [images[i][0].track for i in ("f1", "f2", "f3")] == [first, first, first + 1]

@@ -25,7 +25,7 @@ const BUCKETS = 101;
 
 /**
  * One label as the labels API gives it, as far as the review needs it.
- * @typedef {{label: string, score?: number|null, model?: string|null, bbox?: number[]|null, source?: string|null}} ReviewLabel
+ * @typedef {{label: string, score?: number|null, model?: string|null, bbox?: number[]|null, source?: string|null, track?: number|null}} ReviewLabel
  */
 
 /**
@@ -340,9 +340,22 @@ export function reviewDot(item) {
 }
 
 /**
+ * The track an accepted prediction keeps (annotations/suggestion_tracks.py `kept_track`): the track of a video it
+ * was linked to, unless a reviewed label of the frame already holds it (a track never holds two boxes of a frame).
+ * @param {ReviewLabel} label The prediction accepted.
+ * @param {ReviewLabel[]} labels The labels of the image.
+ * @returns {number|null} The track, or null.
+ */
+export function keptTrack(label, labels) {
+  if (label.track == null) return null;
+  return labels.some((lb) => lb !== label && !isPrediction(lb) && lb.track === label.track) ? null : label.track;
+}
+
+/**
  * The labels after accepting some predictions: they lose `model` and `score` and may take another class. A
  * classification image has one label, so the accepted one replaces what it had. Accepted one by one, a label is
- * `confirmed`, or `corrected` with another class: both teach the model (#4072).
+ * `confirmed`, or `corrected` with another class: both teach the model (#4072). A prediction linked to a track of
+ * its video keeps it (`keptTrack`).
  * @param {ReviewLabel[]} labels The labels of the image.
  * @param {number[]} places The places of the predictions accepted.
  * @param {object} [how] How they are accepted.
@@ -352,7 +365,7 @@ export function reviewDot(item) {
  */
 export function acceptLabels(labels, places, { label = null, single = false } = {}) {
   const chosen = new Set(places);
-  const out = labels.map((lb, i) => (chosen.has(i) ? { ...lb, model: null, score: null, label: label ?? lb.label, source: label != null && label !== lb.label ? 'corrected' : 'confirmed' } : lb));
+  const out = labels.map((lb, i) => (chosen.has(i) ? { ...lb, model: null, score: null, label: label ?? lb.label, source: label != null && label !== lb.label ? 'corrected' : 'confirmed', ...(lb.track == null ? {} : { track: keptTrack(lb, labels) }) } : lb));
   if (!single) return out;
   const first = places.length ? out[places[0]] : null;
   return first ? [first] : out;
