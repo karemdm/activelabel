@@ -193,6 +193,18 @@ def job_file_mapping(data: dict[str, Any], segment_size: int, files: list[str]) 
     return mapping
 
 
+def base_name(name: str) -> str:
+    """The name CVAT keeps of an uploaded file: Django drops the folders of the file name.
+
+    Args:
+        name: the file name of the upload.
+
+    Returns:
+        The name without folders.
+    """
+    return name.replace("\\", "/").rsplit("/", 1)[-1]
+
+
 def mapping_order(frames: list[dict[str, Any]], mapping: list[list[str]]) -> list[int]:
     """Where each file of a ``job_file_mapping`` is among the uploaded frames (the task keeps its order).
 
