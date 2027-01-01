@@ -301,7 +301,7 @@ stats, warnings, videos, leaks, incomplete, stale}`; its `options` count the ima
 `tasks, split, kfold, background, seed, videos, gap_seconds, group_by, balance_map` (plus `note` on create). Segments of a
 folded version carry `{"part": "fold", "fold": n}`.
 
-## Export (YOLO and COCO)
+## Export (YOLO, COCO, CSV, MOT, CVAT for video)
 
 A version can be taken to other tools as a zip: the images and the labels of the version (the label copy it
 froze, so pre-annotations are not in it), split as the version is. The version card has *Exportar versão* (*Export version*)
@@ -329,7 +329,7 @@ fold (`fold_1`...) and `test`.
   character that Windows refuses (`< > : " \ | ? *`) becomes `_`, `..` parts are dropped, and two images that
   would share a name (ignoring case and extension) in one folder get the first characters of their id added.
   Classes become folder names the same way in classification, so a class called `a/b` is the folder `a_b`.
-- **What is not kept**: score, track, tags and the model of a label. A segmentation object with several
+- **What is not kept**: score, track (kept by MOT and CVAT for video), tags and the model of a label. A segmentation object with several
   rings stays one YOLO object: its rings are joined into one polygon by a zero-width cut between their closest
   points, as Ultralytics does when it converts COCO (importing it again gives one object with that polygon). YOLO classification has no
   class list: the classes are the folders. A pose export uses the keypoint schema frozen in the version
@@ -339,6 +339,15 @@ fold (`fold_1`...) and `test`.
   no `flip_idx`.
 - **Round trip**: importing the labels of the zip back (docs/IMPORT.md) gives the same annotations (coordinates
   to six decimals), per task and format; the tests do it.
+- **Tracks of a video** (detection): `mot` and `cvat_video` write one folder per video whose frames are in the
+  version, with every such frame in the order of the video and the track of each box; the parts do not apply.
+  MOT is `<video>/img1/000121.jpg...`, `<video>/gt/gt.txt` (`frame,id,left,top,width,height,conf,class,visibility`,
+  `id` -1 for a box without a track, `conf` 0 for a box filled by interpolation), `<video>/gt/labels.txt` and
+  `<video>/seqinfo.ini`; CVAT for video 1.1 is `<video>/annotations.xml` (one `<track>` per track, a box without a
+  track in the `<image>` of its frame) and `<video>/images/frame_000120.jpg...`. The frames keep their number in
+  the video (MOT from 1), so importing the files into a video task of the same video (docs/IMPORT.md) gives the
+  same frames, boxes and tracks. Refused: `export_tracks_detection` (another task), `export_no_video` (no frame
+  of a video in the version).
 - Refused (400): `export_format_invalid`, `export_regression`, `export_coco_classification`, `export_empty` (the
   version has no images) and `export_images_missing` (`params.count`: images of the version that were deleted
   from the project, for the image files to go in the zip).
@@ -355,7 +364,8 @@ images than folds), `seed_range` (outside 0–4294967295), `background_not_bool`
 `balance_map_with_cluster`, `split_no_map`, `split_too_few_groups` (see *Group split*), `tasks_not_list`, `task_not_found`, `nothing_to_split`,
 `no_usable_labels`, `note_too_long`; when reading a version's images: `part_unknown`, `fold_required`,
 `fold_not_found`, `version_has_no_folds`; when exporting: `export_format_invalid`, `export_regression`,
-`export_coco_classification`, `export_empty`, `export_images_missing` (`params.count`). Every answer has `{detail, code, params}`. 404 `dataset_not_found`;
+`export_coco_classification`, `export_tracks_detection`, `export_no_video`, `export_empty`, `export_images_missing`
+(`params.count`). Every answer has `{detail, code, params}`. 404 `dataset_not_found`;
 409 `dataset_part_empty`, `dataset_in_use` and `dataset_used_by_runs` are described above.
 
 ## Interface

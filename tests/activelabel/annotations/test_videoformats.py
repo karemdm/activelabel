@@ -116,7 +116,8 @@ def test_mot_is_one_based_with_classes_and_tracks(tmp_path, target):
 def test_mot_without_labels_uses_one_class(tmp_path, target):
     gt = write(tmp_path, "det.txt", "11,-1,20,10,100,50,0.9,-1,-1\n")
     res = run([gt], "mot", target)
-    assert by_frame(res, target)[10][0].label == "object" and by_frame(res, target)[10][0].track == -1
+    assert by_frame(res, target)[10][0].label == "object"
+    assert by_frame(res, target)[10][0].track is None  # -1: a box without a track, not one track for all
     target.class_name = "player"
     assert run([gt], "mot", target).classes == ["player"]
 

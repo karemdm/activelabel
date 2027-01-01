@@ -1,4 +1,4 @@
-"""Export a dataset version as a zip in YOLO, COCO or CSV format (see docs/DATASETS.md).
+"""Export a dataset version as a zip in YOLO, COCO, CSV, MOT or CVAT for video format (see docs/DATASETS.md).
 
 Layout of the zip, with one *group* of images per part (``train``, ``val``, ``test``) or, for a K-fold
 version, per fold (``fold_1``...) and the ``test`` part:
@@ -12,10 +12,13 @@ version, per fold (``fold_1``...) and the ``test`` part:
   ``annotations/instances_<group>.json``.
 - **CSV** (regression, #962): ``images/<group>/<image>`` and ``manifest.csv`` (``image,split,<target>...``,
   see :mod:`activelabel.exporting.csv_manifest`).
+- **MOT** and **CVAT for video 1.1** (detection, #4468): a folder per video with its frames in the order of
+  the video and the tracks of their boxes (see :mod:`activelabel.exporting.tracks`); the parts do not apply.
 
 A format that cannot hold the task is refused with a coded error: regression in YOLO or COCO (neither holds a
 number per image), any other task in CSV (it only holds those numbers) and classification in COCO (it has no
-label for a whole image).
+label for a whole image). MOT and CVAT for video only hold the boxes of a detection version
+(``export_tracks_detection``) and need frames of a video (``export_no_video``).
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ import time
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -41,12 +45,13 @@ from activelabel.datasets.options import PARTS
 from activelabel.datasets.store import DatasetStore
 from activelabel.exporting.coco import coco_document
 from activelabel.exporting.csv_manifest import MANIFEST_NAME, manifest_csv
+from activelabel.exporting.tracks import TRACK_FORMATS, TrackVideo, frame_file, track_texts, track_videos
 from activelabel.exporting.yolo import data_yaml, label_lines, numbered_names
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
-FORMATS = ("yolo", "coco", "csv")
+FORMATS = ("yolo", "coco", "csv", *TRACK_FORMATS)
 #: Folder of the workspace where the zips of the exports are written (emptied when the server starts).
 EXPORTS_DIR = Path("tmp") / "exports"
 #: Hours a finished export stays downloadable (older zips are removed when the next export starts).
@@ -176,15 +181,23 @@ def _refuse(task: Task, fmt: str) -> None:
 
     Args:
         task: the task of the version.
-        fmt: ``yolo``, ``coco`` or ``csv``.
+        fmt: one of ``FORMATS``.
 
     Raises:
         CodedError: the format is unknown (``export_format_invalid``), the task is regression in YOLO or COCO
             (``export_regression``), another task in CSV (``export_csv_regression``) or classification in COCO
-            (``export_coco_classification``).
+            (``export_coco_classification``), a task other than detection in MOT or CVAT for video
+            (``export_tracks_detection``).
     """
     if fmt not in FORMATS:
-        raise CodedError("export_format_invalid", "The format must be yolo, coco or csv.")
+        raise CodedError("export_format_invalid", "The format must be yolo, coco, csv, mot or cvat_video.")
+    if fmt in TRACK_FORMATS:
+        if task is not Task.DETECTION:
+            raise CodedError(
+                "export_tracks_detection",
+                "MOT and CVAT for video hold boxes: only a detection version exports to them.",
+            )
+        return
     if fmt in task.capabilities.export_formats:  # the formats of the task live in one place (#1915)
         return
     if task is Task.REGRESSION:
@@ -208,7 +221,7 @@ def check_format(task: Task, fmt: str) -> None:
 
     Args:
         task: the task of what is exported.
-        fmt: ``yolo``, ``coco`` or ``csv``.
+        fmt: one of ``FORMATS``.
     """
     _refuse(task, fmt)
 
@@ -431,7 +444,7 @@ def _summary(
         data: the stored version.
         task: its task.
         records: its images.
-        fmt: ``yolo``, ``coco`` or ``csv``.
+        fmt: one of ``FORMATS``.
         with_images: whether the image files go into the zip.
 
     Returns:
@@ -453,7 +466,7 @@ def check_export(project_dir: Path, number: int, fmt: str, with_images: bool = T
     Args:
         project_dir: folder of the project.
         number: number of the dataset version.
-        fmt: ``yolo``, ``coco`` or ``csv``.
+        fmt: one of ``FORMATS``.
         with_images: whether the image files go into the zip.
 
     Returns:
@@ -467,6 +480,8 @@ def check_export(project_dir: Path, number: int, fmt: str, with_images: bool = T
     data = store.read_without_labels(number)  # the labels are not counted: not 100,000 boxes read (#3244)
     task = Task(data["type"])
     _refuse(task, fmt)
+    if fmt in TRACK_FORMATS:
+        return _track_summary(data, fmt, _track_plan(project_dir, data, with_images), with_images)
     groups, records = _checked(project_dir, data, with_images)
     return _summary(data, task, [records[i] for ids in groups.values() for i in ids], fmt, with_images)
 
@@ -484,7 +499,7 @@ def export_version(
     Args:
         project_dir: folder of the project.
         number: number of the dataset version.
-        fmt: ``yolo``, ``coco`` or ``csv``.
+        fmt: one of ``FORMATS``.
         target: the zip file to write.
         with_images: put the image files in the zip (False: only the labels).
         progress: told ``(images written, images in all)`` after the labels and after each image; it may raise
@@ -520,7 +535,7 @@ def export_data(
         data: the version, or what stands for one (``type``, ``classes``, ``parts``, ``labels``, and
             ``keypoints``, ``attributes`` and ``folds`` when there are some; ``yolo_names``, the names of the
             YOLO source by number, read from the project when left out).
-        fmt: ``yolo``, ``coco`` or ``csv``.
+        fmt: one of ``FORMATS``.
         target: the zip file to write.
         with_images: put the image files in the zip (False: only the labels).
         progress: told ``(images written, images in all)`` after the labels and after each image; it may raise
@@ -535,6 +550,8 @@ def export_data(
     """
     task = Task(data["type"])
     _refuse(task, fmt)
+    if fmt in TRACK_FORMATS:
+        return _export_tracks(project_dir, data, fmt, target, with_images, progress or ignore_progress)
     if (
         fmt == "yolo" and "yolo_names" not in data
     ):  # the numbers of the YOLO source, kept by the project (#4284)
@@ -572,18 +589,134 @@ def _write_zip(
         with_images: put the image files in the zip.
         progress: told ``(images written, images in all)`` after the labels and after each image.
     """
-    total = len(items) if with_images else 0
+    folder = "" if task is Task.CLASSIFICATION else "images/"
+    files = [(it.record, f"{folder}{it.group}/{it.name}") for it in items]
+    _write_files(manifest, texts, files, target, with_images, progress)
+
+
+def _write_files(
+    manifest: Manifest,
+    texts: dict[str, str],
+    files: list[tuple[ImageRecord, str]],
+    target: Path,
+    with_images: bool,
+    progress: ExportProgress,
+) -> None:
+    """Write the text files and the images of an export into its zip.
+
+    Args:
+        manifest: the images of the project.
+        texts: path in the zip to text (the label files).
+        files: each image with its path in the zip.
+        target: the zip file to write.
+        with_images: put the image files in the zip.
+        progress: told ``(images written, images in all)`` after the labels and after each image.
+    """
+    total = len(files) if with_images else 0
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         for path, text in texts.items():
             archive.writestr(path, text)
         progress(0, total)
         if with_images:
-            folder = "" if task is Task.CLASSIFICATION else "images/"
-            for done, it in enumerate(items, start=1):
-                archive.write(
-                    manifest.file_path(it.record), f"{folder}{it.group}/{it.name}", zipfile.ZIP_STORED
-                )
+            for done, (record, path) in enumerate(files, start=1):
+                archive.write(manifest.file_path(record), path, zipfile.ZIP_STORED)
                 progress(done, total)
+
+
+def _track_plan(project_dir: Path, data: dict[str, Any], with_images: bool) -> list[TrackVideo]:
+    """The videos of a version exported with their tracks (MOT or CVAT for video).
+
+    Args:
+        project_dir: folder of the project.
+        data: the stored version (its labels may be left out: the videos then have no boxes).
+        with_images: whether the image files are going into the zip (they must then exist).
+
+    Returns:
+        The videos its frames come from, each with its frames in the order of the video.
+
+    Raises:
+        CodedError: see :func:`_checked`; ``export_no_video`` when no image of the version is a frame of a
+            video.
+    """
+    groups, records = _checked(project_dir, data, with_images)
+    chosen = [records[i] for ids in groups.values() for i in ids]
+    stored = data.get("labels") or {}
+    labels = {i: [Label.from_dict(d) for d in stored.get(i, [])] for i in stored}
+    videos = track_videos(project_dir, chosen, labels, data["classes"])
+    if not videos:
+        raise CodedError(
+            "export_no_video",
+            "No image of this version is a frame of a video: MOT and CVAT for video write the frames of a "
+            "video.",
+        )
+    return videos
+
+
+def _track_summary(
+    data: dict[str, Any], fmt: str, videos: list[TrackVideo], with_images: bool
+) -> dict[str, Any]:
+    """What an export of tracks holds.
+
+    Args:
+        data: the stored version.
+        fmt: ``mot`` or ``cvat_video``.
+        videos: its videos (see :func:`_track_plan`).
+        with_images: whether the image files go into the zip.
+
+    Returns:
+        ``{format, type, images, groups, size_bytes}``, the groups being the folders of the videos.
+    """
+    records = [frame.record for video in videos for frame in video.frames]
+    return {
+        "format": fmt,
+        "type": data["type"],
+        "images": len(records),
+        "groups": {video.folder: len(video.frames) for video in videos},
+        "size_bytes": sum(r.size_bytes for r in records) if with_images else 0,
+    }
+
+
+def _export_tracks(
+    project_dir: Path,
+    data: dict[str, Any],
+    fmt: str,
+    target: Path,
+    with_images: bool,
+    progress: ExportProgress,
+) -> dict[str, Any]:
+    """Write the frames of each video of a version with their tracks as a zip (MOT or CVAT for video).
+
+    Args:
+        project_dir: folder of the project.
+        data: the stored version.
+        fmt: ``mot`` or ``cvat_video``.
+        target: the zip file to write.
+        with_images: put the frames in the zip (False: only the track files).
+        progress: told ``(images written, images in all)``; it may raise to stop the export.
+
+    Returns:
+        The summary of :func:`_track_summary`.
+
+    Raises:
+        CodedError: see :func:`_track_plan`.
+        OSError: an image could not be read or the zip could not be written (the zip is then removed).
+    """
+    videos = _track_plan(project_dir, data, with_images)
+    stamp = datetime.now(UTC).isoformat(timespec="seconds")
+    texts: dict[str, str] = {}
+    for video in videos:
+        texts.update(track_texts(video, fmt, data["classes"], stamp))
+    files = [
+        (frame.record, f"{video.folder}/{frame_file(fmt, frame.number, Path(frame.record.file).suffix)}")
+        for video in videos
+        for frame in video.frames
+    ]
+    try:
+        _write_files(Manifest(project_dir), texts, files, target, with_images, progress)
+    except BaseException:
+        target.unlink(missing_ok=True)  # a failed export leaves no partial zip
+        raise
+    return _track_summary(data, fmt, videos, with_images)
 
 
 def exports_dir(workspace: Path) -> Path:
