@@ -266,6 +266,20 @@ test('#4085: in detection the tab of the shapes is called Boxes, as in Continuou
   assert.deepEqual([...panel.element.querySelectorAll('[role="tab"]')].map((b) => b.textContent), ['Classes', 'Boxes', 'Info']);
 });
 
+test('#4078: with notes the panel has a Notes tab after Info, with the count of the open notes, and showNotes opens it', () => {
+  localStorage.clear();
+  const notes = { element: document.createElement('section'), count: () => 2 };
+  const panel = v.sidePanel({ picker: document.createElement('div'), notes });
+  const tabs = [...panel.element.querySelectorAll('[role="tab"]')];
+  assert.equal(tabs.length, 3);
+  assert.match(tabs[2].textContent, /2$/);
+  panel.showNotes();
+  assert.equal(tabs[2].getAttribute('aria-selected'), 'true');
+  assert.ok(panel.element.querySelector('#annot-tab-notes').contains(notes.element));
+  assert.equal(panel.element.querySelector('#annot-tab-notes').hidden, false);
+  localStorage.clear();
+});
+
 test('#1419: the conflict notice offers to read the image again', () => {
   let reloaded = 0;
   const notice = v.conflictNotice(() => { reloaded += 1; });

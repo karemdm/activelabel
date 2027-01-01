@@ -131,6 +131,24 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-flag-row { display: flex; gap: var(--space-2); }
 .annot-flag-row .annot-flag-note { flex: 1 1 auto; min-width: 0; }
 .annot-flag-remove { justify-self: start; }
+/* The notes of the image (#4078): the open ones, a box for a new one, the resolved ones folded and the open notes of other images. */
+.annot-notes { display: grid; gap: var(--space-3); }
+.annot-notes [hidden] { display: none; }
+.annot-notes-title { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.annot-notes-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.annot-notes-empty { margin: 0; font-size: var(--text-sm); }
+.annot-notes-label { display: block; margin-bottom: var(--space-1); color: var(--text-secondary); font-size: var(--text-xs); }
+.annot-notes-row { display: flex; gap: var(--space-2); }
+.annot-notes-row .annot-notes-input { flex: 1 1 auto; min-width: 0; }
+.annot-notes-done > summary { cursor: pointer; color: var(--text-secondary); font-size: var(--text-sm); }
+.annot-notes-done[open] > summary { margin-bottom: var(--space-2); }
+.annot-notes-others { display: grid; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border-default); }
+.annot-note { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-2); align-items: start; padding: var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-sunken); }
+.annot-note > .btn { grid-column: 2; grid-row: 1 / span 2; }
+.annot-note-text { margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.annot-note-meta { margin: 0; font-size: var(--text-xs); overflow-wrap: anywhere; }
+.annot-note.is-resolved .annot-note-text { color: var(--text-secondary); }
+.annot-note-button .annot-notes-count { min-width: 1.25rem; padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-text); font-size: var(--text-xs); }
 .annot-tile-reason { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--bg-surface) 90%, transparent); color: var(--text-secondary); }   /* why the image is useful, in words in its title */
 .annot-tile-reason.is-unsure { color: var(--warning-text); }
 .annot-frame { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--text-secondary); border-radius: var(--radius-xs); }

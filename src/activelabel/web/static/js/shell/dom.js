@@ -195,6 +195,7 @@ export const ICONS = {
   redo: '<path d="m15 15 5-5-5-5"/><path d="M20 10H9a5 5 0 0 0 0 10h4"/>',
   eye_off: '<path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3 3.6M6.5 7.5C3.8 9.3 2 12 2 12s4 6 10 6a9.7 9.7 0 0 0 3.5-.7M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',   // a flag for review (#4078)
+  note: '<path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4M8 9h8M8 13h5"/>',   // a note on an image (#4078)
 };
 
 /**
