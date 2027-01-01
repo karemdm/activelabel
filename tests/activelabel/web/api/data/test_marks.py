@@ -62,3 +62,16 @@ def test_flag_for_review_with_a_note_the_list_says_so_and_unflag_takes_it_off(tm
     assert "flag" in items(client)[a], "a flag belongs to the image: a new label keeps it"
     assert client.post("/api/projects/1/flags/remove", json={"ids": [a]}).json() == {"removed": [a]}
     assert "flag" not in items(client)[a]
+
+
+def test_4079_ignore_this_is_kept_with_the_image_and_the_undo_takes_it_back(tmp_path):
+    client, (a, _) = setup(tmp_path)
+    body = {"id": a, "kind": "tiny", "shape": ["cat", [0, 0, 0.001, 0.001], None, None]}
+    answer = client.post("/api/projects/1/geometry-ignored", json=body).json()
+    assert [(e["kind"], e["shape"]) for e in answer["ignored"]] == [
+        ("tiny", ["cat", [0, 0, 0.001, 0.001], None, None])
+    ]
+    undo = client.post("/api/projects/1/geometry-ignored", json={**body, "on": False})
+    assert undo.json() == {"ignored": []}
+    assert client.post("/api/projects/1/geometry-ignored", json={**body, "id": "nope"}).status_code == 404
+    assert client.post("/api/projects/1/geometry-ignored", json={**body, "kind": "other"}).status_code == 422
