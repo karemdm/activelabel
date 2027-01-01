@@ -77,10 +77,108 @@ def signed_area(ring: Ring) -> float:
     return total / 2 if len(ring) >= 3 else 0.0
 
 
+def covers(ring: Ring, point: Point) -> bool:
+    """Whether a point is inside a ring by the even-odd rule.
+
+    A ray to the right of the point crosses the ring an odd number of times.
+
+    Args:
+        ring: points ``[x, y]``.
+        point: ``(x, y)``, not on an edge of the ring.
+
+    Returns:
+        True when the point is inside.
+    """
+    x, y = point
+    inside = False
+    for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1], strict=True):
+        if (y0 > y) != (y1 > y) and x < x0 + (x1 - x0) * (y - y0) / (y1 - y0):
+            inside = not inside
+    return inside
+
+
+def inner_point(ring: Ring) -> Point:
+    """A point just inside a ring: the middle of its longest edge, moved a hair towards the inside.
+
+    Args:
+        ring: at least 3 points ``[x, y]`` with some area.
+
+    Returns:
+        ``(x, y)`` a millionth of the edge's length off it, on the side its winding fills.
+    """
+    edges = list(zip(ring, ring[1:] + ring[:1], strict=True))
+    (x0, y0), (x1, y1) = max(edges, key=lambda e: (e[1][0] - e[0][0]) ** 2 + (e[1][1] - e[0][1]) ** 2)
+    side = 1e-6 if signed_area(ring) > 0 else -1e-6
+    return (x0 + x1) / 2 - (y1 - y0) * side, (y0 + y1) / 2 + (x1 - x0) * side
+
+
+def within(inner: Ring, outer: Ring) -> bool:
+    """Whether the extent of a ring lies inside the extent of another.
+
+    Args:
+        inner: points ``[x, y]``.
+        outer: points ``[x, y]``.
+
+    Returns:
+        True when no point of ``inner`` is beyond the smallest and largest ``x`` and ``y`` of ``outer``.
+    """
+    xs, ys = [p[0] for p in outer], [p[1] for p in outer]
+    return all(min(xs) <= x <= max(xs) and min(ys) <= y <= max(ys) for x, y in inner)
+
+
+def holds(other: Ring, ring: Ring, earlier: bool) -> bool:
+    """Whether another ring of an object may hold a ring: its extent holds the ring's.
+
+    Of two rings of the same extent the earlier holds the later, so a ring drawn twice keeps one copy.
+
+    Args:
+        other: the other ring.
+        ring: the ring.
+        earlier: whether ``other`` comes before ``ring`` in the object.
+
+    Returns:
+        True when ``other`` is counted around ``ring``.
+    """
+    return within(ring, other) and (earlier or not within(other, ring))
+
+
+def filled_rings(rings: list[Ring], holes: list[Ring]) -> list[Ring]:
+    """The rings that one even-odd fill of the rings and holes needs to fill the rings less the holes (#4360).
+
+    A ring inside another ring of the object adds nothing to them, but the even-odd rule would make it a hole,
+    unless a hole lies between the two. A ring is kept when its inside is covered by an even number of the
+    other rings (those that may hold it, :func:`holds`) and holes: an island inside a hole of the ring around
+    it (a hole that goes round the island, as :func:`activelabel.labels.outlines.mask_rings` traces it,
+    #4313) is left to that ring, an island inside a hole drawn without it is kept.
+
+    Args:
+        rings: rings of at least 3 ``[x, y]`` points.
+        holes: rings of at least 3 ``[x, y]`` points cut out of them.
+
+    Returns:
+        The rings kept, in order.
+    """
+    kept = []
+    for at, ring in enumerate(rings):
+        if not signed_area(ring):
+            kept.append(ring)
+            continue
+        point = inner_point(ring)
+        around = sum(
+            covers(other, point) for k, other in enumerate(rings) if k != at and holds(other, ring, k < at)
+        )
+        if (around + sum(covers(hole, point) for hole in holes)) % 2 == 0:
+            kept.append(ring)
+    return kept
+
+
 def merge_shape(rings: list[list[list[float]]], holes: list[list[list[float]]] | None) -> Ring:
     """One ring for an object with holes (#1663): its rings and its holes joined by :func:`merge_rings`.
 
-    Each hole is turned to wind against the first ring, so the joined ring fills the object less its holes.
+    Each hole is turned to wind against the first ring, so the joined ring fills the object less its holes by
+    the even-odd rule of ``cv2.fillPoly`` (the fill of the YOLO training) and by the non-zero rule. A ring
+    that such a fill would turn into a hole (inside another ring of the object) is left out
+    (:func:`filled_rings`).
 
     Args:
         rings: rings of ``[x, y]`` points of the object.
@@ -90,10 +188,11 @@ def merge_shape(rings: list[list[list[float]]], holes: list[list[list[float]]] |
         The joined ring (empty when no ring has 3 points).
     """
     usable = [[[float(p[0]), float(p[1])] for p in ring] for ring in rings if len(ring) >= 3]
-    if not usable or not holes:
+    cut = [[[float(p[0]), float(p[1])] for p in ring] for ring in holes or [] if len(ring) >= 3]
+    usable = filled_rings(usable, cut)
+    if not usable or not cut:
         return merge_rings(usable)
     sign = signed_area(usable[0]) > 0
-    cut = [[[float(p[0]), float(p[1])] for p in ring] for ring in holes if len(ring) >= 3]
     turned = [ring[::-1] if (signed_area(ring) > 0) == sign else ring for ring in cut]
     return merge_rings(usable + turned)
 
