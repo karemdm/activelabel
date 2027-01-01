@@ -31,6 +31,10 @@ from activelabel.datasets.version_digest import forget_digest, read_digest
 from activelabel.images.manifest import Manifest
 from activelabel.labels.tasks import Task
 
+#: The formats that export the frames of the videos of a detection version with their tracks (written by
+#: ``activelabel.exporting.tracks``, which is above this package: not imported here).
+TRACK_FORMATS = ("mot", "cvat_video")
+
 MAX_NOTE = 1000
 #: Folder of ``datasets/`` that keeps the parts of deleted versions: a model trained on one is still evaluated
 #: on its own test part and never on the images it learned from (#1827).
@@ -101,7 +105,9 @@ def _summary(data: dict[str, Any], known: set[str], stale: dict[str, int]) -> di
         ``inherit`` says what came from the version it started from (None without one, #975). The options
         count the images of a CSV of groups instead of listing them (see :func:`summary_options`);
         ``export_formats`` are the formats the task of the version exports to and ``single_class`` whether it
-        has one class per image (its YOLO export is a folder per class).
+        has one class per image (its YOLO export is a folder per class); ``track_formats`` the formats that
+        write the frames of its videos with their tracks (MOT, CVAT for video 1.1: a detection version with
+        frames of a video, #4468).
     """
     return {
         "version": data["version"],
@@ -110,6 +116,7 @@ def _summary(data: dict[str, Any], known: set[str], stale: dict[str, int]) -> di
         "type": data["type"],
         "export_formats": list(Task(data["type"]).capabilities.export_formats),  # #1915
         "single_class": Task(data["type"]).capabilities.single_class,
+        "track_formats": list(TRACK_FORMATS) if data["type"] == Task.DETECTION and data.get("videos") else [],
         "classes": data["classes"],
         "options": summary_options(data["options"]),
         "sizes": sizes_of(data),

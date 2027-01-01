@@ -1,5 +1,6 @@
 // @ts-check
-/* Step 4, Data split: the buttons that export a dataset version as a YOLO, COCO or CSV zip (docs/DATASETS.md). The
+/* Step 4, Data split: the buttons that export a dataset version as a YOLO, COCO or CSV zip, and for a detection version
+   with frames of a video as MOT or CVAT for video 1.1 with their tracks (docs/DATASETS.md, #4468). The
    server checks the version and starts an export job; the activity panel shows its progress and the browser
    downloads the zip when the job is done. */
 import { api } from '../../shell/api.js';
@@ -16,21 +17,28 @@ export const EXPORT_KIND = 'dataset_export';
 /**
  * The export formats of a version, as the server says for its task (#1915): a regression version (a number per
  * image) only as CSV, which holds nothing else, and COCO has no label for a whole image (classification).
- * @param {{export_formats?: string[]}} version The version summary.
+ * @param {{export_formats?: string[], track_formats?: string[]}} version The version summary (`track_formats`: MOT and CVAT
+ *   for video 1.1 when a detection version has frames of a video, #4468).
  * @returns {string[]} The formats, in the order of the buttons.
  */
 export function exportFormats(version) {
-  return version.export_formats || [];
+  return [...(version.export_formats || []), ...(version.track_formats || [])];
 }
+
+/** The formats that write the frames of each video with the tracks of their boxes (named as in the CL). */
+const TRACK_NAMES = { mot: 'ds.fmt_mot', cvat_video: 'ds.fmt_cvat_video' };
+/** What the button of a track format writes (its title). */
+const TRACK_HELP = { mot: 'ds.export_mot_help', cvat_video: 'ds.export_cvat_video_help' };
 
 /**
  * The name of a format on its button: the "YOLO" export of a version with one class per image is a folder per class,
  * so it says so (#1771).
- * @param {string} format The format (`yolo`, `coco` or `csv`).
+ * @param {string} format The format (`yolo`, `coco`, `csv`, `mot` or `cvat_video`).
  * @param {{single_class?: boolean}} version The version, as the server sent it.
  * @returns {string} The name shown.
  */
 export function formatName(format, version) {
+  if (TRACK_NAMES[format]) return t(TRACK_NAMES[format]);
   return format === 'yolo' && version.single_class ? t('ds.fmt_class_folders') : format.toUpperCase();
 }
 
@@ -66,10 +74,10 @@ async function start(page, version, format, name, labelsOnly) {
   await page.jobStarted(job);
 }
 
-/** The row "Export: YOLO, COCO" of a version card (CSV for regression). `page` gives the
- *  project id and `jobStarted` of the activity panel.
+/** The row "Export: YOLO, COCO" of a version card (CSV for regression; MOT and CVAT for video 1.1 too when a
+ *  detection version has frames of a video). `page` gives the project id and `jobStarted` of the activity panel.
  *  @param {{projectId: number, jobStarted?: function(object): Promise<*>}} page The page (the project and the activity panel).
- *  @param {{version: number, export_formats?: string[], single_class?: boolean, incomplete?: boolean}} v The version.
+ *  @param {{version: number, export_formats?: string[], track_formats?: string[], single_class?: boolean, incomplete?: boolean}} v The version.
  *  @returns {HTMLElement} The row. */
 export function exportRow(page, v) {
   const formats = exportFormats(v);
@@ -78,7 +86,7 @@ export function exportRow(page, v) {
     el('span', { class: 'muted', title: t('ds.export_help') }, t('ds.export')),
     formats.length ? el('label', { class: 'check', for: labelsOnly.id, title: t('ds.export_labels_help') }, labelsOnly, el('span', null, t('ds.export_labels'))) : null,
     ...formats.map((format) => el('button', {
-      type: 'button', class: 'btn small', 'data-format': format, disabled: !!v.incomplete,
+      type: 'button', class: 'btn small', 'data-format': format, disabled: !!v.incomplete, title: TRACK_HELP[format] ? t(TRACK_HELP[format]) : null,
       'aria-label': t('ds.export_aria', { n: v.version, format: formatName(format, v) }),
       onclick: once(async () => { try { await start(page, v.version, format, formatName(format, v), labelsOnly.checked); } catch (err) { toastError(err); } }),
     }, icon('download', 14), formatName(format, v))));
