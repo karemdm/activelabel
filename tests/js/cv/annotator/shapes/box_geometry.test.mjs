@@ -86,3 +86,11 @@ test('#1424: a drawn box needs 4 image pixels on each side; a new box and a copy
   assert.deepEqual(Object.keys(copy).sort(), ['bbox', 'label']);
   near(copy.bbox, [0.22, 0.22, 0.2, 0.2]);
 });
+
+test('#4362: a box filled between keyframes that a person moves, resizes or reclassifies is a keyframe: it loses its mark, keeps its track', () => {
+  const filled = { label: 'cat', bbox: [0.1, 0.1, 0.2, 0.2], track: 3, interpolated: true, attributes: { a: 1 } };
+  const other = { label: 'dog', bbox: [0, 0, 0.1, 0.1], track: 4, interpolated: true };
+  assert.deepEqual(g.withBox([filled, other], 0, [0.2, 0.1, 0.2, 0.2]), [{ label: 'cat', bbox: [0.2, 0.1, 0.2, 0.2], track: 3, attributes: { a: 1 } }, other]);
+  assert.deepEqual(g.withClass([filled, other], 0, 'bird'), [{ label: 'bird', bbox: [0.1, 0.1, 0.2, 0.2], track: 3, attributes: { a: 1 } }, other]);
+  assert.deepEqual(g.withDuplicate([filled], 0, { width: 100, height: 100 })[1], { label: 'cat', bbox: [0.22, 0.22, 0.2, 0.2] }, 'a copy is another object: no track');
+});

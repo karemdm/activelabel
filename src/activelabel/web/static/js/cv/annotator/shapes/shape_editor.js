@@ -7,12 +7,14 @@
  * becomes one change after a short pause. Labels without a box are kept and not drawn; a label keeps every field the
  * editor does not change. On a narrow screen (below 768 px) the shapes are read only, with a notice. The pointer
  * work is in shape_drag.js; the tools (Select and Box) in tools.js. With the Box tool a drag (or two clicks) draws a new box
- * of the current class (shape_draw.js), which is selected at once; Esc lets a box in progress go. */
+ * of the current class (shape_draw.js), which is selected at once; Esc lets a box in progress go. A box of a track shows
+ * its ID by its name, and a box filled between keyframes (#4362) is drawn with a dashed line inside its outline. */
 import { SMALL_QUERY } from '../../../shell/breakpoints.js';
 import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
 import { isPrediction } from '../../common/labels.js';
+import { isFilled, trackMark, trackText } from '../box_tracks.js';
 import { growBox, handlePoints, hasBox, minSide, nudgeBox, paintOrder, withBox, withClass, withDuplicate, withNewBox, withoutLabel } from './box_geometry.js';
 import { createDrawer } from './shape_draw.js';
 import { dragTo, startDrag } from './shape_drag.js';
@@ -46,10 +48,13 @@ function boxElement(s, place) {
   const { tag, dim = false } = s.look(lb, place);
   const { color } = classColour({ classes: s.classes, class_colors: s.colors() }, lb.label, true);
   const selected = place === s.selected;
-  const cls = `shape-box${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}${selected ? ' is-selected' : ''}`;
-  const props = { class: cls, style: boxStyle(lb.bbox, color), 'data-place': String(place) };
-  if (s.editable) Object.assign(props, { tabindex: '0', role: 'button', 'aria-pressed': String(selected), 'aria-label': t('shapes.box', { label: lb.label, n: place + 1 }) });
-  return el('div', props, el('span', { class: 'shape-tag', translate: 'no' }, tag));
+  const filled = isFilled(lb);   // filled between keyframes of its track, until a person edits or confirms it (#4362)
+  const cls = `shape-box${isPrediction(lb) ? ' is-prediction' : ''}${filled ? ' is-interpolated' : ''}${dim ? ' is-dim' : ''}${selected ? ' is-selected' : ''}`;
+  const said = [t('shapes.box', { label: lb.label, n: place + 1 }), trackText(lb)].filter(Boolean).join(', ');
+  const props = { class: cls, style: boxStyle(lb.bbox, color), 'data-place': String(place), title: filled ? `${said}. ${t('tracks.filled_note')}` : null };
+  if (s.editable) Object.assign(props, { tabindex: '0', role: 'button', 'aria-pressed': String(selected), 'aria-label': said });
+  const mark = trackMark(lb);
+  return el('div', props, el('span', { class: 'shape-tag', translate: 'no' }, tag, mark ? el('span', { class: 'shape-tag-track' }, ` ${mark}`) : null));
 }
 
 /**

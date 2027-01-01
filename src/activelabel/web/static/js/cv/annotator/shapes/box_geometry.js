@@ -3,7 +3,9 @@
  * relative units (0..1 of the image, the `bbox` of a label, as annotations/edit.py checks it). Moving, resizing and
  * nudging keep a box on the image and never smaller than a minimum; the label helpers change one label and keep every
  * other field (track, attributes, tags, score, model) and every other label as they were, so what the editor does not
- * know (a CVAT track id, an attribute) is saved untouched. */
+ * know (a CVAT track id, an attribute) is saved untouched. A box that interpolation filled between the keyframes of its
+ * track (`interpolated`, #4362) and that a person moves, resizes or reclassifies is a keyframe from then on: it loses
+ * the mark, as the server does when it saves (box_tracks.js). */
 import { clamp } from '../../../shell/numbers.js';
 
 /** The smallest side of a box, in image pixels. */
@@ -129,24 +131,35 @@ export function paintOrder(labels) {
 }
 
 /**
- * The labels with one box replaced; that label keeps every other field and the others are the same objects.
+ * A label a person edited: a box filled between keyframes loses its mark (#4362), the other fields stay.
+ * @template {ShapeLabel} L
+ * @param {L} label The label, already edited.
+ * @returns {L} The label without `interpolated`.
+ */
+function keyframe(label) {
+  const { interpolated: _filled, ...rest } = /** @type {L & {interpolated?: boolean}} */ (label);
+  return /** @type {L} */ (rest);
+}
+
+/**
+ * The labels with one box replaced; that label keeps every other field (a filled box becomes a keyframe) and the others are the same objects.
  * @template {ShapeLabel} L
  * @param {L[]} labels The labels of the image.
  * @param {number} place The place of the label.
  * @param {Box} box The new box.
  * @returns {L[]} The new list.
  */
-export const withBox = (labels, place, box) => labels.map((lb, i) => (i === place ? { ...lb, bbox: [...box] } : lb));
+export const withBox = (labels, place, box) => labels.map((lb, i) => (i === place ? keyframe({ ...lb, bbox: [...box] }) : lb));
 
 /**
- * The labels with the class of one label changed (every other field kept).
+ * The labels with the class of one label changed (every other field kept; a filled box becomes a keyframe).
  * @template {ShapeLabel} L
  * @param {L[]} labels The labels of the image.
  * @param {number} place The place of the label.
  * @param {string} name The class.
  * @returns {L[]} The new list.
  */
-export const withClass = (labels, place, name) => labels.map((lb, i) => (i === place ? { ...lb, label: name } : lb));
+export const withClass = (labels, place, name) => labels.map((lb, i) => (i === place ? keyframe({ ...lb, label: name }) : lb));
 
 /**
  * The labels without one of them.

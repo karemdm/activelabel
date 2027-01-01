@@ -24,7 +24,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
-from activelabel.annotations import edit
+from activelabel.annotations import bulk, edit
 from activelabel.core.errors import CodedError
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import Label, annotations_lock, has_pending, load_annotations
@@ -63,11 +63,16 @@ class TrackFill:
         filled: the interpolated boxes written.
         frames: the frames whose labels changed (filled, or an old interpolated box taken away).
         skipped: the frames between keyframes left as they were (a suggestion to review, or a save refused).
+        ids: the frames whose labels changed, in the order of the video.
+        undo: the token that puts those frames back in one step (``POST .../labels/bulk/undo``); empty
+            when nothing changed.
     """
 
     filled: int
     frames: int
     skipped: int
+    ids: tuple[str, ...] = ()
+    undo: str = ""
 
 
 def video_frames(records: Sequence[ImageRecord], video: str, kept: set[str] | None = None) -> list[str]:
@@ -239,8 +244,8 @@ def interpolate_track(store: ProjectStore, project_id: int, order: list[str], tr
         track: the track.
 
     Returns:
-        What was filled; nothing for a track with fewer than two keyframes of a class (its old interpolated
-        boxes still go).
+        What was filled, with the token of its undo; nothing for a track with fewer than two keyframes of a
+        class (its old interpolated boxes still go).
 
     Raises:
         CodedError: ``tracks_need_boxes`` for a project that is not a detection.
@@ -263,7 +268,11 @@ def interpolate_track(store: ProjectStore, project_id: int, order: list[str], tr
                 changes[image_id] = (new, edit.revision(current))
         if not changes:
             return TrackFill(0, 0, held)
-        make_backup(project_dir, VIA)
+        backup = make_backup(project_dir, VIA)
         saved, refused = edit.save_many_image_labels(store, project_id, changes, VIA)
+        before = {image_id: images.get(image_id, []) for image_id in saved}
+        about = {"backup": backup, "origin": VIA, "track": track}
+        token = bulk.record_undo(project_dir, before, about)[0] if before else ""
     filled = sum(1 for image_id in saved if image_id in plan)
-    return TrackFill(filled, len(saved), held + sum(1 for item in refused if item["id"] in plan))
+    skipped = held + sum(1 for item in refused if item["id"] in plan)
+    return TrackFill(filled, len(saved), skipped, tuple(i for i in order if i in before), token)

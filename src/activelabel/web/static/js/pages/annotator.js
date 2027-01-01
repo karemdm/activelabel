@@ -11,7 +11,8 @@
  * points and vertices can also be placed from the keyboard (key_draw.js). The progress comes from the labels of the
  * queue every time. The side panel has the tabs Classes, Shapes (the shapes of the image, for the types with shapes)
  * and Info, with a divider to make it wider; F enters full screen and 0 fits the image (#1661). Nothing is sent to CVAT here; the top bar only says how
- * many images changed here are not sent yet. main.js starts it on the page templates/annotate.html. */
+ * many images changed here are not sent yet. On a frame of a video a box can take a track and a track can be filled
+ * between its keyframes (cv/annotator/track_panel.js, #4362). main.js starts it on the page templates/annotate.html. */
 import { MEDIUM_QUERY, SMALL_QUERY } from '../shell/breakpoints.js';
 import { api } from '../shell/api.js';
 import { setPageTitle } from '../shell/language.js';
@@ -61,6 +62,7 @@ import { addPoints, addPolygons, addShapes, addTools, pickTool } from '../cv/ann
 import { createShapeCopy } from '../cv/annotator/shapes/shape_copy.js';
 import { createFrameRuler } from '../cv/annotator/frame_ruler.js';
 import { createFrameRange } from '../cv/annotator/frame_range.js';
+import { createTrackPanel, refreshItems, waitSaves } from '../cv/annotator/track_panel.js';
 import { createGeometryStrip, shownIssues } from '../cv/annotator/shapes/geometry_strip.js';
 import { projectLimits } from '../cv/annotator/shapes/geometry_checks.js';
 
@@ -173,7 +175,8 @@ function build(root, project, queue, scope, back) {
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, copy: a.copy?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: a.shapes.removePose ? (a.shapes.insertVertex ? 'polygon' : 'pose') : undefined, merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined, clear: a.shapes ? undefined : () => clearClass(a), fill: a.shapes && project.task !== 'keypoints' ? () => a.view?.stepFill() : undefined });
   a.frames = createFrameRuler({ list: () => (narrowed(a) ? rows(a).map((at) => a.items[at]) : a.items), current: () => a.items[a.at] ?? null, labelled: isLabelled, open: (id) => go(a, a.items.findIndex((i) => i.id === id)) });   // the frame ruler of a frame of a video (#4296)
   a.range = a.shapes ? null : createFrameRange({ ruler: a.frames, projectId: project.id, scope: () => a.scope, current: () => a.items[a.at] ?? null, onDone: (done, name) => rangeGiven(a, done.ids, name) });   // the class of a frame given to a range of frames (#4361)
-  a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden(), onDuplicate: (place) => { a.shapes.select(place); a.shapes.duplicate(); }, boxes: project.task === 'detection' }) : null;
+  a.tracks = project.task === 'detection' ? createTrackPanel({ projectId: project.id, scope: () => a.scope, current: () => a.items[a.at] ?? null, labels: () => a.shapes.labels(), selected: () => a.shapes.selected(), editable: () => a.shapes.editable(), replace: (labels) => a.shapes.replace(labels), ruler: a.frames, beforeFill: async () => { a.shapes.flush(); await waitSaves(() => a.session.queued() > 0); }, onChanged: (ids) => tracksChanged(a, ids) }) : null;   // the Track of a box on a frame of a video (#4362)
+  a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden(), onDuplicate: (place) => { a.shapes.select(place); a.shapes.duplicate(); }, boxes: project.task === 'detection', extra: a.tracks?.element ?? null }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
   const onAdvance = (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on; Mark as complete does
   a.notes = createNotes({ projectId: project.id, current: () => a.items[a.at] ?? null, inQueue: (id) => a.items.find((i) => i.id === id) ?? null, openTab: () => a.panel.showNotes(), openImage: (id) => go(a, a.items.findIndex((i) => i.id === id)), onCount: () => a.panel?.refresh(), leave: () => /** @type {HTMLElement | null} */ (document.activeElement)?.blur() });   // the Notes tab (#4078)
@@ -503,6 +506,25 @@ function rangeGiven(a, ids, name) {
     if (item) { item.classes = [name]; item.labels = 1; item.suggestions = 0; }
   }
   a.session.forget();
+  refreshUnsent(a);
+  drawQueue(a);
+}
+
+/**
+ * The frames a fill of a track or its undo changed (#4362): the queue reads their counts again and the image on screen
+ * its labels.
+ * @param {any} a The state of the screen.
+ * @param {string[]} ids The frames.
+ * @returns {Promise<void>} Once shown.
+ */
+async function tracksChanged(a, ids) {
+  a.session.forget();
+  await refreshItems(a.project.id, a.items, ids);
+  const item = a.items[a.at];
+  if (item && ids.includes(item.id)) {
+    const data = await a.session.read(item.id, true);
+    if (a.items[a.at] === item) showLabels(a, item, data.labels);
+  }
   refreshUnsent(a);
   drawQueue(a);
 }

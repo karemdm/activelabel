@@ -8,14 +8,17 @@
  * and the eye of the header hides every shape, like H. As in Continuous Learning (#4085) a row ends with where the shape
  * came from (you, confirmed, corrected, batch) and the buttons Duplicate and Delete (Reject on a suggestion); the eye
  * and the buttons show on hover, on focus and on the selected row (always on a touch screen). The title counts the
- * shapes and, apart, the suggestions ("2 boxes on this image · 1 suggestion"). */
+ * shapes and, apart, the suggestions ("2 boxes on this image · 1 suggestion"). A box of a track says its ID after its size,
+ * and a box filled between keyframes says "filled" in place of its origin (#4362, as the Shapes tab of Continuous
+ * Learning); the group of the track of the selected box (track_panel.js) sits under the list. */
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { isPrediction } from '../common/labels.js';
+import { isFilled, trackMark } from './box_tracks.js';
 
 /**
  * A row of the list.
- * @typedef {{place: number, name: string, detail: string, suggested: boolean, source: string}} ShapeRow
+ * @typedef {{place: number, name: string, detail: string, suggested: boolean, source: string, track?: number, filled?: boolean}} ShapeRow
  */
 
 /** The icon of where a shape came from (`source` of the label, labels/provenance.py), as Continuous Learning's SOURCE_ICON. */
@@ -54,7 +57,8 @@ export function shapeDetail(task, label, size) {
 }
 
 /**
- * The rows of the labels of an image: one per label with a shape of the project type, in the order of the labels.
+ * The rows of the labels of an image: one per label with a shape of the project type, in the order of the labels; a
+ * box of a track also carries its track and whether it was filled between keyframes (#4362).
  * @param {string} task The project type.
  * @param {any[]} labels The labels of the image.
  * @param {{width: number, height: number}|null} size The image in pixels.
@@ -63,7 +67,9 @@ export function shapeDetail(task, label, size) {
 export function shapeRows(task, labels, size) {
   return labels.flatMap((label, place) => {
     const detail = shapeDetail(task, label, size);
-    return detail === null ? [] : [{ place, name: String(label.label ?? ''), detail, suggested: isPrediction(label), source: String(label.source || 'human') }];
+    if (detail === null) return [];
+    const row = { place, name: String(label.label ?? ''), detail, suggested: isPrediction(label), source: String(label.source || 'human') };
+    return [label.track ? { ...row, track: Number(label.track), filled: isFilled(label) } : row];
   });
 }
 
@@ -107,12 +113,17 @@ function rowActions(s, row, number, tab) {
 }
 
 /**
- * Where a shape came from, after its name: the icon of its origin, or the word "suggestion" for a model's suggestion.
+ * Where a shape came from, after its name: the icon of its origin, or the word "suggestion" for a model's suggestion
+ * ("filled" for a box filled between keyframes, with why it does not teach yet in its tooltip).
  * @param {ShapeRow} row The row.
  * @returns {HTMLElement} The mark.
  */
 function sourceMark(row) {
   if (row.suggested) return el('span', { class: 'annot-shape-tag' }, t('annotator.shape_suggested'));
+  if (row.filled) {   // the dashed swatch of the legend of the track, as narrow as the origin icon so the buttons of the row cover it whole
+    return el('span', { class: 'annot-shape-source is-filled', title: t('tracks.filled_note') },
+      el('span', { class: 'annot-track-swatch is-filled', 'aria-hidden': 'true' }), el('span', { class: 'sr-only' }, t('tracks.filled_short')));
+  }
   const said = t(`annotator.shape_source_${row.source in SOURCE_ICON ? row.source : 'human'}`);
   return el('span', { class: 'annot-shape-source muted', title: said }, icon(SOURCE_ICON[row.source] ?? 'person', 14), el('span', { class: 'sr-only' }, said));
 }
@@ -146,15 +157,17 @@ function rowElement(s, row, index) {
   const number = `#${num(index + 1)}`;
   const focusable = chosen || (s.selected === null && index === 0);
   const off = s.hidden.has(row.place);
-  const origin = row.suggested ? t('annotator.shape_suggested') : t(`annotator.shape_source_${row.source in SOURCE_ICON ? row.source : 'human'}`);
+  const origin = row.suggested ? t('annotator.shape_suggested') : row.filled ? t('tracks.filled') : t(`annotator.shape_source_${row.source in SOURCE_ICON ? row.source : 'human'}`);
+  const mark = row.track ? trackMark(row) : '';
+  const track = row.track ? `, ${t('tracks.named', { track: row.track })}` : '';
   return el('li', {
     class: `annot-shape${row.suggested ? ' is-suggestion' : ''}${off ? ' is-hidden' : ''}`, role: 'option', tabindex: focusable ? '0' : '-1', 'aria-selected': String(chosen), 'data-place': String(row.place),
-    'aria-label': `${row.name} ${number}, ${row.detail}, ${origin}${off ? `, ${t('annotator.shape_hidden')}` : ''}`, title: `${row.name} ${number}, ${row.detail}`,
+    'aria-label': `${row.name} ${number}, ${row.detail}, ${origin}${track}${off ? `, ${t('annotator.shape_hidden')}` : ''}`, title: `${row.name} ${number}, ${row.detail}`,
     onclick: () => s.onSelect(row.place),
   },
   eyeButton(s, row, number, off),
   el('span', { class: 'annot-shape-swatch', style: `--c:${s.colorOf(row.name)}`, 'aria-hidden': 'true' }),
-  el('span', { class: 'annot-shape-name' }, el('span', { translate: 'no' }, row.name), ' ', el('span', { class: 'annot-shape-meta muted' }, `${number} · ${row.detail}`)),   // the name and its details wrap, never cut (#4085)
+  el('span', { class: 'annot-shape-name' }, el('span', { translate: 'no' }, row.name), ' ', el('span', { class: 'annot-shape-meta muted' }, [number, row.detail, mark].filter(Boolean).join(' · '))),   // the name and its details wrap, never cut (#4085)
   sourceMark(row),
   rowActions(s, row, number, focusable ? '0' : '-1'));
 }
@@ -248,11 +261,12 @@ function paintEyeAll(s) {
  * @param {() => void} [o.onEyeAll] Runs when the eye of the header is pressed.
  * @param {(place: number) => void} [o.onDuplicate] Runs when Duplicate of a row is pressed (with the place of its label).
  * @param {boolean} [o.boxes] Whether the shapes are boxes (detection): the title and the buttons say "box".
+ * @param {HTMLElement|null} [o.extra] A group shown at the end of the panel (the track of the selected box, #4362).
  * @returns {{element: HTMLElement, update: (rows: ShapeRow[], selected: number|null, view?: ShapeView) => void, count: () => number, setDetails: (node: HTMLElement|null) => void}}
  *   The list, its redraw (the rows of the image, the place selected and what is hidden), how many rows it has, and the
  *   place under the list for what belongs to the selected shape (its attributes, #1667; a control that had the focus keeps it).
  */
-export function createShapeList({ colorOf, onSelect, onDelete, onEye = () => {}, onEyeAll = () => {}, onDuplicate = () => {}, boxes = false }) {
+export function createShapeList({ colorOf, onSelect, onDelete, onEye = () => {}, onEyeAll = () => {}, onDuplicate = () => {}, boxes = false, extra = null }) {
   const s = { colorOf, onSelect, onDelete, onEye, onDuplicate, boxes, rows: /** @type {ShapeRow[]} */ ([]), selected: /** @type {number|null} */ (null),
     hidden: /** @type {Set<number>} */ (new Set()), all: false,
     title: el('p', { class: 'annot-shapes-title' }), empty: el('p', { class: 'annot-shapes-empty muted' }, t('annotator.shapes_empty')),
@@ -261,7 +275,7 @@ export function createShapeList({ colorOf, onSelect, onDelete, onEye = () => {},
   s.list.addEventListener('keydown', (event) => onKey(s, event));
   const details = el('div', { class: 'annot-shape-details' });
   const head = el('div', { class: 'annot-shapes-head' }, s.title, s.eyeAll);
-  const element = el('div', { class: 'annot-shapes-panel' }, head, s.empty, s.list, details);
+  const element = el('div', { class: 'annot-shapes-panel' }, head, s.empty, s.list, details, extra);
   const update = (/** @type {ShapeRow[]} */ rows, /** @type {number|null} */ selected, /** @type {ShapeView} */ view = {}) => {
     Object.assign(s, { rows, selected, hidden: view.hidden ?? new Set(), all: Boolean(view.all) });
     const focused = s.list.contains(document.activeElement);

@@ -6,6 +6,10 @@
 .annot-stage .canvas-layer { pointer-events: none; }
 .shape-box { position: absolute; box-sizing: border-box; border: 2px solid var(--c); pointer-events: auto; cursor: move; outline: 0; }
 .shape-box.is-prediction { border-style: dashed; box-shadow: 0 0 0 1px color-mix(in srgb, var(--mark-ink) 75%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--mark-edge) 75%, transparent); }   /* a dark line outside and a light one inside: the dashes read on a bright or a dark photo (#3193) */
+/* a box filled between two keyframes of its track, until a person edits or confirms it (#4362, as overlays.css of
+   Continuous Learning): a dashed line inside its outline, apart from the dashed outline of a suggestion */
+.shape-box.is-interpolated::after { content: ""; position: absolute; inset: 3px; border: 1.5px dashed var(--c); box-shadow: 0 0 0 1px color-mix(in srgb, var(--mark-ink) 45%, transparent); pointer-events: none; }
+.shape-tag-track { font-variant-numeric: tabular-nums; }
 .shape-box.is-dim { opacity: 0.75; }   /* dimmed, still seen on a busy photo (#3193) */
 .shape-box.is-selected { border-width: 3px; box-shadow: 0 0 0 1.5px var(--mark-edge); }
 .shape-box:focus-visible { box-shadow: 0 0 0 3px var(--border-focus); outline: 2px solid transparent; outline-offset: 2px; }

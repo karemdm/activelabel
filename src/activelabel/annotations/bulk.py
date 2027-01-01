@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from activelabel.annotations import edit
@@ -309,24 +310,34 @@ def _write(
     if refused:  # checked under the same lock: only a project changed by hand meanwhile gets here
         _put_back(store, project_id, before, set(plan))
         raise _refuse([_conflict(r["id"], r["problem"]) for r in refused])
-    found = load_annotations(project_dir)
-    revisions = {i: edit.revision(found.images.get(i, []) if found else []) for i in plan}
-    token = secrets.token_hex(8)
-    write_json(
-        project_dir / UNDO_FILE,
-        {
-            "token": token,
-            "created": now(),
-            "backup": backup,
-            "class": name,
-            "mode": mode,
-            "origin": origin,
-            "images": {
-                i: {"before": [lb.as_dict() for lb in before[i]], "after": revisions[i]} for i in plan
-            },
-        },
-    )
+    about = {"backup": backup, "class": name, "mode": mode, "origin": origin}
+    token, revisions = record_undo(project_dir, {i: before[i] for i in plan}, about)
     return BulkResult(len(plan), len(before) - len(plan), revisions, added, backup, token)
+
+
+def record_undo(
+    project_dir: Path, before: dict[str, list[Label]], about: dict[str, Any]
+) -> tuple[str, dict[str, str]]:
+    """Keep the labels some images had before a change just written, so :func:`undo_bulk` puts them back.
+
+    Call it under :func:`activelabel.labels.model.annotations_lock`, right after the write. The record
+    replaces the one of the change before (only the last change can be undone); filling a track between its
+    keyframes keeps its record here too (#4362).
+
+    Args:
+        project_dir: the project folder.
+        before: the labels of each image written, before the change.
+        about: what the change was (its safety copy, its origin...), kept in the record.
+
+    Returns:
+        The token of the undo, and the revision of each image now.
+    """
+    found = load_annotations(project_dir)
+    revisions = {i: edit.revision(found.images.get(i, []) if found else []) for i in before}
+    token = secrets.token_hex(8)
+    images = {i: {"before": [lb.as_dict() for lb in old], "after": revisions[i]} for i, old in before.items()}
+    write_json(project_dir / UNDO_FILE, {"token": token, "created": now(), **about, "images": images})
+    return token, revisions
 
 
 def _put_back(store: ProjectStore, project_id: int, before: dict[str, list[Label]], ids: set[str]) -> None:

@@ -31,7 +31,8 @@ export function previousSource(items, at) {
 }
 
 /**
- * The labels of the person of an image, as new labels of the person: what made them (score, model) stays behind.
+ * The labels of the person of an image, as new labels of the person: what made them (score, model) stays behind, and
+ * so does the mark of a box filled between keyframes (#4362); a box keeps its track, the same object on the next frame.
  * @param {any[]} labels The labels of the image the copy comes from.
  * @returns {any[]} The copies.
  */
@@ -40,6 +41,7 @@ export function copiedLabels(labels) {
     const copy = structuredClone(label);
     delete copy.score;
     delete copy.model;
+    delete copy.interpolated;
     return copy;
   });
 }

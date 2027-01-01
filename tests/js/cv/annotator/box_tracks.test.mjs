@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const { setMessages, t } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const tracks = await import('../../../../src/activelabel/web/static/js/cv/annotator/box_tracks.js');
+setMessages({
+  'tracks.mark': 'ID {track}', 'tracks.named': 'track {track}', 'tracks.filled': 'filled between keyframes',
+  'tracks.done_one': '{n} box filled between keyframes.', 'tracks.done_other': '{n} boxes filled between keyframes.',
+  'tracks.nothing': 'Nothing to fill.', 'tracks.skipped_one': '{n} frame left out.', 'tracks.skipped_other': '{n} frames left out.',
+}, 'en');
+
+test('#4362: a box says its track in short and in words, a filled one says so too', () => {
+  assert.equal(tracks.trackMark({ label: 'cat', track: 3 }), 'ID 3');
+  assert.equal(tracks.trackMark({ label: 'cat' }), '');
+  assert.equal(tracks.trackText({ label: 'cat', track: 3 }), 'track 3');
+  assert.equal(tracks.trackText({ label: 'cat', track: 3, interpolated: true }), 'track 3, filled between keyframes');
+  assert.equal(tracks.trackText({ label: 'cat' }), '');
+  assert.equal(tracks.isFilled({ label: 'cat', track: 3, interpolated: true }), true);
+  assert.equal(tracks.isFilled({ label: 'cat', track: 3, interpolated: false }), false);
+});
+
+test('#4362: a box gets or loses its track, and a confirmed box loses its mark (the other fields stay)', () => {
+  const box = { label: 'cat', bbox: [0, 0, 1, 1], track: 2, interpolated: true, attributes: { a: 1 } };
+  assert.deepEqual(tracks.withTrack(box, 5), { ...box, track: 5 });
+  assert.deepEqual(tracks.withTrack(box, null), { label: 'cat', bbox: [0, 0, 1, 1], interpolated: true, attributes: { a: 1 } });
+  assert.deepEqual(tracks.confirmed(box), { label: 'cat', bbox: [0, 0, 1, 1], track: 2, attributes: { a: 1 } });
+  const labels = [box, { label: 'dog' }];
+  assert.deepEqual(tracks.confirmedAt(labels, 0), [tracks.confirmed(box), { label: 'dog' }]);
+  assert.deepEqual(tracks.trackedAt(labels, 1, 7), [box, { label: 'dog', track: 7 }]);
+});
+
+test('#4362: the tracks a box can take join those of the video and those on screen, and a new one takes the next number', () => {
+  const known = [{ track: 4, label: 'dog', keyframes: [0], filled: 0 }, { track: 1, label: 'cat', keyframes: [0, 9], filled: 3 }];
+  const labels = [{ label: 'bird', track: 9 }, { label: 'cat', track: 1 }, { label: 'cat' }];
+  assert.deepEqual(tracks.trackChoices(known, labels), [{ track: 1, label: 'cat' }, { track: 4, label: 'dog' }, { track: 9, label: 'bird' }]);
+  assert.equal(tracks.newTrack(5, labels), 10, 'after the tracks on screen, not saved yet');
+  assert.equal(tracks.newTrack(12, labels), 12);
+  assert.equal(tracks.newTrack(1, []), 1);
+});
+
+test('#4362: the keyframes of a track on the ruler follow the box on screen before it is saved', () => {
+  const known = [{ track: 1, label: 'cat', keyframes: [0, 20, 40], filled: 3 }];
+  assert.deepEqual(tracks.keyframesOn(known, 1, 20, [{ label: 'cat', bbox: [0, 0, 1, 1], track: 1, interpolated: true }]), [0, 40], 'the frame on screen is filled now');
+  assert.deepEqual(tracks.keyframesOn(known, 1, 30, [{ label: 'cat', bbox: [0, 0, 1, 1], track: 1 }]), [0, 20, 30, 40], 'a box of the track drawn here');
+  assert.deepEqual(tracks.keyframesOn(known, 1, 20, []), [0, 40], 'its box went');
+  assert.deepEqual(tracks.keyframesOn(known, 2, 5, [{ label: 'cat', bbox: [0, 0, 1, 1], track: 2 }]), [5], 'a new track');
+  assert.deepEqual(tracks.keyframesOn(known, null, 5, []), []);
+});
+
+test('#4362: what a fill did is said in one sentence', () => {
+  assert.equal(tracks.fillReport({ filled: 3, frames: 3, skipped: 0 }), '3 boxes filled between keyframes.');
+  assert.equal(tracks.fillReport({ filled: 1, frames: 2, skipped: 2 }), '1 box filled between keyframes. 2 frames left out.');
+  assert.equal(tracks.fillReport({ filled: 0, frames: 0, skipped: 0 }), t('tracks.nothing'));
+});

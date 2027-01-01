@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { createShapeEditor, NUDGE_WAIT } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/shape_editor.js');
 
-setMessages({ 'shapes.box': '{label}, box {n}', 'shapes.read_only': 'Read only here' }, 'en');
+setMessages({ 'shapes.box': '{label}, box {n}', 'shapes.read_only': 'Read only here', 'tracks.mark': 'ID {track}', 'tracks.named': 'track {track}', 'tracks.filled': 'filled between keyframes', 'tracks.filled_note': 'It does not teach until you move it, resize it or confirm it.' }, 'en');
 
 /** A stand-in canvas: an element with the labels and handles layers, the image 200 × 100 px on screen. */
 function fakeCanvas() {
@@ -44,7 +44,7 @@ test('#1423: the boxes are drawn largest first, each focusable and named; labels
   const { canvas } = make();
   const boxes = [...canvas.layers.labels.querySelectorAll('.shape-box')];
   assert.deepEqual(boxes.map((b) => b.dataset.place), ['1', '0']);
-  assert.equal(boxes[1].getAttribute('aria-label'), 'cat, box 1');
+  assert.equal(boxes[1].getAttribute('aria-label'), 'cat, box 1, track 3');
   assert.equal(boxes[1].tabIndex, 0);
   assert.equal(boxes[1].style.left, '10%');
 });
@@ -166,7 +166,7 @@ test('#1423: read only, the boxes are drawn without focus or handles and the not
 
 test('#1423: the look of a label gives its tag and dimming', () => {
   const { canvas } = make({ look: (lb) => ({ tag: `${lb.label}!`, dim: lb.label === 'dog' }) });
-  assert.equal(canvas.layers.labels.querySelector('[data-place="0"] .shape-tag').textContent, 'cat!');
+  assert.equal(canvas.layers.labels.querySelector('[data-place="0"] .shape-tag').textContent, 'cat! ID 3', 'the tag, then the track of the box');
   assert.ok(canvas.layers.labels.querySelector('[data-place="1"]').classList.contains('is-dim'));
 });
 
@@ -313,4 +313,17 @@ test('#4369: picking the Box tool again keeps the box waiting for its second cli
   pointer('pointerdown', canvas.layers.labels, 60, 60);
   pointer('pointerup', canvas.layers.labels, 60, 60);
   assert.equal(changes.length, 1, 'the second click ends the box');
+});
+
+test('#4362: a box of a track shows its ID by its name, and a box filled between keyframes is drawn apart and says why', () => {
+  const canvas = fakeCanvas();
+  const editor = createShapeEditor({ canvas, classes: ['cat'], onChange: () => {} });
+  editor.show([{ label: 'cat', bbox: [0, 0, 0.5, 0.5], track: 3 }, { label: 'cat', bbox: [0.5, 0.5, 0.2, 0.2], track: 4, interpolated: true }], { key: 'a' });
+  const [key, filled] = [0, 1].map((place) => canvas.layers.labels.querySelector(`[data-place="${place}"]`));
+  assert.equal(key.querySelector('.shape-tag').textContent, 'cat ID 3');
+  assert.equal(key.classList.contains('is-interpolated'), false);
+  assert.equal(key.title, '');
+  assert.equal(filled.classList.contains('is-interpolated'), true);
+  assert.equal(filled.getAttribute('aria-label'), 'cat, box 2, track 4, filled between keyframes');
+  assert.equal(filled.title, 'cat, box 2, track 4, filled between keyframes. It does not teach until you move it, resize it or confirm it.');
 });

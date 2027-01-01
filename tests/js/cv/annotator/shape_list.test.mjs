@@ -170,3 +170,22 @@ test('#4085: outside detection the buttons say shape; an unknown origin counts a
   assert.equal(list.element.querySelector('.annot-shape-source').title, 'you');
   assert.equal(list.element.querySelector('.annot-shapes-title').textContent, '1 shape');
 });
+
+test('#4362: a row of a box of a track says its ID, a filled box says so instead of its origin, and the track group sits under the list', () => {
+  setMessages({ ...BASE, 'tracks.mark': 'ID {track}', 'tracks.named': 'track {track}', 'tracks.filled': 'filled between keyframes', 'tracks.filled_short': 'filled', 'tracks.filled_note': 'It does not teach until confirmed.' }, 'en');
+  const extra = document.createElement('fieldset');
+  const list = s.createShapeList({ colorOf: () => 'red', boxes: true, onSelect: () => {}, onDelete: () => {}, extra });
+  const rows = s.shapeRows('detection', [{ label: 'car', bbox: [0, 0, 0.5, 0.5], track: 3 }, { label: 'car', bbox: [0, 0, 0.1, 0.1], track: 3, interpolated: true }, { label: 'cat', bbox: [0, 0, 0.2, 0.2] }], { width: 100, height: 100 });
+  assert.deepEqual(rows.map((row) => [row.track, row.filled]), [[3, false], [3, true], [undefined, undefined]], 'a box without a track keeps its row as it was');
+  list.update(rows, null);
+  const items = [...list.element.querySelectorAll('[role="option"]')];
+  assert.equal(items[0].querySelector('.annot-shape-meta').textContent, '#1 · 50 × 50 px · ID 3');
+  assert.match(items[0].getAttribute('aria-label'), /car #1, 50 × 50 px, you, track 3$/);
+  const mark = items[1].querySelector('.annot-shape-source.is-filled');   // as narrow as the origin icon: the buttons of the row cover it whole
+  assert.deepEqual([mark.textContent, mark.title], ['filled', 'It does not teach until confirmed.']);
+  assert.ok(mark.querySelector('.annot-track-swatch.is-filled'), 'the same dashed swatch as the legend of the track');
+  assert.match(items[1].getAttribute('aria-label'), /car #2, 10 × 10 px, filled between keyframes, track 3$/);
+  assert.equal(items[2].querySelector('.annot-shape-meta').textContent, '#3 · 20 × 20 px');
+  assert.equal(extra.parentElement, list.element, 'the group of the track is part of the panel');
+  assert.equal(list.element.lastElementChild, extra);
+});

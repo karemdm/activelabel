@@ -150,3 +150,8 @@ test('#4080: Keep copy saves the copy as one change; Undo before takes it all ba
   left.move(2);
   assert.equal(left.copy.keep(), false, 'dropped when another image opened');
 });
+
+test('#4362: a box copied to the next frame keeps its track (the same object) and is drawn by the person: no filled mark', () => {
+  const copies = copiedLabels([{ label: 'cat', bbox: [0, 0, 0.5, 0.5], track: 7, interpolated: true }]);
+  assert.deepEqual(copies, [{ label: 'cat', bbox: [0, 0, 0.5, 0.5], track: 7 }]);
+});
