@@ -889,6 +889,7 @@ test('#3975: one selection: the images selected on the map fill the grid and the
     assert.equal(exclude().getAttribute('aria-haspopup'), 'menu', '#3977: with the reasons');
     assert.match(panel.node.querySelector('.toolbar [data-act="keep"]').textContent, /cur\.keep_n_other/, '#3977: Keep N');
     assert.match(panel.node.querySelector('.sel-line').textContent, /sel\.part_annotated_one, sel\.part_unannotated_one; sel\.part_classes_one/, '#3977: what the selection holds');
+    assert.ok(panel.node.querySelector('.toolbar [data-act="all"]'), '#4399: a partial selection keeps Select all (N) before the ×');
     const clear = panel.node.querySelector('.toolbar [data-act="clear"]');
     assert.ok(clear.classList.contains('icon-btn'), '#3977: the × of the Continuous Learning, not "Clear (N)"');
     assert.equal(clear.getAttribute('aria-label'), 'cur.clear_selection');

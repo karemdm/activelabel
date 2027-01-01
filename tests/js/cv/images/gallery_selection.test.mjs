@@ -64,6 +64,12 @@ test('#3569, #3754: the toggle at the top is the shared button: Select all (N), 
   assert.equal(all.disabled, false);
   step.grid.selected = new Set(['a', 'b']);
   drawSelection(step);
+  assert.equal(step.selToggle.querySelector('button').textContent, 'Select all (10)', '#4399: a partial selection keeps Select all');
+  assert.ok(step.selLead.querySelector('#gallery-clear'), 'and the × of the bar');
+  step.galleryTotal = 2;
+  drawSelection(step);
+  assert.equal(step.selLead.querySelector('#gallery-clear'), null, '#4399: the × leaves when the top button clears');
+  assert.ok(step.selLead.contains(step.selCount), 'the count stays');
   assert.equal(step.selToggle.querySelectorAll('button').length, 1);
   assert.equal(step.selToggle.querySelector('button').textContent, 'Clear selection (2)');
   assert.equal(step.selToggle.querySelector('button').dataset.act, 'clear');
