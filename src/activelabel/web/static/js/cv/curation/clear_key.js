@@ -10,17 +10,22 @@ export function busy(e) {
 }
 
 /**
- * Makes Esc clear the selection of the grid while the focus is in the panel.
+ * Makes Esc clear the selection of the grid from anywhere on the page, as the gallery of Images does (#4426). It
+ * leaves alone a text field, an open dialog or menu (Esc closes that first), a key something already took and a hidden
+ * panel; the listener goes when the panel leaves the page.
  * @param {{node: HTMLElement, grid: {selected: Set<string>, setSelected: (ids: string[]) => void},
  *   map?: {drawing: () => boolean, cancelDraw: () => void, selected?: () => boolean, clearSelection?: () => void}}} o The
  *   panel of the step, its grid and the map of the step, if it has one (the images picked on the map go before those of
  *   the grid).
  */
 export function clearOnEscape(o) {
-  o.node.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || busy(e)) return;
+  const onKey = (/** @type {KeyboardEvent} */ e) => {
+    if (!o.node.isConnected) { document.removeEventListener('keydown', onKey); return; }
+    if (e.key !== 'Escape' || e.defaultPrevented || o.node.closest('[hidden]') || busy(e)) return;
+    if (document.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
     if (o.map && o.map.drawing()) { e.preventDefault(); o.map.cancelDraw(); return; }
     if (o.map && o.map.selected?.()) { e.preventDefault(); o.map.clearSelection?.(); return; }
     if (o.grid.selected.size) { e.preventDefault(); o.grid.setSelected([]); }
-  });
+  };
+  document.addEventListener('keydown', onKey);
 }

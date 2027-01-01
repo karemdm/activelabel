@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
@@ -7,6 +7,9 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { clearOnEscape } = await import('../../../../src/activelabel/web/static/js/cv/curation/clear_key.js');
+
+// the listeners of a panel that left the page go on their own key press; clearing the page keeps each test alone
+afterEach(() => document.body.replaceChildren());
 
 function setup(drawing) {
   const node = document.createElement('section');
@@ -90,4 +93,48 @@ test('the images picked on the map are cleared before the selection of the grid'
   assert.equal(grid.selected.size, 1);
   esc();
   assert.equal(grid.selected.size, 0);
+});
+
+test('#4426: Esc clears the selection from anywhere on the page, not only with the focus in the panel', () => {
+  const node = document.createElement('section');
+  const field = document.createElement('input');
+  const outside = document.createElement('button');
+  document.body.append(node, field, outside);
+  const grid = { selected: new Set(['a']), setSelected(ids) { this.selected = new Set(ids); } };
+  clearOnEscape({ node, grid });
+  const press = (target) => {
+    const e = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    target.dispatchEvent(e);
+    return e;
+  };
+  press(field);
+  assert.equal(grid.selected.size, 1, 'typing in a field keeps the selection');
+  const menu = document.createElement('button');
+  menu.setAttribute('aria-haspopup', 'menu');
+  menu.setAttribute('aria-expanded', 'true');
+  document.body.append(menu);
+  press(outside);
+  assert.equal(grid.selected.size, 1, 'an open menu takes Esc first');
+  menu.remove();
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('open', '');
+  document.body.append(dialog);
+  press(outside);
+  assert.equal(grid.selected.size, 1, 'an open dialog takes Esc first');
+  dialog.remove();
+  node.hidden = true;
+  press(outside);
+  assert.equal(grid.selected.size, 1, 'a hidden panel does not listen');
+  node.hidden = false;
+  const taken = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  taken.preventDefault();
+  outside.dispatchEvent(taken);
+  assert.equal(grid.selected.size, 1, 'a key already handled is left alone');
+  const e = press(outside);
+  assert.equal(grid.selected.size, 0);
+  assert.equal(e.defaultPrevented, true);
+  grid.selected = new Set(['a']);
+  node.remove();
+  press(outside);
+  assert.equal(grid.selected.size, 1, 'a panel that left the page no longer listens');
 });

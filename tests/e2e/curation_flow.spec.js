@@ -46,6 +46,13 @@ for (const { lang, locale, other } of LANGS) {
       await page.keyboard.press('Escape');
       await expect(page.locator('#panel-curation .toolbar [data-act="view"]')).toBeHidden();
 
+      // Esc clears the pick from anywhere on the page, not only with the focus in the panel (#4426)
+      await clusters.first().click();
+      await expect(page.locator('#panel-curation .toolbar [data-act="view"]')).toBeVisible();
+      await page.locator('.step[data-step="curation"]').focus();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#panel-curation .toolbar [data-act="view"]')).toBeHidden();
+
       // exclude the first cluster from the version, then undo it from the toast
       await clusters.first().click();
       await page.locator('#panel-curation .toolbar [data-act="exclude"]').click();   // the one Exclude of the bar (#3974)
