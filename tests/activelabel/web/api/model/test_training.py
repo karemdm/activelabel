@@ -415,12 +415,12 @@ def test_export_runs_csv_in_both_languages(tmp_path):
     assert "runs-1.csv" in pt.headers["content-disposition"]
     assert pt.content.startswith(b"\xef\xbb\xbf")
     lines = pt.content.decode("utf-8-sig").split("\r\n")
-    assert lines[0].startswith("Treino;Nome;Tags") and len(lines) == 3 and lines[2] == ""
+    assert lines[0].startswith("Execução;Nome;Tags") and len(lines) == 3 and lines[2] == ""
     assert '"A;B"' in lines[1] and ";0,5;" in lines[1] and ";30,0;" in lines[1]
     en = client.get("/api/projects/1/runs.csv", params={"lang": "en"}).content.decode("utf-8-sig")
     assert en.startswith("Run,Name,Tags") and ",0.5," in en and ",30.0," in en
     by_header = client.get("/api/projects/1/runs.csv", headers={"accept-language": "pt-BR"})
-    assert by_header.content.decode("utf-8-sig").startswith("Treino;")
+    assert by_header.content.decode("utf-8-sig").startswith("Execução;")
     assert client.get("/api/projects/9/runs.csv").status_code == 404
 
 

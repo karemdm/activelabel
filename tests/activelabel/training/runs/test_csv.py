@@ -47,7 +47,7 @@ def test_run_row_ignores_a_part_value_that_is_not_a_number():
 
 def test_pt_csv_uses_semicolon_decimal_comma_and_translated_titles():
     table = _parse(runs_csv([run_row(RUN, RESULTS)], "pt"), ";")
-    assert table[0][0] == "Treino" and table[0][1] == "Nome" and len(table[0]) == len(RUN_COLUMNS)
+    assert table[0][0] == "Execução" and table[0][1] == "Nome" and len(table[0]) == len(RUN_COLUMNS)
     data = dict(zip(RUN_COLUMNS, table[1], strict=True))
     assert data["val"] == "0,5" and data["duration"] == "60,0" and data["tags"] == "a, b"
 
