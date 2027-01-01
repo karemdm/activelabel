@@ -2,12 +2,11 @@
 /* Step 1, Images: the gallery and the tasks and jobs of the project. The New task dialog (files and videos) is in
  * new_task.js, and what opens in CVAT or FiftyOne in task_open.js. */
 import { annotatorPath } from '../annotator/annotator_queue.js';
-import { scopeInfo } from '../map/cluster_scope.js';
-import { loadDrawn } from '../map/map_groups.js';
 import { bulkClassBar } from './bulk_class.js';
 import { folderImportOffer } from './class_folders_offer.js';
 import { exploreCard } from './explore_card.js';
 import { galleryFilters, noFilters } from './gallery_filters.js';
+import { readMap } from './gallery_map.js';
 import { imageGrid } from './grid.js';
 import { lightboxIsOpen, openLightbox } from './lightbox.js';
 import { withImageParam } from './lightbox_address.js';
@@ -479,14 +478,7 @@ async function loadVersions(step) {
 /** Reads the clusters of the similarity map (#1288): the Cluster group of the filters, while the project has a map.
  *  @param {ImagesStep} step */
 async function loadMap(step) {
-  try {
-    const [state, drawn] = await Promise.all([api('GET', `/projects/${step.projectId}/curation/similarity?points=0`), loadDrawn(step.projectId)]);
-    step.mapTotal = scopeInfo(state).total;
-    step.side.setMap({ ...scopeInfo(state), drawn: drawn.groups });
-  } catch (err) {
-    step.mapTotal = 0;
-    step.side.setMap(null);   // no map, or it cannot be read now: the gallery works without the group
-  }
+  step.mapTotal = await readMap({ projectId: step.projectId, side: step.side });
   drawExcludedNote(step);
 }
 /**

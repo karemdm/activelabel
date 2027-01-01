@@ -119,14 +119,16 @@ function thumb(o, scope) {
 /**
  * The groups drawn on the map of a project, without the images that left it.
  * @param {number} projectId The project.
+ * @param {boolean} [strict] Whether a failed read throws instead of giving no groups.
  * @returns {Promise<{groups: import('./cluster_scope.js').DrawnInfo[], limit: number}>} The groups and the most
- *   groups a project has (no groups when they cannot be read).
+ *   groups a project has (no groups when they cannot be read and `strict` is off).
  */
-export async function loadDrawn(projectId) {
+export async function loadDrawn(projectId, strict = false) {
   try {
     const answer = await api('GET', `/projects/${projectId}/curation/groups`);
     return { groups: (answer && answer.groups) || [], limit: (answer && answer.limit) || GROUP_LIMIT };
-  } catch {
+  } catch (err) {
+    if (strict) throw err;   // the gallery keeps its filter when the read fails (#4380)
     return { groups: [], limit: GROUP_LIMIT };   // an older server, or the project went away: the map works without groups
   }
 }
