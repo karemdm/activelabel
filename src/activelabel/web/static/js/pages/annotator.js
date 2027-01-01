@@ -275,7 +275,7 @@ function addPoints(a) {
  */
 function addPolygons(a) {
   a.canMerge = segModeOf(a.project) !== 'semantic';   // a semantic region is one per class already
-  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: !a.canMerge, onChange: (labels, id) => { if (id) { a.copy?.edited(); saveShapes(a, a.items[a.at], id, labels); } drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => currentClass(a) });
+  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, colors: () => a.project.class_colors, semantic: !a.canMerge, onCut: () => pickTool(a, 'polygon'), onChange: (labels, id) => { if (id) { a.copy?.edited(); saveShapes(a, a.items[a.at], id, labels); } drawShapes(a); }, onSelect: (place) => selectBox(a, place), currentClass: () => currentClass(a) });
   a.sam = createSamTool({
     canvas: a.canvas, api: samApi(a.project.id), image: () => a.items[a.at]?.id ?? null, upcoming: () => a.items.slice(a.at + 1).map((i) => i.id),
     currentClass: () => currentClass(a), labels: () => a.shapes.labels(), commit: (labels, place) => { a.shapes.add(labels); if (place !== undefined) a.shapes.select(place); },

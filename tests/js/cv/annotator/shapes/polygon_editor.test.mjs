@@ -308,7 +308,7 @@ test('#1663: the Hole tool cuts the ring out of the selected polygon; the hole i
   const cut = changes[0].labels[1];
   assert.deepEqual(cut.holes, [[[0.65, 0.65], [0.75, 0.65], [0.7, 0.75]]]);
   assert.deepEqual([cut.polygons, cut.bbox, cut.score, cut.model], [LABELS[1].polygons, LABELS[1].bbox, 0.8, 'm'], 'the rest is kept');
-  assert.equal(editor.tool(), 'hole');
+  assert.equal(editor.tool(), 'polygon', 'after the cut the tool goes back to New shape, as in Continuous Learning');
   assert.equal(editor.selected(), 1);
   assert.equal(holes(canvas).length, 1);
   assert.equal(holes(canvas)[0].getAttribute('points'), '65,65 75,65 70,75');
@@ -323,6 +323,17 @@ test('#1663: the Hole tool cuts the ring out of the selected polygon; the hole i
   assert.deepEqual(changes[1].labels[1].holes[0][0], [0.75, 0.75], 'the hole moves with its polygon');
   editor.duplicate();
   assert.equal(changes[2].labels.at(-1).holes.length, 1, 'a copy keeps the hole');
+});
+
+test('a hole cut tells the screen, which picks the polygon tool itself', () => {
+  const told = [];
+  const { canvas, editor, changes } = make({ onCut: () => told.push(editor.tool()) });
+  editor.select(1);
+  editor.setTool('hole');
+  for (const [x, y] of [[130, 65], [150, 65], [140, 75]]) pointer('pointerdown', canvas.element, x, y);
+  key('Enter');
+  assert.equal(changes.length, 1);
+  assert.deepEqual(told, ['hole'], 'told once, after the cut was saved');
 });
 
 test('#1663: a hole outside every polygon is not cut: the ring stays open and the status says why; Delete on a hole vertex takes the hole away', () => {
