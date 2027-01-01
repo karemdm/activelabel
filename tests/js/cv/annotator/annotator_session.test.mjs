@@ -218,3 +218,40 @@ test('#3567: after a conflict, keepMine with labels sends them (both versions jo
   assert.deepEqual(fake.store.a.labels, [{ label: 'other' }, { label: 'cat' }]);
   assert.equal(session.refused(), null);
 });
+
+test('#4364: Ctrl+Z before the save of the last change comes back undoes that change, and Redo brings it back', async () => {
+  const fake = fakeApi();
+  const { session } = make(fake);
+  await session.save('a', [{ label: 'A' }]);
+  const slow = fake.call;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  fake.call = async (method, path, options) => { if (method === 'PUT' && options.json.labels[0]?.label === 'B') await held; return slow(method, path, options); };
+  const saving = session.save('a', [{ label: 'B' }]);
+  assert.equal(session.canUndo(), true);
+  const undoing = session.undo();
+  release();
+  assert.equal(await saving, true);
+  assert.equal(await undoing, 'a');
+  assert.deepEqual(fake.store.a.labels, [{ label: 'A' }], 'the screen and the server hold B.before');
+  assert.equal(session.canRedo(), true, 'a save coming back after the undo does not clear the redo');
+  assert.equal(await session.redo(), 'a');
+  assert.deepEqual(fake.store.a.labels, [{ label: 'B' }]);
+  assert.equal(await session.undo(), 'a');
+  assert.equal(await session.undo(), 'a');
+  assert.deepEqual(fake.store.a.labels, [], 'the next undo takes back A, not B');
+});
+
+test('#4364: a change whose save fails leaves the undo list as it was, so a quick Ctrl+Z writes nothing wrong', async () => {
+  const fake = fakeApi();
+  const { session } = make(fake);
+  await session.save('a', [{ label: 'A' }]);
+  fake.refuse = Object.assign(new Error('down'), { status: 500 });
+  const saving = session.save('a', [{ label: 'B' }]);
+  const undoing = session.undo();
+  assert.equal(await saving, false);
+  assert.equal(await undoing, null);
+  assert.equal(session.depth(), 1);
+  assert.equal(session.canRedo(), false);
+  assert.deepEqual(fake.store.a.labels, [{ label: 'A' }]);
+});
