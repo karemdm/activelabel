@@ -38,6 +38,10 @@ def test_the_learned_pose_box_holds_the_stored_box_and_the_points_and_always_has
     assert learned_pose_box(moved) == pytest.approx([0.2, 0.2, 0.3, 0.4])
     single = Label("p", keypoints=[[0.5, 0.5, 2], [0.1, 0.1, 0]])
     assert learned_pose_box(single) == pytest.approx([0.49, 0.49, 0.02, 0.02])  # #4311
+    unboxed = [[0.3, 0.3, 2], [0.5, 0.6, 2], [0.9, 0.9, 0]]
+    assert learned_pose_box(Label("p", keypoints=unboxed)) == pose_box(unboxed)  # no stored box: #4374
+    bare = Label("p", keypoints=[[0.3, 0.3], [0.5, 0.6]])  # points without visibility are visible
+    assert learned_pose_box(bare) == pose_box([[0.3, 0.3, 2], [0.5, 0.6, 2]])
     hidden = Label("p", bbox=[0.1, 0.1, 0.0, 0.0], keypoints=[[0, 0, 0]])
     assert learned_pose_box(hidden) == [0.1, 0.1, 0.0, 0.0]  # no visible point to put a margin around
     assert learned_pose_box(Label("p", keypoints=[[0, 0, 0]])) is None

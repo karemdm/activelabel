@@ -24,6 +24,8 @@ from importer_rig import (
     same_images,
 )
 
+from activelabel.labels.geometry import pose_box
+
 
 # -- boxes in every image format ------------------------------------------------------------------------
 @pytest.mark.parametrize("fmt", FORMATS)
@@ -274,7 +276,11 @@ def test_cvat_points_occluded_and_skeleton(tmp_path):
     assert flat(got["a.png"][0].keypoints) == pytest.approx(
         flat([[10 / W, 10 / H, 2], [20 / W, 30 / H, 1], [0, 0, 0]])
     )
-    assert flat(got["a.png"][0].bbox) == pytest.approx(rel_box(10, 10, 10, 20))  # around the visible points
+    # the annotator's box around the visible points, with its margin (#4374)
+    assert flat(got["a.png"][0].bbox) == pytest.approx(pose_box(got["a.png"][0].keypoints))
+    x, y, w, h = got["a.png"][0].bbox
+    tight = rel_box(10, 10, 10, 20)
+    assert x < tight[0] and y < tight[1] and x + w > tight[0] + tight[2] and y + h > tight[1] + tight[3]
     assert flat(got["b.png"][0].keypoints) == pytest.approx(
         flat([[40 / W, 5 / H, 1], [50 / W, 6 / H, 1], [45 / W, 40 / H, 1]])
     )

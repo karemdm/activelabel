@@ -4,6 +4,7 @@ import numpy
 import pytest
 
 from activelabel.exporting.coco import coco_document
+from activelabel.labels.geometry import pose_box
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
@@ -45,12 +46,14 @@ def test_keypoints_are_flat_triples_and_the_categories_name_them():
     assert doc["categories"][0]["keypoints"] == ["kp1", "kp2"]
 
 
-def test_a_pose_without_a_box_gets_the_box_of_its_labeled_points():
-    # a pose drawn in the annotator has no box: it was left out of the export
+def test_a_pose_without_a_box_gets_the_box_of_the_annotator_round_its_labeled_points():
+    # a pose drawn in the annotator has no box: it was left out of the export; it gets the margin (#4374)
     label = Label("cat", keypoints=[[0.2, 0.2, 2], [0.6, 0.4, 1], [0.9, 0.9, 0]])
     doc = coco_document(Task.KEYPOINTS, [("a.jpg", 100, 50, [label])], CLASSES, keypoints=3)
     (ann,) = doc["annotations"]
-    assert ann["bbox"] == pytest.approx([20, 10, 40, 10]) and ann["area"] == pytest.approx(400)
+    x, y, w, h = pose_box(label.keypoints)
+    assert ann["bbox"] == pytest.approx([x * 100, y * 50, w * 100, h * 50])
+    assert ann["area"] == pytest.approx(w * 100 * h * 50) and ann["bbox"][2] > 40
     assert ann["num_keypoints"] == 2
 
 

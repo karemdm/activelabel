@@ -163,7 +163,8 @@ def pose_box(label: Label) -> list[float] | None:
     """Box of a pose label for training: its stored box grown to hold every visible point.
 
     The same box the YOLO and COCO exports write (:func:`activelabel.labels.geometry.learned_pose_box`); a
-    box without area takes the annotator's least margin, so the pose is not dropped (#4311).
+    pose without a stored box takes the annotator's box (#4374) and a box without area the annotator's least
+    margin, so the pose is not dropped (#4311).
 
     Args:
         label: a label with keypoints ``[x, y, visibility]`` and maybe a stored box.

@@ -12,6 +12,7 @@ from training_fakes import finished, wait_for
 
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
+from activelabel.labels.geometry import pose_box as annotator_box
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.catalog.augmentations import AugmentationError, preset
@@ -82,9 +83,8 @@ def test_pose_box_holds_the_stored_box_and_every_visible_point():
     assert pose_box(inside) == [0.1, 0.1, 0.5, 0.5]
     moved = Label("p", bbox=[0.1, 0.1, 0.2, 0.2], keypoints=[[0.8, 0.7, 2], [0.9, 0.9, 0]])  # hidden: ignored
     assert pose_box(moved) == pytest.approx([0.1, 0.1, 0.7, 0.6])
-    assert pose_box(Label("p", keypoints=[[0.2, 0.4, 2], [0.6, 0.5, 2]])) == pytest.approx(
-        [0.2, 0.4, 0.4, 0.1]
-    )
+    unboxed = [[0.2, 0.4, 2], [0.6, 0.5, 2]]  # no stored box: the annotator's box, with its margin (#4374)
+    assert pose_box(Label("p", keypoints=unboxed)) == pytest.approx(annotator_box(unboxed))
     assert pose_box(Label("p", keypoints=[[0.0, 0.0, 0]])) is None
     flat = Label("p", bbox=[0.5, 0.5, 0.0, 0.0], keypoints=[[0.5, 0.5, 2], [0.0, 0.0, 0]])
     assert pose_box(flat) == pytest.approx([0.49, 0.49, 0.02, 0.02])  # #4311: a flat box gets a margin

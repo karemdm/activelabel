@@ -17,6 +17,7 @@ from activelabel.annotations.context import ParseContext, bbox_of_points, declar
 from activelabel.annotations.geometry import enclosing_box
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.attributes import from_cvat_labels
+from activelabel.labels.geometry import pose_box
 from activelabel.labels.model import Label
 
 UNSUPPORTED_SHAPES = {"polyline", "ellipse", "mask", "cuboid"}
@@ -302,7 +303,8 @@ def _pose(
         where: text shown as the example of any problem.
 
     Returns:
-        A label with the relative keypoints and the box around the visible ones, or None when a point is
+        A label with the relative keypoints and the box of the annotator around the visible ones
+        (:func:`pose_box`, with its margin, as the CVAT sync makes it, #4374), or None when a point is
         unusable or there are none.
     """
     points = []
@@ -314,4 +316,4 @@ def _pose(
     if not points:
         ctx.problem("unsupported_annotation", where)
         return None
-    return Label(name, bbox=bbox_of_points(p for p in points if p[2] > 0), keypoints=points)
+    return Label(name, bbox=pose_box(points), keypoints=points)
