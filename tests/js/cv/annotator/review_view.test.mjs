@@ -319,6 +319,12 @@ test('#3467: the batch buttons of the strip wrap inside it when it is narrow, ne
   assert.match(rule, /max-width: 100%/);
 });
 
+test('the minimum confidence field keeps its 4.5rem: its rule outweighs the 100% width of every number field', () => {
+  const css = readFileSync(new URL('../../../../src/activelabel/web/static/css/review.css', import.meta.url), 'utf8');
+  assert.match(css.match(/^\.review-threshold \.review-value \{([^}]*)\}/m)[1], /inline-size: 4\.5rem/, 'two classes beat input[type="number"] of components.css');
+  assert.doesNotMatch(css, /^\.review-value \{/m);
+});
+
 test('#4071: a suggestion shows its level in words beside its score, never in percent, with the tooltip of the score', () => {
   setMessages({ 'review.level_likely': 'Likely', 'review.level_uncertain': 'Uncertain', 'review.level_dont_know': "Don't know", 'review.score_tip': 'The model score, not a probability' }, 'en');
   assert.deepEqual([0.95, 0.7, 0.69, 0.4, 0.39, 0, null].map((s) => v.levelOf(s)), ['likely', 'likely', 'uncertain', 'uncertain', 'dont_know', 'dont_know', 'dont_know']);
