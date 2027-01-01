@@ -81,6 +81,16 @@ test('#3993: the address names a saved filter: it is applied once the list is re
   assert.equal(window.location.search, '', 'the address no longer names it');
 });
 
+test('#4379: a reload whose address already has the filters of the saved filter does not read the grid again', async () => {
+  window.history.replaceState(null, '', '/projects/3?view=v001&page=4#images');
+  serve({ 'GET /api/projects/3/views': [200, { views: [NIGHT] }] });
+  const g = gallery({ ...NONE, tags: ['night'] });
+  await g.chip.load();
+  assert.equal(g.applied, 0, 'the filters are already its own: no reload, so the page and the selection stay');
+  assert.equal(document.getElementById('gallery-views').textContent, 'Saved filter: Night');
+  assert.equal(window.location.search, '?view=v001&page=4');
+});
+
 test('#3993: a saved filter the address names that is gone is said, and the gallery stays as it is', async () => {
   window.history.replaceState(null, '', '/projects/3?view=v009');
   serve({ 'GET /api/projects/3/views': [200, { views: [NIGHT] }] });

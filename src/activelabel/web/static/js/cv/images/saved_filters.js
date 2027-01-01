@@ -102,7 +102,8 @@ async function load(s) {
   const wanted = s.wanted;
   s.wanted = null;
   const view = wanted ? s.views.find((v) => v.id === wanted) : null;
-  if (view) put(s, view);
+  if (view && sameFilter(view.filter, s.filters())) s.viewId = view.id;   // a reload: the address already has its filters, so the grid keeps its page and selection (#4379)
+  else if (view) put(s, view);
   else if (wanted) toast(t('error.view_not_found'), 'error', 8000);
   sync(s);
 }
