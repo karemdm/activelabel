@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -94,6 +95,27 @@ def track_frames(track: dict[str, Any], count: int) -> dict[int, tuple[dict[str,
                     shape["rotation"] = _turn_between(a, b, t)
                 out[f] = (shape, False)
     return out
+
+
+def job_end(track: dict[str, Any], jobs: Sequence[tuple[int, int]], count: int) -> int:
+    """The number of frames a track of the task can show: it ends with the job of its last keyframe.
+
+    CVAT keeps each track in a job, and a track written to the whole task is cut into one track per job it
+    crosses (#4424); the piece of a job is not shown in the next one, even when its last keyframe is not
+    ``outside``. Give the result to :func:`track_frames` as ``count``.
+
+    Args:
+        track: A CVAT track.
+        jobs: The ``(start, stop)`` task frames of each annotation job; empty when unknown.
+        count: Number of frames of the task.
+
+    Returns:
+        The frames ``0..n-1`` the track can show: up to the last frame of the job (of the last job, when
+        jobs overlap) that holds its last keyframe; ``count`` when no job holds it.
+    """
+    frames = [int(s["frame"]) for s in track.get("shapes") or [] if int(s.get("frame", -1)) >= 0]
+    stops = [stop for start, stop in jobs if frames and start <= max(frames) <= stop]
+    return min(count, max(stops) + 1) if stops else count
 
 
 def trackable(track: dict[str, Any], ids: dict[str, int]) -> str | None:
@@ -354,6 +376,28 @@ def _add_local_tracks(
             plain[f].append(lb)
 
 
+def _writable(
+    tracks: list[dict[str, Any]], ids: dict[str, int], count: int, jobs: Sequence[tuple[int, int]]
+) -> dict[Any, tuple[dict[str, Any], str, dict[int, tuple[dict[str, Any], bool]]]]:
+    """The tracks of the task this module can write, with what each one shows.
+
+    Args:
+        tracks: The CVAT tracks of the task.
+        ids: CVAT label id of each class name.
+        count: Number of frames of the task.
+        jobs: The ``(start, stop)`` task frames of each annotation job (see :func:`job_end`).
+
+    Returns:
+        ``{id: (track, shape type, track_frames)}`` for each track :func:`trackable` accepts.
+    """
+    out: dict[Any, tuple[dict[str, Any], str, dict[int, tuple[dict[str, Any], bool]]]] = {}
+    for tr in tracks:
+        kind = trackable(tr, ids)
+        if kind:
+            out[tr["id"]] = (tr, kind, track_frames(tr, job_end(tr, jobs, count)))
+    return out
+
+
 def write_tracks(
     tracks: list[dict[str, Any]],
     per: dict[int, list[Label]],
@@ -362,6 +406,7 @@ def write_tracks(
     specs: dict[int, int] | None = None,
     attrs: AttributeMap | None = None,
     first_group: int = 1,
+    jobs: Sequence[tuple[int, int]] = (),
 ) -> dict[int, list[Label]]:
     """Write the tracked labels of the updated frames into ``tracks`` (in place).
 
@@ -375,6 +420,8 @@ def write_tracks(
         attrs: The project attributes on the CVAT labels, or None when the project has none.
         first_group: A CVAT ``group`` no shape or track of the task uses (for a tracked object that gets a
             second part); the next ones follow.
+        jobs: The ``(start, stop)`` task frames of each annotation job of the task: a track of the task
+            shows only up to the end of the job of its last keyframe (:func:`job_end`); empty when unknown.
 
     Returns:
         The labels of every updated frame that are left to write as plain shapes (no track, a track
@@ -392,7 +439,8 @@ def write_tracks(
       geometry does, and makes that frame a keyframe holding the new value.
     * Tracks made here (#4362): the boxes of a ``track`` the task does not have become a new CVAT track per
       class (:func:`_local_track`): its keyframes are the boxes that are not ``interpolated``; when all of
-      them are, they stay plain shapes. An interpolated box of a track of the task is never a keyframe.
+      them are, they stay plain shapes. Their numbers are above every CVAT id (#4424), and CVAT cuts such a
+      track into one track per job it crosses. An interpolated box of a track of the task is never a keyframe.
     * Objects of several parts (#649): a tracked object whose polygon has several parts is one polygon
       track per part, all in one CVAT ``group`` (:func:`track_groups`). Each part is written into its track
       (:func:`_split_parts`); a part added here starts a new track of the group (the object's track joins a
@@ -400,11 +448,7 @@ def write_tracks(
     """
     count = len(frames)
     names = {v: k for k, v in ids.items()}
-    info: dict[Any, tuple[dict[str, Any], str, dict[int, tuple[dict[str, Any], bool]]]] = {}
-    for tr in tracks:
-        kind = trackable(tr, ids)
-        if kind:
-            info[tr["id"]] = (tr, kind, track_frames(tr, count))
+    info = _writable(tracks, ids, count, jobs)
     groups = track_groups([tr for tr, _, _ in info.values()])
     edits: dict[Any, dict[int, dict[str, Any] | None]] = {tid: {} for tid in info}
     born: dict[tuple[Any, int], dict[int, dict[str, Any]]] = {}  # (object's track, part) -> new keyframes
@@ -464,7 +508,7 @@ def write_tracks(
     _add_local_tracks(tracks, plain, made, count, attrs)
     for tid, edit in edits.items():
         if edit:
-            _apply_edits(info[tid][0], info[tid][2], edit, count)
+            _apply_edits(info[tid][0], info[tid][2], edit, job_end(info[tid][0], jobs, count))
     for (tid, _), keys in born.items():
         head = info[tid][0]
         if not int(head.get("group") or 0):

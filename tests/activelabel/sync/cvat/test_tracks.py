@@ -162,3 +162,15 @@ def test_4362_a_write_creates_the_track_made_here_next_to_the_cvat_track(cvat: F
     seen = CvatRemote().items(SETTINGS, str(pid), project().task)
     assert seen[2].labels[0].bbox == pytest.approx([0.6, 0.1, 0.2, 0.2])
     assert seen[2].labels[0].track == new["id"] and not seen[2].labels[0].interpolated
+
+
+def test_4424_a_track_ends_with_the_job_of_its_last_keyframe() -> None:
+    a = {"type": "rectangle", "frame": 1, "points": [0, 0, 10, 10]}
+    b = {"type": "rectangle", "frame": 2, "points": [4, 0, 14, 10]}
+    track = {"shapes": [a, b]}
+    jobs = [(0, 2), (3, 5)]
+    assert tracks.job_end(track, jobs, 6) == 3
+    assert sorted(tracks.track_frames(track, tracks.job_end(track, jobs, 6))) == [1, 2]
+    assert tracks.job_end(track, [], 6) == 6, "jobs unknown: the whole task"
+    assert tracks.job_end(track, [(0, 3), (2, 5)], 6) == 6, "overlapping jobs: the last one holding it"
+    assert tracks.job_end({"shapes": []}, jobs, 6) == 6

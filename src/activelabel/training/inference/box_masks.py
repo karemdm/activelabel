@@ -35,6 +35,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from activelabel.annotations.tracks import next_track as first_free_track
 from activelabel.core.constants import ACTIVE as IMAGE_ACTIVE
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError, NotFoundError
@@ -331,7 +332,7 @@ def video_items(project_dir: Path, frame_ids: list[str]) -> list[dict[str, Any]]
     """What the worker reads for a video: the frames from the first key frame on, each with its prompts.
 
     Every box to segment is the prompt of the object of its track; a box without a track gets a new track id
-    (after the largest of the project), so the masks of the next frames carry it.
+    (after the largest made here, above every CVAT id: #4424), so the masks of the next frames carry it.
 
     Args:
         project_dir: Folder of the project.
@@ -345,8 +346,7 @@ def video_items(project_dir: Path, frame_ids: list[str]) -> list[dict[str, Any]]
     records = manifest.load()
     annotations = load_annotations(project_dir)
     labels = annotations.images if annotations else {}
-    tracks = [lb.track for items in labels.values() for lb in items if lb.track is not None]
-    next_track = max(tracks, default=0) + 1
+    next_track = first_free_track(labels)
     out: list[dict[str, Any]] = []
     for frame_id in frame_ids:
         path = manifest.file_path(records[frame_id]) if frame_id in records else None

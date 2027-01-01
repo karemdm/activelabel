@@ -1,12 +1,12 @@
 """Tracks of the boxes of a video: what they hold, and the boxes interpolation fills between keyframes.
 
 Ported from ``labeling/boxes/tracks.py`` of Continuous Learning. A track is the number the boxes of one object
-carry on the frames of one video (:attr:`activelabel.labels.model.Label.track`: the id of a CVAT track, or
-one given here). The frames of a video are its active images in the order of the frame ruler (frame number,
-then time, then id), narrowed to a task or a job when asked. A keyframe of a track is a box of that track that
-is not ``interpolated``. Between two consecutive keyframes of the same class, each frame in between gets one
-box whose ``[x, y, width, height]`` moves linearly with the place of the frame, marked ``interpolated``: it
-does not teach until a person moves, resizes, reclassifies or confirms it
+carry on the frames of one video (:attr:`activelabel.labels.model.Label.track`: the id of a CVAT track, or one
+given here, above every CVAT id: :func:`next_track`). The frames of a video are its active images in the order
+of the frame ruler (frame number, then time, then id), narrowed to a task or a job when asked. A keyframe of a
+track is a box of that track that is not ``interpolated``. Between two consecutive keyframes of the same
+class, each frame in between gets one box whose ``[x, y, width, height]`` moves linearly with the place of the
+frame, marked ``interpolated``: it does not teach until a person moves, resizes, reclassifies or confirms it
 (:func:`activelabel.labels.provenance.teaches`). It is the rule CVAT follows for the rectangles of a track
 (``sync/cvat/tracks.py``), so a box filled here is the box CVAT shows on that frame and sending it creates no
 keyframe. Nothing is filled before the first keyframe or after the last one, nor between keyframes of
@@ -34,6 +34,7 @@ from activelabel.workspace.projects import ProjectStore
 
 VIA = "interpolate"  # how the labels interpolation wrote are kept in their history
 DIGITS = 6  # coordinates are rounded to 1e-6, as the boxes drawn
+CVAT_ID_MAX = 2**31 - 1  # a CVAT id fits a signed 32-bit integer
 
 Fill = tuple[str, list[float]]  # the class and the box interpolation gives a frame
 
@@ -199,17 +200,20 @@ def summaries(
 
 
 def next_track(images: Mapping[str, list[Label]]) -> int:
-    """The number a new track of the project takes: one more than the highest track it has.
+    """The number a new track of the project takes: one more than the highest track made here.
+
+    The numbers given here start above :data:`CVAT_ID_MAX`, so a track made here is never taken for a CVAT
+    track, not even one created in CVAT before the next synchronization (#4424); the push then gives its
+    boxes the id CVAT gave the track.
 
     Args:
         images: the labels of each image of the project.
 
     Returns:
-        The number (1 for a project without tracks).
+        The number (``CVAT_ID_MAX + 1`` for a project without tracks made here).
     """
-    return 1 + max(
-        (lb.track for labels in images.values() for lb in labels if lb.track is not None), default=0
-    )
+    made = (lb.track or 0 for labels in images.values() for lb in labels if (lb.track or 0) > CVAT_ID_MAX)
+    return 1 + max(made, default=CVAT_ID_MAX)
 
 
 def with_fill(current: list[Label], track: int, fill: Fill | None) -> list[Label] | None:

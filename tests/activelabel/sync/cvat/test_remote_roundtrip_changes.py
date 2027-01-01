@@ -30,6 +30,7 @@ from cvat_roundtrip_cases import (  # noqa: F401  (pytest fixtures)
 )
 
 from activelabel.annotations import links
+from activelabel.annotations.tracks import CVAT_ID_MAX, next_track
 from activelabel.core.constants import EXCLUDED
 from activelabel.images.manifest import Manifest
 from activelabel.labels.history import image_history, load_history, record_changes
@@ -474,18 +475,22 @@ def test_4362_a_track_made_here_is_pushed_as_a_cvat_track_and_comes_back_with_it
     env, srv = video, video.server
     srv.put(env.tid, {"tracks": []})
     sync(env)
-    for i, labels in _made_here(1).items():
+    for i, labels in _made_here(CVAT_ID_MAX + 1).items():
         set_local(env, i, labels)
     p, _ = sync(env)
     assert p["push"] == 4
     ann = srv.annotations(env.tid)
     assert ann["shapes"] == []  # not loose shapes
-    (track,) = ann["tracks"]
-    assert [(s["frame"], s["outside"]) for s in track["shapes"]] == [(1, False), (4, False), (5, True)]
-    assert track["shapes"][1]["points"] == pytest.approx([80, 20, 120, 60])
-    got = track_boxes(env)  # CVAT fills 2 and 3 as interpolation did here; the project takes its id
-    assert sorted(got) == [1, 2, 3, 4] and got[2] == pytest.approx(px(40, 20, 80, 60), abs=TOL)
-    assert {local(env, i)[0].track for i in range(1, 5)} == {track["id"]}
+    # CVAT keeps it as one track per job (frames 0-2 and 3-5), each with an id of its own (#4424)
+    first, second = sorted(ann["tracks"], key=lambda t: t["frame"])
+    assert [(s["frame"], s["outside"]) for s in first["shapes"]] == [(1, False), (2, False)]
+    assert [(s["frame"], s["outside"]) for s in second["shapes"]] == [(3, False), (4, False), (5, True)]
+    assert second["shapes"][1]["points"] == pytest.approx([80, 20, 120, 60])
+    assert [len(local(env, i)) for i in range(6)] == [0, 1, 1, 1, 1, 0]  # a track ends with its job
+    got = track_boxes(env)  # CVAT fills 2 and 3 as interpolation did here; the project takes the ids
+    assert got[2] == pytest.approx(px(40, 20, 80, 60), abs=TOL)
+    assert got[3] == pytest.approx(px(60, 20, 100, 60), abs=TOL)
+    assert [local(env, i)[0].track for i in range(1, 5)] == [first["id"]] * 2 + [second["id"]] * 2
     p2 = plan(env)
     assert (p2["pull"], p2["push"], p2["conflicts"]) == (0, 0, [])
 
@@ -502,6 +507,27 @@ def test_4362_a_new_task_sends_the_track_made_here_as_a_cvat_track(
     assert {local(env, i)[0].track for i in range(1, 5)} == {track["id"]}  # read again at once
     p = plan(env)
     assert (p["pull"], p["push"], p["conflicts"]) == (0, 0, [])
+
+
+def test_4424_a_track_made_here_never_takes_the_id_of_a_track_made_in_cvat_meanwhile(video: Env) -> None:
+    env, srv = video, video.server
+    srv.put(env.tid, {"tracks": []})
+    sync(env)
+    found = load_annotations(env.dir)
+    number = next_track(found.images if found else {})
+    for i, labels in _made_here(number).items():
+        set_local(env, i, labels)
+    srv.set_next_id("track", min(number, CVAT_ID_MAX))  # CVAT gives that number to its next track when it can
+    box = {"type": "rectangle", "frame": 5, "points": [20, 20, 60, 60]}
+    cat = {"frame": 5, "label_id": env.label_id("cat"), "group": 0, "source": "manual", "shapes": [box]}
+    srv.put(env.tid, {"tracks": [cat]})
+    (theirs,) = srv.annotations(env.tid)["tracks"]
+    sync(env)
+    kept = next(t for t in srv.annotations(env.tid)["tracks"] if t["id"] == theirs["id"])
+    assert {s["frame"] for s in kept["shapes"]} == {5}  # the boxes made here went to a track of their own
+    assert [lb.track for lb in local(env, 5)] == [theirs["id"]]
+    mine = {lb.track for i in range(1, 5) for lb in local(env, i)}
+    assert theirs["id"] not in mine and all(t is not None for t in mine)
 
 
 # -- task names (#393) ----------------------------------------------------------------------------------

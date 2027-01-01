@@ -1,4 +1,5 @@
 from activelabel.annotations.tracks import (
+    CVAT_ID_MAX,
     between,
     fill_plan,
     keyframes,
@@ -56,8 +57,14 @@ def test_the_tracks_of_a_video_are_summed_up_with_the_next_free_number():
         (1, "cat", (0, 10), 1),
         (9, "cat", (0,), 0),
     ]
-    assert next_track(images) == 10
-    assert next_track({}) == 1
+    assert next_track(images) == CVAT_ID_MAX + 1, "9 and 1 are CVAT ids"
+    assert next_track({}) == CVAT_ID_MAX + 1
+
+
+def test_4424_a_track_made_here_takes_a_number_no_cvat_track_can_have():
+    mine = CVAT_ID_MAX + 3
+    images = {"f0": [key(track=CVAT_ID_MAX), key(track=mine)], "f1": [key(track=7)]}
+    assert next_track(images) == mine + 1
 
 
 def test_a_fill_replaces_the_old_interpolated_box_and_never_touches_a_keyframe_or_a_suggestion():

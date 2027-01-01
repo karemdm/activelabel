@@ -12,7 +12,8 @@ process). It follows the formats of CVAT's REST API:
   ``start_frame``, ``stop_frame``, ``frame_filter``, ``deleted_frames``) and jobs whose ``start_frame`` /
   ``stop_frame`` are TASK frame numbers;
 * annotations of a task and of a job (``GET``, ``PUT`` replace, ``PATCH ?action=create|update|delete``,
-  ``DELETE``) with ids assigned by the server and strict validation: unknown label ids, unknown fields,
+  ``DELETE``; a track written to a task is kept as one track per job, see ``cvat_fake_tracks``) with ids
+  assigned by the server and strict validation: unknown label ids, unknown fields,
   wrong point counts, frames outside the task (or the job), attribute specs of another label and shape
   types a label does not allow are answered with a 400 and a text, like CVAT. Attribute specs are checked
   too (``input_type``, ``values``, ``default_value``, one spec per name in a label) and so are the values of
@@ -40,6 +41,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 import requests
+from cvat_fake_tracks import TrackEdits, split_by_jobs
 from cvat_fake_validator import (
     ANNOTATION_KEYS,
     HOST,
@@ -87,7 +89,7 @@ class _Task:
     jobs: list[int] = field(default_factory=list)
 
 
-class FakeCvatServer:
+class FakeCvatServer(TrackEdits):
     """A stateful CVAT server in memory, usable as ``requests.Session``."""
 
     def __init__(self) -> None:
@@ -210,6 +212,10 @@ class FakeCvatServer:
     def _new(self, kind: str = "object") -> int:
         self._ids[kind] += 1
         return self._ids[kind]
+
+    def set_next_id(self, kind: str, value: int) -> None:
+        """Make the next object of a ``kind`` (``track``, ``shape``, ``tag`` ...) take the id ``value``."""
+        self._ids[kind] = value - 1
 
     def _page(self, rows: list[dict[str, Any]], params: dict[str, Any], path: str) -> Response:
         size, page = int(params.get("page_size", 10)), int(params.get("page", 1))
@@ -751,12 +757,18 @@ class FakeCvatServer:
             return Response(404, {"detail": "Not found."})
         body = self._check_body(kw.get("json"))
         new = self._normalise(self._validator(task, frames, False), body)
+        new["tracks"] = self._by_jobs(task, new["tracks"]) if what == "tasks" else new["tracks"]
         ann = self.anns[task.id]
         for key in ("tags", "shapes", "tracks"):
             outside = [x for x in ann[key] if not self._inside(x, key, frames)]  # a job keeps the others
             ann[key] = outside + [self._assign(x, key[:-1]) for x in new[key]]
         ann["version"] += 1
         return Response(200, self._view(task, frames))
+
+    def _by_jobs(self, task: _Task, tracks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Tracks written to a task, cut into one track per job as CVAT stores them (``cvat_fake_tracks``)."""
+        jobs = [self.jobs[j] for j in task.jobs if self.jobs[j]["type"] == "annotation"]
+        return split_by_jobs(tracks, [(j["start_frame"], j["stop_frame"]) for j in jobs], task.overlap)
 
     @staticmethod
     def _inside(item: dict[str, Any], key: str, frames: range) -> bool:
@@ -777,6 +789,8 @@ class FakeCvatServer:
         body = self._check_body(kw.get("json"))
         ann = self.anns[task.id]
         new = self._normalise(self._validator(task, frames, action != "create"), body)
+        if what == "tasks" and action == "create":
+            new["tracks"] = self._by_jobs(task, new["tracks"])
         for key in ("tags", "shapes", "tracks"):
             self._patch_kind(ann, key, action, new[key], frames)
         ann["version"] += 1
@@ -944,57 +958,4 @@ class FakeCvatServer:
         """
         ann = self.anns[task_id]
         ann["shapes"] = [s for s in ann["shapes"] if s["id"] != shape_id]
-        ann["version"] += 1
-
-    def edit_track(self, task_id: int, track_id: int, frame: int, **changes: Any) -> None:
-        """Change (or add) the keyframe of a track on ``frame``, as the CVAT editor does.
-
-        Args:
-            task_id: the task.
-            track_id: the track id.
-            frame: the task frame of the keyframe.
-            **changes: the keyframe fields to set (``points``, ``outside``, ``occluded``, ``rotation`` ...).
-        """
-        task = self.tasks[task_id]
-        ann = self.anns[task_id]
-        track = next(t for t in ann["tracks"] if t["id"] == track_id)
-        keys = {s["frame"]: s for s in track["shapes"]}
-        base = keys.get(frame) or {
-            "type": track["shapes"][0]["type"],
-            "frame": frame,
-            "points": track["shapes"][0]["points"],
-        }
-        keys[frame] = {**base, **changes, "frame": frame}
-        raw = {**track, "shapes": [keys[f] for f in sorted(keys)], "frame": min(keys)}
-        item = self._validator(task, range(0, task.size), True).track(raw, "track")
-        ann["tracks"][ann["tracks"].index(track)] = item
-        ann["version"] += 1
-
-    def edit_track_attribute(
-        self, task_id: int, track_id: int, name: str, value: str, frame: int | None = None
-    ) -> None:
-        """Set an attribute of a track: on the track when the spec is immutable, else on a keyframe.
-
-        Args:
-            task_id: the task.
-            track_id: the track id.
-            name: the attribute name (a spec of the track's label).
-            value: the new value (text).
-            frame: the task frame of the keyframe that gets a mutable attribute (its other fields stay).
-        """
-        task = self.tasks[task_id]
-        ann = self.anns[task_id]
-        track = next(t for t in ann["tracks"] if t["id"] == track_id)
-        spec = next(a for a in self.labels[track["label_id"]]["attributes"] if a["name"] == name)
-        entry = {"spec_id": spec["id"], "value": value}
-        if spec["mutable"]:
-            keys = {s["frame"]: s for s in track["shapes"]}
-            key = keys[track["shapes"][0]["frame"] if frame is None else frame]
-            key["attributes"] = [a for a in key["attributes"] if a["spec_id"] != spec["id"]] + [entry]
-            raw = {**track, "shapes": [keys[f] for f in sorted(keys)]}
-        else:
-            kept = [a for a in track["attributes"] if a["spec_id"] != spec["id"]]
-            raw = {**track, "attributes": [*kept, entry]}
-        item = self._validator(task, range(0, task.size), True).track(raw, "track")
-        ann["tracks"][ann["tracks"].index(track)] = item
         ann["version"] += 1
