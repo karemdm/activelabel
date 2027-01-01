@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 window.HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
 window.HTMLDialogElement.prototype.close = function close() { this.open = false; this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { copiedLabels, copyView, createShapeCopy, previousSource } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/shape_copy.js');
+const { copiedLabels, copyView, createShapeCopy, previousSource, sameVideo } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/shape_copy.js');
 
 setMessages({
   'shapes.copy_prev': 'Copy previous', 'shapes.copy_prev_hint_other': 'Copy the {n} objects of {name}', 'shapes.copy_none': 'Nothing to copy', 'shapes.copy_has': 'Has shapes',
@@ -152,6 +152,33 @@ test('#4080: Keep copy saves the copy as one change; Undo before takes it all ba
 });
 
 test('#4362: a box copied to the next frame keeps its track (the same object) and is drawn by the person: no filled mark', () => {
-  const copies = copiedLabels([{ label: 'cat', bbox: [0, 0, 0.5, 0.5], track: 7, interpolated: true }]);
+  const copies = copiedLabels([{ label: 'cat', bbox: [0, 0, 0.5, 0.5], track: 7, interpolated: true }], true);
   assert.deepEqual(copies, [{ label: 'cat', bbox: [0, 0, 0.5, 0.5], track: 7 }]);
+});
+
+test('#4433: a box keeps its track only when the copy comes from a frame of the same video', () => {
+  const frame = (id, video) => ({ id, name: id, video });
+  assert.equal(sameVideo(frame('b1', 'B'), frame('a9', 'B')), true);
+  assert.equal(sameVideo(frame('b1', 'B'), frame('a9', 'A')), false, 'another video');
+  assert.equal(sameVideo({ id: 'p', name: 'p' }, frame('a9', 'A')), false, 'an image that is not a frame');
+  assert.equal(sameVideo({ id: 'p', name: 'p' }, { id: 'q', name: 'q' }), false, 'two plain images');
+  assert.deepEqual(copiedLabels([{ label: 'cat', bbox: [0, 0, 0.5, 0.5], track: 7 }]), [{ label: 'cat', bbox: [0, 0, 0.5, 0.5] }]);
+});
+
+test('#4433: Copy previous from the last frame of another video, or onto a plain image, brings the boxes without their track', async () => {
+  for (const target of [{ id: 'c', name: 'c.jpg', labels: 0, video: 'B' }, { id: 'c', name: 'c.jpg', labels: 0 }]) {
+    const items = [{ id: 'a', name: 'a.jpg', labels: 2, video: 'A' }, { id: 'b', name: 'b.jpg', labels: 0, video: 'A' }, target];
+    const { copy, shown, source } = make({ items });
+    source[0].track = 3;
+    copy.copy();
+    await settle();
+    assert.equal(shown.labels.length, 2);
+    assert.equal(shown.labels.some((label) => 'track' in label), false);
+  }
+  const items = [{ id: 'a', name: 'a.jpg', labels: 2, video: 'A' }, { id: 'b', name: 'b.jpg', labels: 0, video: 'A' }, { id: 'c', name: 'c.jpg', labels: 0, video: 'A' }];
+  const { copy, shown, source } = make({ items });
+  source[0].track = 3;
+  copy.copy();
+  await settle();
+  assert.equal(shown.labels[0].track, 3, 'the same video keeps it');
 });
