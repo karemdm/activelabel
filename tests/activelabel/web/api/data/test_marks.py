@@ -51,3 +51,14 @@ def test_a_save_answers_whether_the_labels_are_still_checked(tmp_path):
     at = client.post("/api/projects/1/checked/add", json={"ids": [a]}).json()["checked"][a]
     assert put(client, a, "cat")["checked_at"] == at, "the same labels saved again stay checked"
     assert put(client, a, "dog")["checked_at"] is None
+
+
+def test_flag_for_review_with_a_note_the_list_says_so_and_unflag_takes_it_off(tmp_path):
+    client, (a, _) = setup(tmp_path)
+    answer = client.post("/api/projects/1/flags/add", json={"ids": [a, "nope"], "note": "the class"}).json()
+    assert list(answer["flagged"]) == [a], "an id that is not an image of the project is left out"
+    assert items(client)[a]["flag"] == {"note": "the class", "at": answer["flagged"][a]["at"]}
+    put(client, a, "dog")
+    assert "flag" in items(client)[a], "a flag belongs to the image: a new label keeps it"
+    assert client.post("/api/projects/1/flags/remove", json={"ids": [a]}).json() == {"removed": [a]}
+    assert "flag" not in items(client)[a]

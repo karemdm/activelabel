@@ -632,7 +632,7 @@ export const HELP_ORDER = ['general', 'images', 'classes', 'tools', 'shapes', 'b
 const HELP_MATCH = [
   ['suggestions', /^review\./],
   ['general', /^annotator\.(undo|redo|redo_y|help|tool_back)$|^shapes\.deselect$/],
-  ['images', /^annotator\.(next|prev|first|last|complete|check_confirm)$|^shapes\.copy_/],
+  ['images', /^annotator\.(next|prev|first|last|complete|check_confirm|flag)$|^shapes\.copy_/],
   ['classes', /^(shift\.)?digit\.|^annotator\.(search|clear_class|not_here)$/],
   ['tools', /^shapes\.tool\./],
   ['brush', /^shapes\.(help_brush_|holes$)/],
