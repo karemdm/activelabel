@@ -552,6 +552,41 @@ def test_4447_the_task_read_ends_the_piece_of_a_job_with_an_outside_keyframe_the
     assert [s["frame"] for s in last["shapes"]] == [3, 4], "nothing after the last job"
 
 
+def _keyframes_2_and_7(track: int) -> dict[int, list[Label]]:
+    """A track made here with keyframes on frames 2 and 7, frames 3 to 6 filled by interpolation."""
+    return {i: _tracked_box(track, 10 + 10 * (i - 2), None if i in (2, 7) else True) for i in range(2, 8)}
+
+
+def test_4448_frames_cvat_fills_between_keyframes_stay_interpolated_after_the_round_trip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = make_env(tmp_path, monkeypatch, count=10, labels=_keyframes_2_and_7(3))
+    first_push(env)
+    (track,) = env.server.annotations(env.tid)["tracks"]
+    assert [(s["frame"], s["outside"]) for s in track["shapes"]] == [(2, False), (7, False), (8, True)]
+    sync(env, direction="pull")
+    assert [local(env, i)[0].interpolated for i in range(2, 8)] == [None, True, True, True, True, None]
+    assert {local(env, i)[0].track for i in range(2, 8)} == {track["id"]}
+    p = plan(env)
+    assert (p["pull"], p["push"], p["conflicts"]) == (0, 0, [])
+
+
+def test_4448_an_interpolated_box_moved_here_goes_to_cvat_as_a_keyframe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = make_env(tmp_path, monkeypatch, count=10, labels=_keyframes_2_and_7(3))
+    first_push(env)
+    (moved,) = local(env, 4)
+    set_local(env, 4, [replace(moved, bbox=px(90, 20, 130, 60), interpolated=None)])
+    p, _ = sync(env)
+    assert p["push"] == 1
+    (track,) = env.server.annotations(env.tid)["tracks"]
+    assert [s["frame"] for s in track["shapes"] if not s["outside"]] == [2, 4, 7]
+    assert local(env, 4)[0].interpolated is None and local(env, 3)[0].interpolated is True
+    p2 = plan(env)
+    assert (p2["pull"], p2["push"], p2["conflicts"]) == (0, 0, [])
+
+
 # -- task names (#393) ----------------------------------------------------------------------------------
 def test_a_task_renamed_here_sends_exactly_the_name_to_cvat(detection: Env) -> None:
     first_push(detection)

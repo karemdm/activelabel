@@ -645,12 +645,14 @@ def cat_of(env: Env, index: int = 0) -> Label:
 def retag(env: Env, index: int, attributes: dict[str, Any]) -> None:
     """Give the label of image ``index`` (its geometry and track as they are) other attribute values.
 
+    As an edit in the annotator (``provenance.settle_sources``), the box is no longer ``interpolated``.
+
     Args:
         env: the environment.
         index: image position.
         attributes: the new values.
     """
-    set_local(env, index, [replace(lb, attributes=attributes) for lb in local(env, index)])
+    set_local(env, index, [replace(lb, attributes=attributes, interpolated=None) for lb in local(env, index)])
 
 
 @pytest.fixture

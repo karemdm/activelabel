@@ -161,7 +161,9 @@ def test_4362_a_write_creates_the_track_made_here_next_to_the_cvat_track(cvat: F
     assert new["id"] != 42 and [s["frame"] for s in new["shapes"]] == [1, 3]
     seen = CvatRemote().items(SETTINGS, str(pid), project().task)
     assert seen[2].labels[0].bbox == pytest.approx([0.6, 0.1, 0.2, 0.2])
-    assert seen[2].labels[0].track == new["id"] and not seen[2].labels[0].interpolated
+    # frame 2 is filled by CVAT between keyframes 1 and 3: it stays interpolated, it does not teach (#4448)
+    assert seen[2].labels[0].track == new["id"] and seen[2].labels[0].interpolated
+    assert not seen[1].labels[0].interpolated and not seen[3].labels[0].interpolated
 
 
 def test_4424_a_track_ends_with_the_job_of_its_last_keyframe() -> None:
@@ -174,3 +176,13 @@ def test_4424_a_track_ends_with_the_job_of_its_last_keyframe() -> None:
     assert tracks.job_end(track, [], 6) == 6, "jobs unknown: the whole task"
     assert tracks.job_end(track, [(0, 3), (2, 5)], 6) == 6, "overlapping jobs: the last one holding it"
     assert tracks.job_end({"shapes": []}, jobs, 6) == 6
+
+
+def test_4448_filled_frames_are_the_frames_between_two_visible_box_keyframes() -> None:
+    track = {"shapes": [kf(2, [0, 0, 10, 10]), kf(5, [30, 0, 40, 10]), kf(6, [30, 0, 40, 10], outside=True)]}
+    assert tracks.filled_frames(track) == {3, 4}
+    hidden = {"shapes": [kf(0, [0, 0, 10, 10], outside=True), kf(3, [0, 0, 10, 10]), kf(5, [0, 0, 10, 10])]}
+    assert tracks.filled_frames(hidden) == {4}, "nothing filled after an outside keyframe"
+    poly = {"shapes": [kf(0, [0, 0, 5, 0, 5, 5], "polygon"), kf(3, [0, 0, 6, 0, 6, 6], "polygon")]}
+    assert tracks.filled_frames(poly) == set(), "a polygon keeps the points of its keyframe"
+    assert tracks.filled_frames({"shapes": []}) == set()
