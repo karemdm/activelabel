@@ -26,7 +26,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const ring = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 
 /** A tool on a stand-in canvas (200 × 100 px on screen) of a 400 × 200 image. */
-function make({ labels = [], selected = null, editable = true, objects = null } = {}) {
+function make({ labels = [], selected = null, editable = true, objects = null, image = () => 'img1', current = () => labels, hold = null } = {}) {
   document.body.replaceChildren();   // the tools of earlier tests let the keys go once their canvas is gone
   const element = document.createElement('div');
   document.body.append(element);
@@ -34,10 +34,10 @@ function make({ labels = [], selected = null, editable = true, objects = null } 
   for (const layer of Object.values(layers)) { element.append(layer); layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }); }
   const calls = [];
   const committed = [];
-  const api = { outline: async (mask, simplify) => { calls.push([mask.size, simplify]); return { objects: objects ?? [{ polygons: [ring(0.4, 0.4, 0.2, 0.2)], holes: [] }] }; } };
+  const api = { outline: async (mask, simplify) => { calls.push([mask.size, simplify]); if (hold) await hold; return { objects: objects ?? [{ polygons: [ring(0.4, 0.4, 0.2, 0.2)], holes: [] }] }; } };
   const tool = createBrushTool({
-    canvas: { element, layer: (name) => layers[name] }, api, image: () => 'img1', size: () => ({ width: 400, height: 200 }),
-    labels: () => labels, selected: () => selected, editable: () => editable, currentClass: () => 'dog', commit: (out, last) => committed.push([out, last]),
+    canvas: { element, layer: (name) => layers[name] }, api, image, size: () => ({ width: 400, height: 200 }),
+    labels: current, selected: () => selected, editable: () => editable, currentClass: () => 'dog', commit: (out, last) => committed.push([out, last]),
   });
   element.append(tool.panel);
   return { tool, element, layers, calls, committed };
@@ -187,4 +187,47 @@ test('#4088: the brush options sit in one row (size, Smooth strokes, Fill holes)
   assert.ok(x > 0.5 && x < 0.7, 'level 6: behind the pointer');
   key('Escape');
   localStorage.removeItem(SMOOTH_KEY);
+});
+
+/** A stroke on the selected polygon whose outline answers only once `release` is called; `toasts` holds the messages. */
+function heldStroke(o) {
+  let release;
+  const hold = new Promise((resolve) => { release = resolve; });
+  const made = make({ hold, ...o });
+  const toasts = document.createElement('div');
+  toasts.id = 'toasts';
+  document.body.append(toasts);
+  made.tool.setTool('brush');
+  press(made.element, 'pointerdown', 100, 50);
+  press(window, 'pointerup', 100, 50);
+  return { ...made, toasts, release: () => release() };
+}
+
+test('#4368: a stroke whose image is left before it is outlined is dropped, and a message says so', async () => {
+  let shown = 'img1';
+  const { committed, toasts, release } = heldStroke({ image: () => shown });
+  shown = 'img2';
+  release();
+  await settle();
+  assert.equal(committed.length, 0, 'nothing lands on the other image');
+  assert.equal(toasts.querySelectorAll('.toast').length, 1, 'the stroke is not lost silently');
+});
+
+test('#4368: a stroke whose polygons changed before it is outlined is dropped; a save that gives the same polygons back keeps it', async () => {
+  const cat = { label: 'cat', polygons: [ring(0.4, 0.4, 0.2, 0.2)], bbox: [0.4, 0.4, 0.2, 0.2] };
+  const dog = { label: 'dog', polygons: [ring(0, 0, 0.1, 0.1)], bbox: [0, 0, 0.1, 0.1] };
+  let now = [dog, cat];
+  const moved = heldStroke({ selected: 1, current: () => now });
+  now = [cat];   // the first object deleted meanwhile: place 1 is no longer the cat
+  moved.release();
+  await settle();
+  assert.equal(moved.committed.length, 0, 'the stroke goes to no other object');
+  assert.equal(moved.toasts.querySelectorAll('.toast').length, 1);
+  now = [dog, cat];
+  const saved = heldStroke({ selected: 1, current: () => now });
+  now = structuredClone([dog, cat]);   // the save answered: the same polygons, new objects
+  saved.release();
+  await settle();
+  assert.equal(saved.committed.length, 1, 'the stroke is kept');
+  assert.equal(saved.committed[0][0][1].label, 'cat');
 });

@@ -6103,6 +6103,7 @@
   "shapes.tool_eraser": "Eraser",
   "shapes.brush_hint": "Paint on the selected polygon, or a new one in the current class. Right button erases; Shift + click draws a straight line.",
   "shapes.eraser_hint": "Erase from the selected polygon, or from every polygon under the stroke.",
+  "shapes.brush_dropped": "Stroke not kept: the image or its shapes changed before it was saved. Paint it again.",
   "shapes.eraser_split": "Object split in {n}; Ctrl+Z joins it again",
   "shapes.brush_size": "Size (keys [ and ])",
   "shapes.brush_smooth": "Smooth strokes",
