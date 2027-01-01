@@ -112,6 +112,17 @@ def test_near_duplicates_count_as_one_image(setup):
     assert error.code == "label_estimate_not_enough" and error.params == {"classes": 2, "groups": 3}
 
 
+def test_the_frames_of_a_video_are_one_group(setup):
+    """#4438: frames of one video are one group, as in the data split, with their near duplicates."""
+    state, runner, ids = setup
+    project_dir = state.store.dir(1)
+    state.manifest(1).update({i: {"video": "V"} for i in ids[:3]})
+    curation_path(project_dir).write_text(json.dumps({"duplicate_of": {ids[5]: ids[2]}}))
+    kept, _, _, groups = estimate_job.inputs(state.project(1), project_dir)
+    assert kept == ids
+    assert groups == [ids[0]] * 3 + [ids[3], ids[4], ids[0], ids[6], ids[7]]
+
+
 def test_images_without_labels_or_with_an_old_class_are_left_out(setup):
     state, runner, ids = setup
     project_dir = state.store.dir(1)

@@ -2,7 +2,8 @@
 
 The automatic mode of the check: with a saved model the check uses it
 (:mod:`activelabel.curation.label_check.job`, ``source`` ``model``); without one, a classification is checked
-with the embeddings of the similarity map and the near-duplicate groups of the curation
+with the embeddings of the similarity map and the groups of the data split (near duplicates of the curation
+and the frames of each video, #4438)
 (:mod:`activelabel.curation.label_check.estimate`, ``source`` ``estimate``). Both keep their state and rows in
 the same ``mistakenness.json``, with the same shape; the estimate has no model, no device and no data split
 part. It runs in the CPU lane of the global queue. The labels are never changed. Limited to a scope of the map
@@ -84,6 +85,8 @@ def _predicts(runner: TrainingRunner, project_id: int, number: int) -> bool:
 def inputs(project: Project, project_dir: Path) -> tuple[list[str], np.ndarray, list[str], list[str]]:
     """What the estimate looks at: the labeled images that have an embedding, their class and group.
 
+    The group joins the near duplicates of the curation with the frames of each video (#4438).
+
     Args:
         project: The project (an image labeled with a class it no longer has is left out).
         project_dir: Folder of the project.
@@ -118,7 +121,8 @@ def inputs(project: Project, project_dir: Path) -> tuple[list[str], np.ndarray, 
         raise CodedError("no_labelled_images", "Label some images first: the check compares labels.")
     kept = [ids[n] for n in rows]
     labels = [images[image_id][0].label for image_id in kept]
-    return kept, vectors[rows], labels, estimate.groups_of(kept, load_duplicate_of(project_dir))
+    videos = {record.id: record.video for record in Manifest(project_dir).all_readonly() if record.video}
+    return kept, vectors[rows], labels, estimate.groups_of(kept, load_duplicate_of(project_dir), videos)
 
 
 def check_enough(labels: list[str], groups: list[str]) -> None:
@@ -126,7 +130,7 @@ def check_enough(labels: list[str], groups: list[str]) -> None:
 
     Args:
         labels: The class of each image.
-        groups: The near-duplicate group of each image.
+        groups: The group of each image (near duplicates and frames of one video).
 
     Raises:
         CodedError: ``label_estimate_not_enough``, with the classes and groups needed.

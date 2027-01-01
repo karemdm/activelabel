@@ -58,6 +58,37 @@ def test_groups_of_maps_a_duplicate_to_the_image_it_repeats():
     assert estimate.groups_of(["a", "b", "c"], {"b": "a"}) == ["a", "a", "c"]
 
 
+def test_groups_of_joins_the_frames_of_a_video_and_their_near_duplicates():
+    """#4438: frames of one video are one group, glued to the near-duplicates of any of them."""
+    ids = ["f1", "f2", "f3", "x", "y"]
+    groups = estimate.groups_of(ids, {"x": "f3"}, {"f1": "V", "f2": "V", "f3": "V"})
+    assert groups == ["f1", "f1", "f1", "f1", "y"]
+
+
+def copied_label_on_video_frames(seed=0):
+    """60 embeddings in 3 classes plus 4 almost equal frames of an ``a`` scene, all labeled ``b`` (#4438)."""
+    rng = np.random.default_rng(seed)
+    centres = np.eye(3, DIM)
+    vectors = [centres[c] + 0.1 * rng.standard_normal((20, DIM)) for c in range(3)]
+    scene = centres[0] + 0.05 * rng.standard_normal(DIM)
+    vectors.append(scene + 0.01 * rng.standard_normal((4, DIM)))
+    labels = [name for name in "abc" for _ in range(20)] + ["b"] * 4
+    ids = [f"img{n:03d}" for n in range(len(labels))]
+    return ids, np.vstack(vectors).astype(np.float32), labels
+
+
+def test_frames_of_one_video_with_a_copied_wrong_label_do_not_vouch_for_each_other():
+    """#4438: each frame alone, 4 frames confirm their copied label; as one video they are flagged."""
+    ids, vectors, labels = copied_label_on_video_frames()
+    frames = ids[-4:]
+    alone = estimate.estimate_rows(ids, vectors, labels, ids)
+    assert alone is not None and all(alone[i]["own"] > 0.3 and not alone[i]["issue"] for i in frames)
+    groups = estimate.groups_of(ids, {}, {i: "V" for i in frames})
+    rows = estimate.estimate_rows(ids, vectors, labels, groups)
+    assert rows is not None
+    assert all(rows[i]["own"] < 0.1 and rows[i]["issue"] and rows[i]["suggested"] == "a" for i in frames)
+
+
 def test_enough_needs_two_classes_with_three_groups_each():
     labels = ["x"] * 3 + ["y"] * 3
     assert estimate.enough(labels, ["1", "2", "3", "4", "5", "6"])
