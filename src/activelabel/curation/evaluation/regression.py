@@ -119,6 +119,8 @@ def image_score(errors: Values, spread: Values) -> float | None:
 def target_row(target: str, pairs: list[tuple[float, float]], spread: float) -> dict[str, Any]:
     """MAE, RMSE and R² of one target, and its MAE and RMSE divided by its spread.
 
+    R² is None when the real values do not vary: it is not defined then (#4346).
+
     Args:
         target: Name of the target.
         pairs: ``(real, predicted)`` of every image that has both.
@@ -137,7 +139,7 @@ def target_row(target: str, pairs: list[tuple[float, float]], spread: float) -> 
         "target": target,
         "mae": round(mae, 6),
         "rmse": round(rmse, 6),
-        "r2": round(1.0 - squared / total, 6) if total > 0 else 0.0,
+        "r2": round(1.0 - squared / total, 6) if total > 0 else None,
         "mae_norm": round(mae / spread, 6),
         "rmse_norm": round(rmse / spread, 6),
         "images": count,
@@ -176,15 +178,17 @@ def overall(rows: list[dict[str, Any]]) -> dict[str, float | None]:
         rows: The metrics of each target (:func:`target_rows`).
 
     Returns:
-        ``{"rmse_norm", "mae_norm", "r2"}``; with a single target also its ``mae`` and ``rmse`` (in its unit).
+        ``{"rmse_norm", "mae_norm", "r2"}`` (R² only over the targets whose real values vary, None when none
+        does); with a single target also its ``mae`` and ``rmse`` (in its unit).
         None when no target could be measured.
     """
     if not rows:
         return {"rmse_norm": None, "mae_norm": None, "r2": None}
+    r2 = [r["r2"] for r in rows if r["r2"] is not None]
     out: dict[str, float | None] = {
         "rmse_norm": round(sum(r["rmse_norm"] for r in rows) / len(rows), 6),
         "mae_norm": round(sum(r["mae_norm"] for r in rows) / len(rows), 6),
-        "r2": round(sum(r["r2"] for r in rows) / len(rows), 6),
+        "r2": round(sum(r2) / len(r2), 6) if r2 else None,
     }
     if len(rows) == 1:
         out.update(mae=rows[0]["mae"], rmse=rows[0]["rmse"])

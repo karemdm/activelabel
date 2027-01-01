@@ -54,6 +54,14 @@ def test_the_metrics_of_each_target_and_the_overall_numbers():
     assert regression.overall([]) == {"rmse_norm": None, "mae_norm": None, "r2": None}
 
 
+def test_a_target_whose_real_values_do_not_vary_has_no_r2_and_stays_out_of_the_mean():
+    constant = regression.target_row("lote", [(3.0, 3.0)] * 3, 1.0)
+    assert constant["r2"] is None and constant["mae"] == 0.0
+    varying = regression.target_row("peso", [(1.0, 1.0), (2.0, 2.0), (3.0, 3.0)], 1.0)
+    assert regression.overall([varying, constant])["r2"] == varying["r2"]
+    assert regression.overall([constant])["r2"] is None
+
+
 def test_the_worst_images_have_the_largest_error_and_a_perfect_one_is_left_out():
     scores = {"a": 0.2, "b": 0.9, "c": 0.0, "d": None, "e": 0.9}
     assert regression.worst(scores, 50) == ["b", "e", "a"]
