@@ -716,8 +716,7 @@ export function helpDialog(rows, keys, task) {
   const dialog = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog annot-help', 'aria-label': t('annotator.help') },
     el('div', { class: 'dialog-body' }, el('h2', {}, t('annotator.help')),
       oneKeySwitch({ id: 'help-one-key', isOn: () => keys.isEnabled(), setOn: (on) => keys.setEnabled(on) }),
-      el('div', { class: 'annot-keys-groups' }, ...groups),
-      el('p', { class: 'annot-keys-foot' }, el('a', { class: 'annot-change-keys', href: '/settings#shortcuts' }, t('annotator.change_keys'))))));
+      el('div', { class: 'annot-keys-groups' }, ...groups))));
   dialog.addEventListener('close', () => dialog.remove());
   return dialog;
 }
