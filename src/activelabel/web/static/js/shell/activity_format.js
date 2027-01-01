@@ -60,13 +60,15 @@ function outcomeText(event) {
 }
 
 /**
- * What a row says of a project that is gone: the name its job recorded, or its id when none was kept.
- * @param {{project_id?: number, project_name?: string}} row An event or a queue row of a deleted project.
- * @returns {string} The text, marked as deleted.
+ * What a row says of a project that is gone, never its bare id: the name its copy in the Trash keeps (marked as in the Trash),
+ * else the name its job recorded (marked as deleted), else a generic label.
+ * @param {{project_name?: string, project_trashed?: boolean}} row An event or a queue row of a deleted project.
+ * @returns {string} The text.
  */
-export const deletedProject = (row) => (row.project_name
-  ? t('activity.project_deleted_named', { name: row.project_name })
-  : t('activity.project_deleted', { id: `#${row.project_id}` }));
+export const deletedProject = (row) => {
+  if (!row.project_name) return t('activity.project_deleted');
+  return t(row.project_trashed ? 'activity.project_in_trash' : 'activity.project_deleted_named', { name: row.project_name });
+};
 
 /**
  * The project of a row: a link to it, or its name (its id when none was kept) marked as deleted (the project is gone, so is its link).

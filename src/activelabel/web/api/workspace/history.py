@@ -18,6 +18,7 @@ from activelabel.jobs.jobs import is_internal
 from activelabel.training.runs.auto_resume import restart_note
 from activelabel.training.runs.listing import duration_ms
 from activelabel.training.runs.store import RunStore
+from activelabel.web.core import project_trash
 from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE, OffsetQuery
 from activelabel.web.core.state import AppState
 from activelabel.workspace.projects import Project, ProjectNotFound
@@ -175,16 +176,19 @@ def _event(
         when: When it ended (ISO 8601, UTC).
         status: ``done``, ``failed`` or ``cancelled``.
         **extra: ``result`` (a short, structured outcome), ``params`` (what the job started with),
-            ``project_name`` (the name the project had when the job ended, for when it is gone), ``error``
+            ``project_name`` (the name the project had when the job ended, for when it is gone),
+            ``trashed_name`` (the name its copy in the Trash keeps, which comes first), ``error``
             (and ``error_code`` / ``error_params``, which the interface translates), ``id``, ``started``
             (when it began) and ``duration`` (seconds, when it is not the time from ``started`` to ``when``).
 
     Returns:
         The event; ``project_deleted`` is true when the project no longer exists (its ``project_name`` is then
-            the name the job recorded, or empty for an older one). ``started`` and
+            the name of its copy in the Trash (``project_trashed`` true), else the name the job recorded, or
+            empty for an older one). ``started`` and
         ``duration`` (seconds) are empty / None when the start is unknown.
     """
     started = str(extra.get("started") or "")
+    trashed = str(extra.get("trashed_name") or "") if project is None else ""
     return {
         "kind": kind,
         "type": event_type,
@@ -193,7 +197,8 @@ def _event(
         "duration": extra["duration"] if "duration" in extra else _seconds_between(started, when),
         "status": status,
         "project_id": project_id,
-        "project_name": project.name if project else str(extra.get("project_name") or ""),
+        "project_name": project.name if project else trashed or str(extra.get("project_name") or ""),
+        "project_trashed": bool(trashed),
         "project_deleted": bool(project_id) and project is None,
         "result": extra.get("result", {}),
         "params": extra.get("params", {}),
@@ -319,7 +324,25 @@ def _job_project_id(job: dict[str, Any]) -> int:
     return int(job.get("project_id") or made or 0)
 
 
-def _job_events(state: AppState, projects: dict[int, Project]) -> list[dict[str, Any]]:
+def _trashed_names(state: AppState) -> dict[int, str]:
+    """The name each project in the Trash keeps, by the id it had (no disk size is added up).
+
+    Args:
+        state: The shared state of the application.
+
+    Returns:
+        ``{project id: name}``; a copy whose file cannot be read (its name is ``#<id>``) is left out.
+    """
+    return {
+        item.project_id: item.name
+        for item in project_trash.list_trash(state.store, sizes=False)
+        if item.name and item.name != f"#{item.project_id}"
+    }
+
+
+def _job_events(
+    state: AppState, projects: dict[int, Project], trashed: dict[int, str]
+) -> list[dict[str, Any]]:
     """Finished jobs of every kind (in memory or in the history on disk), including those of deleted projects.
 
     Trainings are left out: their runs are in the project and outlive the job.
@@ -327,6 +350,7 @@ def _job_events(state: AppState, projects: dict[int, Project]) -> list[dict[str,
     Args:
         state: The shared state of the application.
         projects: The existing projects by id.
+        trashed: The names of the projects in the Trash by id (:func:`_trashed_names`).
 
     Returns:
         The events.
@@ -347,6 +371,7 @@ def _job_events(state: AppState, projects: dict[int, Project]) -> list[dict[str,
             id=job["id"],
             started=job.get("started", ""),
             project_name=job.get("project_name", ""),
+            trashed_name=trashed.get(_job_project_id(job), ""),
         )
         for job in state.job_records()
         if job.get("status") in FINISHED and job.get("kind") != "training"
@@ -412,11 +437,12 @@ def activity_history(
 
     Returns:
         ``{items, total, limit, offset}``; ``total`` counts every event that passes the filters. An event of
-        a deleted project has ``project_deleted`` true and the ``project_name`` its job recorded (empty for
-        a job recorded before the name was kept).
+        a deleted project has ``project_deleted`` true and, as ``project_name``, the name its Trash copy
+        keeps (``project_trashed`` true), else the name its job recorded (empty for a job recorded before the
+        name was kept and a project no longer in the Trash).
     """
     projects = {p.id: p for p in state.store.list()}
-    events = _job_events(state, projects)
+    events = _job_events(state, projects, _trashed_names(state))
     sources = _sources(event_type, status)
     for owner in projects.values():
         if project in (None, owner.id) and any(sources):

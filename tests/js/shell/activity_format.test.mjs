@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const format = await import('../../../src/activelabel/web/static/js/shell/activity_format.js');
 
-setMessages({ 'activity.type_map': 'Map', 'activity.project_deleted': '{id} (deleted)', 'activity.project_deleted_named': '{name} (deleted)', 'activity.result_added': 'added', 'error.sam_unavailable': 'SAM could not run.', 'activity.resumed_restart': 'Resumed after a restart' }, 'en');
+setMessages({ 'activity.type_map': 'Map', 'activity.project_deleted': 'Deleted project', 'activity.project_in_trash': '{name} (in the Trash)', 'activity.project_deleted_named': '{name} (deleted)', 'activity.result_added': 'added', 'error.sam_unavailable': 'SAM could not run.', 'activity.resumed_restart': 'Resumed after a restart' }, 'en');
 
 test('#1624: every queued kind has a translated name and the screen of its work', () => {
   const row = { project_id: 3, project_name: 'Cats' };
@@ -44,7 +44,8 @@ test('a deleted project has no link and says so', () => {
   assert.equal(link.getAttribute('href'), '/projects/4');
   const gone = format.projectCell({ project_id: 4, project_name: '', project_deleted: true });
   assert.equal(gone.tagName, 'SPAN');
-  assert.equal(gone.textContent, '#4 (deleted)');
+  assert.equal(gone.textContent, 'Deleted project', '#4430: never the bare id');
+  assert.equal(format.projectCell({ project_id: 4, project_name: 'Cats', project_deleted: true, project_trashed: true }).textContent, 'Cats (in the Trash)', '#4430: the name the Trash keeps');
   assert.equal(format.projectCell({ project_id: 4, project_name: 'Cats', project_deleted: true }).textContent, 'Cats (deleted)', 'a name kept by the job stays');
   assert.equal(format.projectCell({ project_id: 0 }), '—');
   assert.equal(format.eventName({ type: 'map' }), 'Map');
