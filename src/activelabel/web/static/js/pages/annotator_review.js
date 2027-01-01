@@ -718,7 +718,8 @@ async function switchScope(a, scope) {
 }
 
 /**
- * Keeps what the server saved: the image's predictions and the progress follow it.
+ * Keeps what the server saved: the image's predictions and the progress follow it; the labels on screen follow it only
+ * when no newer save of the labels waits (#4370).
  * @param {any} a The state of the screen.
  * @param {string} id The image.
  * @param {{labels: any[]}} data What the server saved.
@@ -729,7 +730,8 @@ function onSaved(a, id, data) {
   a.failed.delete(id);
   refreshUnsent(a);
   refreshFacets(a);
-  if (a.items[a.at]?.id === id) { a.labels = data.labels; draw(a); showEnd(a, a.items[a.at].pending === 0 && nextPending(a.items, a.at) < 0); }   // an undo at the end of the queue brings a suggestion back
+  // an undo at the end of the queue brings a suggestion back; never over a newer decision still being saved (#4370)
+  if (a.items[a.at]?.id === id && a.session.queued() <= 1) { a.labels = data.labels; draw(a); showEnd(a, a.items[a.at].pending === 0 && nextPending(a.items, a.at) < 0); }
   a.float.setUndo(a.session.canUndo(), a.session.canRedo());
   drawQueue(a);
 }
