@@ -4,10 +4,15 @@ Only the images that are new to the split are distributed. A group (video, near 
 folder or CSV group) that holds images of the previous version takes its new images to the part where most of
 those images are; with the test part locked, new images never go to the test part (those of a group that
 belongs there are left out of the version), so the test part stays the one of the previous version.
+
+A video the previous version cut into segments stays cut (#4439): its new frames follow the segment nearest
+to them (:func:`cut_slots`), and a frame between two segments of parts that a gap separates (the frames the
+gap of the previous version left out) goes to the less protected side and is left out again as gap.
 """
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +27,9 @@ from activelabel.images.manifest import ImageRecord
 
 #: When a group's old images are spread evenly, its new images go to the earliest of these slots.
 SLOT_ORDER = ("train", "val", "test")
+
+#: How protected a slot is against the frames next to it (the gap of a cut video): the folds are trained on.
+GUARD = {"test": 2, "val": 1}
 
 
 @dataclass
@@ -103,8 +111,48 @@ def _slot_rank(slot: str) -> tuple[int, str]:
     return (SLOT_ORDER.index(slot), "") if slot in SLOT_ORDER else (len(SLOT_ORDER), slot.zfill(8))
 
 
+def cut_slots(frames_of: dict[str, list[str]], base: Base) -> tuple[dict[str, str], dict[str, set[str]]]:
+    """The slot of the new frames of the videos the previous version cut, and the frames of their gaps.
+
+    A video is cut when its frames of the previous version are in two slots or more. A new frame between two
+    frames of the same slot, or before the first or after the last one, takes the slot of the nearest of them
+    (the earlier on a tie). A new frame between two slots that a gap separates (val or test against train or
+    the folds, test against val) lies in the gap: it takes the less protected slot and is listed as gap, so
+    the split leaves it out again (as the gap sides of the CL, ``projects/image_records.gap_sides``).
+
+    Args:
+        frames_of: video id -> its candidate frames, in time order.
+        base: the previous version.
+
+    Returns:
+        New frame id -> its slot, and video id -> the new frames in its gaps, for every cut video.
+    """
+    slot_of: dict[str, str] = {}
+    gap: dict[str, set[str]] = {}
+    for video, ids in frames_of.items():
+        old = [n for n, i in enumerate(ids) if i in base.slot_of]
+        if len({base.slot_of[ids[n]] for n in old}) < 2:
+            continue
+        gap[video] = set()
+        for n, i in enumerate(ids):
+            if i in base.slot_of:
+                continue
+            at = bisect_left(old, n)  # the old frames just before and just after
+            sides = [(abs(n - old[k]), base.slot_of[ids[old[k]]]) for k in (at - 1, at) if 0 <= k < len(old)]
+            guards = {GUARD.get(slot, 0) for _, slot in sides}
+            if len(guards) > 1:  # between two parts a gap separates: out again, on the less protected side
+                slot_of[i] = min((slot for _, slot in sides), key=lambda slot: GUARD.get(slot, 0))
+                gap[video].add(i)
+            else:
+                slot_of[i] = min(sides, key=lambda side: side[0])[1]  # the nearest (the earlier on a tie)
+    return slot_of, gap
+
+
 def pin_groups(
-    groups: list[Group], base: Base, classes_of: dict[str, set[str]]
+    groups: list[Group],
+    base: Base,
+    classes_of: dict[str, set[str]],
+    cut: dict[str, str] | None = None,
 ) -> tuple[dict[str, list[Group]], list[Group], list[str]]:
     """Split the groups into those placed by the previous version and those left to distribute.
 
@@ -112,31 +160,31 @@ def pin_groups(
         groups: every group of the split, in candidate order.
         base: the previous version.
         classes_of: image id -> its classes.
+        cut: new frame id -> its slot, for the videos the previous version cut (:func:`cut_slots`).
 
     Returns:
         ``(slot -> pinned groups, free groups, new images left out)``. The old images of a group keep their
-        slots; its new images join the slot of most of them (the earliest of :data:`SLOT_ORDER` on a tie), or
-        are left out when that slot is a locked test part.
+        slots; a new frame of a cut video takes its slot of ``cut``; the other new images join the slot of
+        most of the old ones (the earliest of :data:`SLOT_ORDER` on a tie). A new image is left out when its
+        slot is a locked test part.
     """
+    cut = cut or {}
     pinned: dict[str, list[Group]] = {}
     free: list[Group] = []
     left_out: list[str] = []
     for g in groups:
-        slots = Counter(base.slot_of[i] for i in g.images if i in base.slot_of)
+        slots = Counter(base.slot_of.get(i) or cut[i] for i in g.images if i in base.slot_of or i in cut)
         if not slots:
             free.append(g)
             continue
         target = min(slots.items(), key=lambda kv: (-kv[1], _slot_rank(kv[0])))[0]
-        new = [i for i in g.images if i not in base.slot_of]
-        if new and target == "test" and base.lock_test:
-            left_out += new
-            new = []
         by_slot: dict[str, list[str]] = {}
         for i in g.images:
-            if i in base.slot_of:
-                by_slot.setdefault(base.slot_of[i], []).append(i)
-            elif new:
-                by_slot.setdefault(target, []).append(i)
+            slot = base.slot_of.get(i) or cut.get(i, target)
+            if i not in base.slot_of and slot == "test" and base.lock_test:
+                left_out.append(i)
+            else:
+                by_slot.setdefault(slot, []).append(i)
         for slot, ids in by_slot.items():
             pinned.setdefault(slot, []).append(_group_of(ids, classes_of))
     return pinned, free, left_out
