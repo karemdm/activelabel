@@ -52,7 +52,7 @@ test('exportBlocks: a queued export says its place in the queue and has Cancel, 
   const [block] = exportBlocks(state, m);
   assert.match(block.textContent, /ONNX export queued \(no\. 3 in the queue\)/);
   const cancel = block.querySelector('[data-act="export-cancel-onnx"]');
-  assert.equal(cancel.getAttribute('aria-label'), 'Cancel the ONNX export of model m2');
+  assert.equal(cancel.getAttribute('aria-label'), 'Cancel the ONNX export of m2');
   cancel.click();
   await settle();
   assert.deepEqual(calls[0], ['POST', '/api/projects/5/models/2/export/onnx/cancel']);

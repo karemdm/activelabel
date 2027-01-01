@@ -92,7 +92,7 @@ test('modelsTable: an unfolded model shows its detail under the row; the menu ed
     trigger.click();
     return [...box.querySelectorAll(`tr[data-key="${n}"] [role="menuitem"]`)];
   };
-  assert.equal(box.querySelector('tr[data-key="1"] .md-menu').getAttribute('aria-label'), 'Actions of model m1');
+  assert.equal(box.querySelector('tr[data-key="1"] .md-menu').getAttribute('aria-label'), 'Actions of m1');
   const two = entries(2);
   assert.equal(two.length, 2);
   two[1].click();

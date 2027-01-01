@@ -19,7 +19,7 @@ const IMPACT = { images: 120, annotated: 80, labels: 340, tasks: 1, videos: 0, v
 
 test('the text counts what goes to the trash with the project, with singular and plural, and the size', () => {
   const text = deleteText('Birds', IMPACT);
-  assert.match(text, /"Birds" goes to the Trash with what it holds: 120 images, 340 annotations, 1 task, 2 split versions, 4 training runs, 2 saved models, the FiftyOne dataset\. You can restore it/);
+  assert.match(text, /“Birds” goes to the Trash with what it holds: 120 images, 340 annotations, 1 task, 2 split versions, 4 training runs, 2 saved models, the FiftyOne dataset\. You can restore it/);
   assert.match(text, /its 1\.4 GB on disk are freed only when you delete it for good\. 1 export ready to download is removed\.$/)
   assert.doesNotMatch(text, /Type the project name/, 'the name is typed only to delete for good (#2367)');
   assert.doesNotMatch(text, /video/, 'what is not there is not listed');
@@ -35,7 +35,7 @@ test('a project with an activity running is refused before its name is asked, na
     const done = confirmDeleteProject({ id: 4, name: 'Birds' });
     await wait();
     const dlg = document.querySelector('dialog[open]');
-    assert.match(dlg.textContent, /"Training" is still running/);
+    assert.match(dlg.textContent, /“Training” is still running/);
     assert.equal(dlg.querySelector('input'), null, 'no name to type yet');
     dlg.querySelector('.form-actions button').click();   // Cancel
     assert.equal(await done, false);
@@ -81,7 +81,7 @@ test('a task is refused while an activity runs, naming it, and goes on when the 
     const done = refuseTaskWhileBusy(4);
     await wait();
     const dlg = document.querySelector('dialog[open]');
-    assert.match(dlg.textContent, /"Training" is still running in this project, so the task cannot be deleted/);
+    assert.match(dlg.textContent, /“Training” is still running in this project, so the task cannot be deleted/);
     dlg.querySelector('.form-actions button').click();   // Cancel
     assert.equal(await done, true);
     busy = null;
