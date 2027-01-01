@@ -48,7 +48,7 @@ import { infoRows } from '../cv/annotator/annotator_info.js';
 import { classStamp, forgetShown, historySections } from '../cv/annotator/annotator_history.js';
 import { chipRow, keepFilter, nextFilter, startFilter, stateSaid, statusGroups } from '../cv/annotator/annotator_chips.js';
 import { endNote } from '../cv/annotator/annotator_end.js';
-import { createCheck } from '../cv/annotator/annotator_check.js';
+import { createCheck, undoable } from '../cv/annotator/annotator_check.js';
 import { createFlag } from '../cv/annotator/annotator_flags.js';
 import { createNotes } from '../cv/annotator/annotator_notes.js';
 import { createOrderMenu } from '../cv/annotator/annotator_order.js';
@@ -168,7 +168,7 @@ function build(root, project, queue, scope, back) {
   showShell(project, back);
   if (project.task === 'classification') void readMapped(a, project.id);
   a.order = createOrderMenu({ projectId: project.id, task: project.task, onChange: (user) => (user || (!scope.image && a.at === a.slice.rows[0]) ? go(a, rows(a)[0] ?? a.at) : drawQueue(a)) });   // read at the opening: the first image follows the order unless one was named or another opened (#4075)
-  a.check = createCheck({ projectId: project.id, classes: project.classes, shapes: Boolean(a.shapes), items: () => a.items, current: () => a.items[a.at] ?? null, filter: () => a.filter, queueClass: () => a.queueClass, rows: () => rows(a), setFilter: (f, cls) => setFilter(a, f, cls), restart: () => { a.slice = NEW_SLICE; a.end.hide(); }, go: (at) => go(a, at), end: (note) => showEnd(a, note), redraw: () => drawQueue(a), unsaved: () => a.session.unsaved(), flush: () => a.shapes?.flush?.() });   // Check labels (#4077)
+  a.check = createCheck({ projectId: project.id, classes: project.classes, shapes: Boolean(a.shapes), items: () => a.items, current: () => a.items[a.at] ?? null, filter: () => a.filter, queueClass: () => a.queueClass, rows: () => rows(a), setFilter: (f, cls) => setFilter(a, f, cls), restart: () => { a.slice = NEW_SLICE; a.end.hide(); }, go: (at) => go(a, at), end: (note) => showEnd(a, note), redraw: () => drawQueue(a), unsaved: () => a.session.unsaved(), flush: () => a.shapes?.flush?.(), depth: () => a.session.depth(), undoable: () => a.float?.setUndo(undoable(a), a.session.canRedo()) });   // Check labels (#4077)
   a.flag = createFlag({ projectId: project.id, current: () => a.items[a.at] ?? null, redraw: () => drawQueue(a) });   // Flag for review (#4078)
   a.chips = chipRow({ label: t('annotator.status'), onFilter: (f) => setFilter(a, f), extra: el('span', { class: 'annot-chip-extra' }, a.order.element, a.check.button) });
   a.top.element.append(a.chips.element, a.check.element);   // the bar of Check labels under the chips, above the work area (#4077)
@@ -795,7 +795,7 @@ function onSaved(a, id, data) {
   refreshUnsent(a);
   refreshPending(a);
   if (a.items[a.at]?.id === id && a.session.queued() <= 1) showLabels(a, a.items[a.at], data.labels); // not over a newer change still being saved
-  a.float.setUndo(a.session.canUndo(), a.session.canRedo());
+  a.float.setUndo(undoable(a), a.session.canRedo());
   drawQueue(a);
 }
 
@@ -875,9 +875,9 @@ function showStaged(a, labels, selected) {
  */
 export async function travel(a, way, show = go) {
   a.shapes?.flush();
-  if (way === 'undo' && a.copy?.drop()) return;   // a copy not kept yet: Undo takes it all back, nothing was saved (#4080)
+  if (way === 'undo' && (a.copy?.drop() || a.check?.undoLast())) return;   // a copy not kept yet (#4080) or a check of the labels (#4077) is undone in its turn
   const id = way === 'undo' ? await a.session.undo() : await a.session.redo();
-  a.float.setUndo(a.session.canUndo(), a.session.canRedo());   // the save reported before the change moved to the other list
+  a.float.setUndo(undoable(a), a.session.canRedo());   // the save reported before the change moved to the other list
   if (!id) return;
   const at = a.items.findIndex((i) => i.id === id);
   if (at >= 0 && at !== a.at) show(a, at);

@@ -4,8 +4,9 @@
  * the status chips says how many wait ("Check labels (80)"); pressed, the queue keeps those images (the filter `check`,
  * all of them or one class) and a bar above the work area says how far the walk got ("12 of 80 checked"), with
  * Confirm (C), Stop checking and a "?" on the keys. C checks the labels on screen, the image leaves the walk and the
- * next one opens; "Checked: Rose." offers Undo. Changing a label takes its check off (the server keeps the revision
- * that was checked). A check never changes what a model learns or measures. */
+ * next one opens; "Checked: Rose." offers Undo, and Ctrl+Z takes the check back in its turn among the changes of the
+ * labels, as in Continuous Learning. Changing a label takes its check off (the server keeps the revision that was
+ * checked); it never checks the image by itself. A check never changes what a model learns or measures. */
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
@@ -15,6 +16,13 @@ import { waitsCheck } from './annotator_queue.js';
 
 /** How long the message of a check offers Undo (ms), as the answers of the review. */
 export const UNDO_MS = 6000;
+
+/**
+ * Whether Undo of the annotator has something to take back: a change of the labels, or a check of them.
+ * @param {any} a The state of the annotator (its session and its walk of Check labels).
+ * @returns {boolean} True when it has.
+ */
+export const undoable = (a) => a.session.canUndo() || Boolean(a.check?.canUndo());
 
 /** The value of the choice "every annotated image" in the select of the bar. */
 const ALL = 'all';
@@ -41,17 +49,21 @@ const SETTLE_STEP_MS = 100;
  * @property {() => void} redraw Draws the queue again.
  * @property {() => boolean} unsaved Whether a change is still on its way to the server.
  * @property {() => void} [flush] Sends the change being made.
+ * @property {() => number} [depth] How many changes of the labels Undo can take back now (a check keeps its turn).
+ * @property {() => void} [undoable] Told when a check can or can no longer be undone (the Undo button follows).
  */
 
 /**
  * Makes the button and the bar of Check labels.
  * @param {CheckScreen} o What the screen gives.
  * @returns {{button: HTMLElement, element: HTMLElement, paint: () => void, confirm: () => Promise<void>,
- *   bindings: import('../../shell/hotkeys.js').Binding[], waiting: () => number}} The button (at the end of the chips),
- *   the bar (above the work area), the redraw (after each change of the queue), Confirm, the key C and the count.
+ *   bindings: import('../../shell/hotkeys.js').Binding[], waiting: () => number, canUndo: () => boolean,
+ *   undoLast: () => boolean}} The button (at the end of the chips), the bar (above the work area), the redraw (after
+ *   each change of the queue), Confirm, the key C, the count, and Ctrl+Z: whether the last change is a check and the
+ *   undo of it (true when it took it back).
  */
 export function createCheck(o) {
-  const c = /** @type {any} */ ({ o, done: 0, saving: false });
+  const c = /** @type {any} */ ({ o, done: 0, saving: false, past: [] });
   c.openText = el('span');
   c.button = el('button', { type: 'button', class: 'btn small annot-check-open', 'aria-pressed': 'false', onclick: () => toggle(c) }, icon('check', 16), c.openText);
   c.title = el('h2', { class: 'annot-check-title', id: 'annot-check-title' });
@@ -72,7 +84,7 @@ export function createCheck(o) {
     el('div', { class: 'annot-check-count' }, c.progress, el('span', { class: 'annot-check-bar', 'aria-hidden': 'true' }, c.fill)),
     el('div', { class: 'annot-check-actions' }, c.confirm, c.stop, more));
   const binding = { id: 'annotator.check_confirm', codes: ['KeyC'], label: 'C', when: () => o.filter() === 'check', description: () => t(o.shapes ? 'annotator.check_key_shapes' : 'annotator.check_key_class'), handler: () => { void confirm(c); } };
-  return { button: c.button, element: c.element, paint: () => paint(c), confirm: () => confirm(c), bindings: [binding], waiting: () => waiting(c) };
+  return { button: c.button, element: c.element, paint: () => paint(c), confirm: () => confirm(c), bindings: [binding], waiting: () => waiting(c), canUndo: () => lastCheck(c) !== null, undoLast: () => undoLast(c) };
 }
 
 /**
@@ -215,8 +227,34 @@ async function confirm(c) {
   }
   c.done += 1;
   const place = c.o.rows().indexOf(c.o.items().indexOf(item));
+  c.past.push({ item, place, depth: c.o.depth?.() ?? 0 });
   reopen(c, place);
   sayChecked(c, item, place);
+  c.o.undoable?.();
+}
+
+/**
+ * The check Ctrl+Z takes back now: the last one, when no change of the labels came after it.
+ * @param {any} c The state of the walk.
+ * @returns {{item: any, place: number, depth: number}|null} The check, or null when Undo goes to the labels.
+ */
+function lastCheck(c) {
+  while (c.past.length && c.past.at(-1).depth > (c.o.depth?.() ?? 0)) c.past.pop();   // the changes it came after were undone
+  const last = c.past.at(-1);
+  return last && last.depth === (c.o.depth?.() ?? 0) ? last : null;
+}
+
+/**
+ * Ctrl+Z: the last check is taken back when it is the last change, with its message closed.
+ * @param {any} c The state of the walk.
+ * @returns {boolean} Whether a check was taken back (else Undo goes to the labels).
+ */
+function undoLast(c) {
+  const last = lastCheck(c);
+  if (!last) return false;
+  closeToastsWith('[data-act="undo-check"]');
+  void undo(c, last.item, last.place);
+  return true;
 }
 
 /**
@@ -240,6 +278,8 @@ function sayChecked(c, item, place) {
  * @returns {Promise<void>} Resolves when the server answered.
  */
 async function undo(c, item, place) {
+  c.past = c.past.filter((/** @type {any} */ check) => check.item !== item);
+  c.o.undoable?.();
   try {
     await api('POST', `/projects/${c.o.projectId}/checked/remove`, { json: { ids: [item.id] } });
   } catch (err) {

@@ -50,6 +50,7 @@ import { api } from '../../shell/api.js';
  *   queued: () => number,
  *   canUndo: () => boolean,
  *   canRedo: () => boolean,
+ *   depth: () => number,
  * }} `read`: the labels of an image (from the server once, or `again`); `save`: writes the labels of an image and
  *   says whether it worked (`annotated` false with no labels: back to "not annotated", #3522; `complete` true:
  *   finished, false: in progress, left out: as it was, #3563); `undo`/`redo`: put back the labels before/after the last change and give its image
@@ -58,7 +59,8 @@ import { api } from '../../shell/api.js';
  *   reads the image as it is saved; `cached`: what was read or saved of an image (null when not read yet, #4245); `unsaved`: whether something is waiting, failed or refused; `leave`: the page goes,
  *   the next saves are sent so that they finish without it; `forget`: drops what was read, so the next
  *   read asks the server (labels were written by something else, as the suggestions of the neighbors); `queued`: how many saves are
- *   waiting or running (the one that just finished still counts in `onSaved`).
+ *   waiting or running (the one that just finished still counts in `onSaved`); `depth`: how many changes Undo can take
+ *   back (a check of the labels keeps its turn among them, #4077).
  */
 export function createSession({ projectId, call = api, onState = () => {}, onSaved = () => {} }) {
   const s = {
@@ -90,6 +92,7 @@ export function createSession({ projectId, call = api, onState = () => {}, onSav
     queued: () => s.queued,
     canUndo: () => s.past.length > 0,
     canRedo: () => s.future.length > 0,
+    depth: () => s.past.length,
   };
 }
 

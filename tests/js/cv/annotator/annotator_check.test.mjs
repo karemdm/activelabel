@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { createCheck, UNDO_MS } = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_check.js');
+const { createCheck, undoable, UNDO_MS } = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_check.js');
 const { visibleRows } = await import('../../../../src/activelabel/web/static/js/cv/annotator/annotator_queue.js');
 setMessages({
   'annotator.check_open': 'Check labels', 'annotator.check_open_count': 'Check labels ({number})', 'annotator.check_open_help': 'A second look.',
@@ -113,4 +113,49 @@ test('#4077: a class chosen in the bar walks only that class', () => {
   which.dispatchEvent(new window.Event('change'));
   assert.equal(s.cls, 'tulip');
   assert.deepEqual(s.o.rows(), [2]);
+});
+
+test('#4077: Ctrl+Z takes the last check back in its turn: not while a change of the labels came after it', async () => {
+  const s = screen();
+  let depth = 3;
+  const told = [];
+  s.o.depth = () => depth;
+  s.o.undoable = () => told.push(check.canUndo());
+  const check = createCheck(s.o);
+  check.button.click();
+  assert.equal(check.canUndo(), false, 'nothing checked yet: Undo goes to the labels');
+  await check.confirm();
+  assert.equal(check.canUndo(), true);
+  assert.deepEqual(told, [true], 'the Undo button follows');
+  depth = 4;   // a label changed after the check
+  assert.equal(check.undoLast(), false, 'that change is undone first');
+  depth = 3;
+  assert.equal(check.undoLast(), true);
+  assert.equal(document.querySelector('[data-act="undo-check"]'), null, 'its message is closed');
+  await tick();
+  await tick();
+  assert.deepEqual(s.calls.at(-1), ['/api/projects/7/checked/remove', { ids: ['a'] }]);
+  assert.equal(s.items[0].checked_at, null);
+  assert.equal(s.at, 0, 'the image undone opens again');
+  assert.equal(check.canUndo(), false, 'taken back once');
+  assert.equal(check.undoLast(), false);
+});
+
+test('#4077: a check whose earlier changes were undone is no longer in the way of Undo', async () => {
+  const s = screen();
+  let depth = 2;
+  s.o.depth = () => depth;
+  const check = createCheck(s.o);
+  check.button.click();
+  await check.confirm();
+  depth = 1;   // an older change was undone by another way
+  assert.equal(check.canUndo(), false);
+  assert.equal(check.undoLast(), false);
+});
+
+test('#4077: the Undo button of the annotator works for a change of the labels or a check of them', () => {
+  const session = (can) => ({ canUndo: () => can });
+  assert.equal(undoable({ session: session(false) }), false);
+  assert.equal(undoable({ session: session(true) }), true);
+  assert.equal(undoable({ session: session(false), check: { canUndo: () => true } }), true);
 });
