@@ -9,6 +9,7 @@ from runner_cases import (  # noqa: F401  (pytest fixtures)
     composite,
     detection_version,
     record_progress,
+    resumable,
 )
 from training_fakes import finished, tmp_dirs, wait_for
 
@@ -348,3 +349,49 @@ def test_replicas_keep_the_best_seed_and_summarise_every_seed(setup):
         accuracy["n"] == 3 and accuracy["mean"] == pytest.approx(0.6) and accuracy["sd"] == pytest.approx(0.0)
     )
     assert (store.path(n) / "best.pt").exists() and not list(store.path(n).glob("c*/*.pt"))
+
+
+def _grid_with_a_failed_then_a_cut_child(state, runner):
+    """A grid of two trainings as a restart leaves it: c1 failed with an error, c2 cut after its epoch 2."""
+    store = RunStore(state.store.dir(1))
+    n = composite(state, mode="grid", grid={"score": [0.3, 0.9]})
+    runner.enqueue(1, n)
+    assert wait_for(finished(store, n))["status"] == "done"
+    c2 = store.path(n) / "c2"
+    (c2 / "last.pt").write_text(json.dumps({"epoch": 2}))
+    rows = (c2 / "metrics.jsonl").read_text().splitlines()
+    (c2 / "metrics.jsonl").write_text("\n".join(rows[:2]) + "\n")
+    store.update_child(n, 0, status="failed", error="boom", error_code="worker_failed")
+    store.update_child(n, 1, status="running", checkpoint_epoch=2, epoch=2, finished=None)
+    store.update(n, status="running")
+    return store, n
+
+
+def _epochs_of(store, n, cid):
+    rows = (store.path(n) / cid / "metrics.jsonl").read_text().splitlines()
+    return [json.loads(r)["epoch"] for r in rows]
+
+
+def test_a_resumed_grid_keeps_the_checkpoint_of_the_cut_child_while_another_trains(resumable):
+    """#4310: c1 trains again first; the last.pt of the cut c2 stays, so c2 goes on from its epoch 2."""
+    _, state, runner = resumable
+    store, n = _grid_with_a_failed_then_a_cut_child(state, runner)
+    runner.recover({}, auto=True)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done", run
+    assert [c["status"] for c in run["children"]] == ["done", "done"]
+    assert "resumed after epoch 2" in (store.path(n) / "log.txt").read_text()
+    assert _epochs_of(store, n, "c2") == [1, 2, 3]
+
+
+def test_a_cut_child_that_starts_anew_drops_its_old_epochs(resumable):
+    """#4310: without its last.pt the cut child trains from the start, with no line of the old training."""
+    _, state, runner = resumable
+    store, n = _grid_with_a_failed_then_a_cut_child(state, runner)
+    (store.path(n) / "c2" / "last.pt").unlink()
+    (store.path(n) / "c1" / "metrics.jsonl").write_text('{"epoch": 1}\n')
+    runner.recover({}, auto=True)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done", run
+    assert _epochs_of(store, n, "c1") == [1, 2, 3] and _epochs_of(store, n, "c2") == [1, 2, 3]
+    assert run["children"][1]["checkpoint_epoch"] == 3

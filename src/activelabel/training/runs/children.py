@@ -196,7 +196,7 @@ class ChildRuns(WorkerTraining):
                 store.update_child(number, i, status=DONE, finished=now())
             finally:
                 clock.ended(planned[i])
-            self._keep_best_weights(store, number, metric, n_folds)
+            self._keep_best_weights(store, number, metric, n_folds, i)
         self._finish_children(store, number, metric, n_folds)
 
     def _cancel_rest(self, store: RunStore, number: int, index: int, metric: str, n_folds: int) -> None:
@@ -253,8 +253,11 @@ class ChildRuns(WorkerTraining):
         spec = build_spec(
             self._project_dir(project_id), child, model, store.path(number) / cid, version, device
         )
-        if _goes_on(entry, store.path(number) / cid, spec["digest"]):
+        goes_on = _goes_on(entry, store.path(number) / cid, spec["digest"])
+        if goes_on:
             spec["resume"] = True  # cut by a restart: it goes on from its checkpoint (#3436)
+        else:  # it trains from the start: nothing of an earlier training of it stays (#4310)
+            (store.path(number) / cid / "metrics.jsonl").unlink(missing_ok=True)
         spec_dir = tmp / cid
         spec_dir.mkdir(parents=True, exist_ok=True)
         spec = tiling.cut(spec, spec_dir / "tiles", progress.check)
@@ -277,6 +280,7 @@ class ChildRuns(WorkerTraining):
             augmentations=spec["augmentations"],
             resize=spec["params"]["resize"],
             **({"tiling": spec["tiling"]} if "tiling" in spec else {}),
+            **({} if goes_on else {"checkpoint_epoch": None, "best": None, "epoch": 0}),
         )
         return spec_file, spec
 
@@ -374,17 +378,24 @@ class ChildRuns(WorkerTraining):
                 for weights in (run_dir / entry["id"]).glob("*.pt"):
                     weights.unlink(missing_ok=True)
 
-    def _keep_best_weights(self, store: RunStore, number: int, metric: str, n_folds: int) -> None:
+    def _keep_best_weights(self, store: RunStore, number: int, metric: str, n_folds: int, index: int) -> None:
         """After a child: keep the weights of the best child so far and of the combination in progress.
+
+        The children still to train that a restart cut keep theirs too: they go on from their ``last.pt``
+        (#4310), even when their combination counts as closed because the cut marked them failed.
 
         Args:
             store: runs of the project.
             number: number of the run.
             metric: selection metric.
             n_folds: folds per combination.
+            index: position of the child that just ended (the ones after it are still to train).
         """
         entries, _, summary = self._rank_so_far(store, number, metric, n_folds)
         keep = {row_id for row in summary["ranking"] if not row["closed"] for row_id in row["children"]}
+        keep |= {
+            e["id"] for e in entries[index + 1 :] if e.get("status") != DONE and e.get("checkpoint_epoch")
+        }
         if summary["best_child"] is not None:
             keep.add(summary["best_child"])
         self._drop_weights(store.path(number), entries, keep)
