@@ -34,7 +34,7 @@ import { createSplitter } from '../cv/annotator/side_splitter.js';
 import { createViewKeys } from '../cv/annotator/view_keys.js';
 import { createKeyDraw, drawHelp } from '../cv/annotator/shapes/key_draw.js';
 import { classColour } from '../cv/common/class_colors.js';
-import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, grownSlice, keeps, listPath, placeFor, progressOf, queueCounts, queueScope, rowFor, stepTo, validAddress, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { ANNOTATOR_TYPES, backPath, classCounts, classLabels, classOf, confirmedClasses, FIRST_PAGE, grownSlice, isLabelled, keeps, listPath, placeFor, progressOf, queueCounts, queueScope, rowFor, stepTo, validAddress, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
 import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
 import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
 import { createSession } from '../cv/annotator/annotator_session.js';
@@ -58,6 +58,7 @@ import { drawShapes, mergeNow, pressEye, removeSelected, selectRow } from '../cv
 import { DELETE_LIST, followSelection, shapeHelp, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 import { addPoints, addPolygons, addShapes, addTools, pickTool } from '../cv/annotator/annotator_layers.js';
 import { createShapeCopy } from '../cv/annotator/shapes/shape_copy.js';
+import { createFrameRuler } from '../cv/annotator/frame_ruler.js';
 import { createGeometryStrip } from '../cv/annotator/shapes/geometry_strip.js';
 import { geometryIssues, projectLimits } from '../cv/annotator/shapes/geometry_checks.js';
 
@@ -168,6 +169,7 @@ function build(root, project, queue, scope, back) {
   a.copy = a.shapes ? createShapeCopy({ items: () => a.items, at: () => a.at, item: () => a.items[a.at] ?? null, loaded: () => a.loaded === a.items[a.at]?.id, read: (id) => a.session.read(id), shapes: a.shapes, show: (labels, selected) => showStaged(a, labels, selected), warn: (text) => toast(text, 'info'), announce: (text) => { a.announce.textContent = text; } }) : null;   // Copy previous (#4080)
   a.geo = a.shapes && ['detection', 'segmentation'].includes(project.task) ? createGeometryStrip({ projectId: project.id, shapes: a.shapes, canvas: a.canvas, limits: () => projectLimits(a.project) }) : null;   // geometry checks, with the limits of the settings (#4079)
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, copy: a.copy?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: a.shapes.removePose ? (a.shapes.insertVertex ? 'polygon' : 'pose') : undefined, merge: a.canMerge ? () => { mergeNow(a); } : undefined } : undefined, clear: a.shapes ? undefined : () => clearClass(a), fill: a.shapes && project.task !== 'keypoints' ? () => a.view?.stepFill() : undefined });
+  a.frames = createFrameRuler({ list: () => (narrowed(a) ? rows(a).map((at) => a.items[at]) : a.items), current: () => a.items[a.at] ?? null, labelled: isLabelled, open: (id) => go(a, a.items.findIndex((i) => i.id === id)) });   // the frame ruler of a frame of a video (#4296)
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden(), onDuplicate: (place) => { a.shapes.select(place); a.shapes.duplicate(); }, boxes: project.task === 'detection' }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
   const onAdvance = (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on; Mark as complete does
@@ -180,7 +182,7 @@ function build(root, project, queue, scope, back) {
   a.state = withInfo(a, stateStrip({ classification: !a.shapes }));   // not live: the announcement of the image says its class (#2061); a class picked is the label, so no Mark as complete
   a.complete = a.shapes ? completeButton(() => complete(a)) : null;
   a.end = endNote({ back, onTodo: () => showTodo(a), nextJob: () => a.top.nextJob() });   // the end of the list says what is left, as Continuous Learning
-  const stage = stageSection({ head: [a.meta, a.options?.element ?? null, a.tune?.badge ?? null, a.top.saveGroup], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.announce, a.shapes?.notice ?? null, a.end.element], checks: a.geo?.element ?? null, hint: a.shapes?.status ?? null, bar: [a.float.element, a.complete?.element ?? null] });
+  const stage = stageSection({ head: [a.meta, a.options?.element ?? null, a.tune?.badge ?? null, a.top.saveGroup], strip: a.state.element, rail: a.tools?.element, canvas: [a.canvas.element, a.tune?.element ?? null, a.announce, a.shapes?.notice ?? null, a.end.element], checks: a.geo?.element ?? null, hint: a.shapes?.status ?? null, bar: [a.frames.element, a.float.element, a.complete?.element ?? null] });
   const body = el('div', { class: 'annot-body' });   // the <main> is the page of the shell
   a.splitter = createSplitter({ layout: body });
   fill(body, a.queue.element, stage, a.splitter.element, a.panel.element);
@@ -477,6 +479,7 @@ function drawQueue(a) {
   a.place = { ...now, list: listName(a, now) };
   if (a.items[a.at]) showImageName(a.meta, a.items[a.at], a.place);
   drawInfo(a);
+  a.frames?.show();
   a.picker.setCounts(classCounts(a.items));
 }
 
@@ -831,6 +834,7 @@ function annotatorKeys(a) {
     ...a.check.bindings,
     ...a.flag.bindings,
     ...a.notes.bindings,
+    ...a.frames.bindings,   // , and . open the previous and the next frame of the same video (#4296)
     ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }] : []),
     ...(a.brush ? [{ id: 'shapes.holes', codes: ['KeyF'], shift: true, label: '⇧F', description: () => t('shapes.key_holes'), handler: () => { a.brush.fillHoles(); } }] : []),
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),

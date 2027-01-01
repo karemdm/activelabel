@@ -132,7 +132,8 @@ def get_review(
 
     Returns:
         ``{items, total, offset, models, origins, suggested, scores, classes, task}``: ``items`` are ``{id,
-        name, width, height, pending}`` in the order of the scope (``pending``: the predictions that
+        name, width, height, pending}`` (plus ``video``, ``frame`` and ``time`` for a frame of a video, #4296)
+        in the order of the scope (``pending``: the predictions that
         wait), ``total`` the images of the whole queue, ``models`` the models that made their
         predictions and ``scores`` the :func:`activelabel.annotations.review.score_summary` of the
         whole queue (both empty after the first page), ``suggested`` where the threshold of the
@@ -170,6 +171,8 @@ def get_review(
     for item in queue[offset : offset + limit]:
         record = records[item["id"]]
         page.append({**item, "name": record.name, "width": record.width, "height": record.height})
+        if record.video:  # a frame of a video: the frame ruler of the review places it (#4296)
+            page[-1].update(video=record.video, frame=record.frame, time=record.time)
     return {
         "items": page,
         "total": len(queue),

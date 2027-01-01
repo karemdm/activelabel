@@ -199,6 +199,17 @@ body:has(.annot[data-full]) .app { padding-left: 0; }
 .annot-state-class { padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--text-primary); font-weight: 600; }   /* the class of a classification image, as a chip */
 .annot-toolbar > .annot-float { flex: 1 1 auto; min-width: 0; }   /* the gaps between its groups shrink first, so the row stays one line (#4082) */
 .annot-complete { flex: none; margin-inline-start: auto; }
+/* the frame ruler of a frame of a video (#4296, as label.css of Continuous Learning): a line of its own above the
+   buttons, the frame and its place in the list, then a mark per frame of the video in the list (filled when
+   annotated, the one on screen taller) */
+.annot-toolbar > .frame-ruler { order: -1; flex: 1 0 100%; display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.annot-toolbar > .frame-ruler[hidden] { display: none; }
+.frame-ruler-text { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.frame-ruler-track { flex: 1 1 6rem; display: flex; align-items: center; gap: 1px; min-width: 0; height: var(--control-h-sm); cursor: pointer; }
+.frame-ruler-cell { flex: 1 1 0; min-width: 1px; height: 8px; border-radius: 1px; background: var(--border-control); }
+.frame-ruler-cell[data-state="some"] { background: color-mix(in srgb, var(--accent) 50%, var(--border-control)); }
+.frame-ruler-cell[data-state="done"] { background: var(--accent); }
+.frame-ruler-cell[data-current="true"] { height: 20px; background: var(--text-primary); }
 .annot-complete-short { display: none; }
 .annot-toolbar { container-type: inline-size; }
 /* as in Continuous Learning, the row stays one line and Mark as complete keeps a word (#4082): under 1000 px the Fill

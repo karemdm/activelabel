@@ -60,6 +60,19 @@ def test_the_queue_lists_the_images_with_predictions(tmp_path):
     assert client.get("/api/projects/1/review?task=9").status_code == 404
 
 
+def test_4296_an_image_of_the_queue_that_is_a_frame_of_a_video_says_its_video_frame_and_time(tmp_path):
+    client, state, ids = setup(tmp_path)
+    manifest = state.manifest(1)
+    records = manifest.load()
+    records[ids[0]].video, records[ids[0]].frame, records[ids[0]].time = "v1", 30, 1.5
+    manifest.save(records)
+    put(client, ids[0], [guess("cat", 0.9)])
+    put(client, ids[1], [guess("dog", 0.8)])
+    items = {i["id"]: i for i in client.get("/api/projects/1/review").json()["items"]}
+    assert (items[ids[0]]["video"], items[ids[0]]["frame"], items[ids[0]]["time"]) == ("v1", 30, 1.5)
+    assert "video" not in items[ids[1]]  # a photo has no frame
+
+
 def test_accept_above_clears_model_and_score_and_the_queue_shrinks(tmp_path):
     client, _state, ids = setup(tmp_path)
     put(client, ids[0], [guess("cat", 0.9)])

@@ -118,6 +118,33 @@ test('#1419: a number key saves the class through PUT with the revision, the pro
   screen.keys.destroy();
 });
 
+test('#4296: the frame ruler shows over the buttons for a frame of a video, and , and . open the previous and the next frame of that video', async () => {
+  localStorage.setItem(ADVANCE_KEY, 'off');
+  const frames = [{ ...ITEMS[0], video: 'v1', frame: 0, time: 0 }, ITEMS[1], { ...ITEMS[2], video: 'v1', frame: 10, time: 0.4 }];
+  serve(undefined, frames);
+  const before = location.href;
+  history.replaceState(null, '', '/projects/5/annotate?task=2&job=1&filter=all');
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  const ruler = root.querySelector('.annot-toolbar > .frame-ruler');
+  assert.equal(ruler.hidden, false);
+  assert.equal(ruler.querySelectorAll('.frame-ruler-cell').length, 2, 'one mark per frame of the video; the photo has none');
+  assert.ok(screen.keys.list().some((line) => line.label === ', / .'), 'the help lists the keys');
+  press('Period', { key: '.' });
+  await settle();
+  assert.match(location.search, /image=c/, '. skips the image that is not a frame of the video');
+  press('Comma', { key: ',' });
+  await settle();
+  assert.match(location.search, /image=a/);
+  press('ArrowRight');
+  await settle();
+  assert.equal(ruler.hidden, true, 'an image that is not a frame of a video has no ruler');
+  screen.keys.destroy();
+  localStorage.removeItem(ADVANCE_KEY);
+  history.replaceState(null, '', before);
+});
+
 test('#3418: in classification the trash of the bar and Delete take the class off the image, and Undo puts it back', async () => {
   localStorage.setItem(ADVANCE_KEY, 'off');
   const server = serve(undefined, ITEMS.map((i) => (i.id === 'a' ? { ...i, classes: ['cat'], labels: 1 } : i)));
