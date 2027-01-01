@@ -11,7 +11,7 @@ const { setMessages } = await import('../../../../src/activelabel/web/static/js/
 const { mountLimitCounts } = await import('../../../../src/activelabel/web/static/js/cv/curation/limit_counts.js');
 const { limitField } = await import('../../../../src/activelabel/web/static/js/cv/curation/limit_field.js');
 
-setMessages({ 'cur.limit_count_one': 'Finds {n} image', 'cur.limit_count_other': 'Finds {n} images', 'cur.limit_needs_map': 'Compute the similarity map first', 'threshold.dark': 'Dark' }, 'en');
+setMessages({ 'cur.limit_count_one': 'Finds {n} image', 'cur.limit_count_other': 'Finds {n} images', 'cur.limit_needs_map': 'Compute the similarity map first', 'threshold.dark': 'Dark', 'cur.slider_count_one': '{limit} {value}: {n} image', 'cur.slider_count_other': '{limit} {value}: {n} images' }, 'en');
 
 test('#1333: a count line sits under each limit and follows the value half a second after the last change', async () => {
   const real = globalThis.fetch;
@@ -94,6 +94,41 @@ test('#4187: a value outside its range is not asked, its line is blank and the o
     await until(() => form.querySelector('[data-limit-count="dark"]').textContent === 'Finds 4 images', { message: 'the valid line is counted' });
     assert.equal(form.querySelector('[data-limit-count="blur_relative"]').textContent, '');
     assert.equal(form.querySelector('input[name="blur_relative"]').getAttribute('aria-invalid'), 'true');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('a failed read blanks the lines, a slider without its label or output reads as a plain count, and a form without fields asks nothing', async () => {
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    if (asked.length === 1) return { ok: false, status: 400, text: async () => JSON.stringify({ message: 'no' }) };
+    return { ok: true, status: 200, text: async () => JSON.stringify({ dark: 2, width: 1 }) };
+  };
+  try {
+    const empty = document.createElement('form');
+    mountLimitCounts(empty, 6);
+    const orphan = document.createElement('form');
+    orphan.innerHTML = '<input name="x" value="1">';
+    mountLimitCounts(orphan, 6);
+    assert.equal(asked.length, 0, 'no fields, no request');
+    const form = document.createElement('form');
+    form.append(limitField('dark', 40));
+    const bare = document.createElement('div');
+    bare.className = 'field';
+    bare.innerHTML = '<input name="width" type="range" value="3"><output>3</output>';
+    form.append(bare);
+    mountLimitCounts(form, 6);
+    await until(() => asked.length === 1, { message: 'the first read fails' });
+    await pause(50);
+    assert.equal(form.querySelector('[data-limit-count="dark"]').textContent, '');
+    form.dispatchEvent(new window.Event('input'));
+    await until(() => asked.length === 2, { message: 'read again after the change' });
+    await until(() => form.querySelector('[data-limit-count="width"]').textContent !== '', { message: 'counted' });
+    assert.equal(form.querySelector('[data-limit-count="width"]').textContent, 'width 3: 1 image', 'no label: the name of the limit');
+    assert.equal(form.querySelector('[data-limit-count="dark"]').textContent, 'Finds 2 images');
   } finally {
     globalThis.fetch = real;
   }
