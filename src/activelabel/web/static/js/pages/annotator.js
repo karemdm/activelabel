@@ -56,7 +56,7 @@ import { createOrderMenu } from '../cv/annotator/annotator_order.js';
 import { restoreScope } from '../cv/annotator/annotator_scope.js';
 import { imageFileUrl, imageThumbUrl } from '../cv/common/image_urls.js';
 import { isPrediction } from '../cv/common/labels.js';
-import { drawShapes, mergeNow, pressEye, removeSelected, selectRow } from '../cv/annotator/annotator_shapes.js';
+import { drawShapes, mergeNow, pressEye, removeSelected, selectRow, splitNow } from '../cv/annotator/annotator_shapes.js';
 import { DELETE_LIST, followSelection, shapeHelp, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 import { addPoints, addPolygons, addShapes, addTools, pickTool } from '../cv/annotator/annotator_layers.js';
 import { createShapeCopy } from '../cv/annotator/shapes/shape_copy.js';
@@ -896,7 +896,7 @@ function annotatorKeys(a) {
     ...a.flag.bindings,
     ...a.notes.bindings,
     ...a.frames.bindings,   // , and . open the previous and the next frame of the same video (#4296)
-    ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }] : []),
+    ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }, { id: 'shapes.split', codes: ['KeyJ'], shift: true, label: 'Shift + J', description: () => t('shapes.key_split'), handler: () => { splitNow(a); } }] : []),   // Split as in Continuous Learning (#4469)
     ...(a.brush ? [{ id: 'shapes.holes', codes: ['KeyF'], shift: true, label: 'Shift + F', description: () => t('shapes.key_holes'), handler: () => { a.brush.fillHoles(); } }] : []),
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),
     ...(a.shapes ? [{ id: 'annotator.names', codes: ['KeyL'], label: 'L', description: () => t('annotator.key_names'), handler: () => toggleNames(a) }] : []),

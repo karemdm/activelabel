@@ -1,9 +1,9 @@
 // @ts-check
 /* The Shapes tab of the annotator and what follows a shape selected (pages/annotator.js wires it): the rows of the
  * shapes of the image, the eye of a row, the attributes of the selected shape, the class list showing the class the
- * next shape gets (#4087, as the Label side panel of Continuous Learning), merging and deleting. */
+ * next shape gets (#4087, as the Label side panel of Continuous Learning), merging, splitting, cleaning up and deleting. */
 import { el } from '../../shell/dom.js';
-import { t } from '../../shell/i18n.js';
+import { t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { classColour } from '../common/class_colors.js';
 import { imageState } from './annotator_complete.js';
@@ -11,6 +11,8 @@ import { shapeRows } from './shape_list.js';
 import { attributeForm, withAttribute } from './shape_attributes.js';
 import { samApi } from './shapes/sam_api.js';
 import { mergeSelected } from './shapes/polygon_merge.js';
+import { openCleanUp } from './shapes/polygon_clean.js';
+import { canSplit, cleanTargets, withSplit } from './shapes/polygon_pieces.js';
 
 /**
  * The class a new shape gets: the one picked last, else the first of the project.
@@ -31,6 +33,7 @@ export function drawShapes(a) {
   const item = a.items[a.at];
   a.float?.setSelection(a.shapes.selected() !== null && a.shapes.editable());
   a.float?.setMerge((a.shapes.selection?.().length ?? 0) > 1 && a.shapes.editable());
+  if (a.pieces) a.options?.setPieces(piecesShown(a));
   const rows = shapeRows(a.project.task, a.shapes.labels(), item?.width ? item : null);
   a.hide.sync(`${item?.id ?? ''}|${a.shapes.labels().length}`, rows);   // another image or a shape added or removed: every shape shown again
   a.list.update(rows, a.shapes.selected(), { hidden: a.hide.places(), all: a.view?.hidden() ?? false });
@@ -110,6 +113,55 @@ export async function mergeNow(a) {
   } catch (err) {
     toastError(err);
   }
+}
+
+/**
+ * Which of Split and Clean up the strip over the image shows (#4469): Split while one polygon in several pieces is
+ * selected, Clean up while the image has a polygon.
+ * @param {any} a The state of the screen.
+ * @returns {{split: boolean, clean: boolean}} Whether each shows.
+ */
+export function piecesShown(a) {
+  if (!a.shapes.editable()) return { split: false, clean: false };
+  const labels = a.shapes.labels();
+  const selection = a.shapes.selection?.() ?? [];
+  const split = Boolean(a.pieces?.split) && selection.length === 1 && canSplit(labels[selection[0]]);
+  return { split, clean: cleanTargets(labels, []).places.length > 0 };
+}
+
+/**
+ * Splits the selected polygon into one polygon per piece (Split, Shift + J, #4469): the largest keeps the place and
+ * stays selected. One change, so one Ctrl + Z gives the polygon back.
+ * @param {any} a The state of the screen.
+ * @returns {boolean} Whether it was split.
+ */
+export function splitNow(a) {
+  const place = a.shapes.selected();
+  const single = (a.shapes.selection?.().length ?? 0) <= 1;
+  const split = a.shapes.editable() && place !== null && single ? withSplit(a.shapes.labels(), place) : null;
+  if (!split) { toast(t('shapes.split_pick'), 'warning', 4000); return false; }
+  a.shapes.add(split.labels);
+  a.shapes.select(place);
+  toast(tn('shapes.split_done', split.parts), 'info', 4000);
+  return true;
+}
+
+/**
+ * Opens Clean up on the selected polygons, or on every polygon of the image (#4469); the cleaned polygons are one
+ * change, so one Ctrl + Z gives them back, and the selection stays.
+ * @param {any} a The state of the screen.
+ * @returns {boolean} Whether the dialog opened.
+ */
+export function cleanNow(a) {
+  if (!a.shapes.editable()) return false;
+  const item = a.items[a.at];
+  const selected = a.shapes.selected();
+  const view = openCleanUp({
+    labels: a.shapes.labels(), selection: a.shapes.selection?.() ?? [], size: item?.width ? item : null,
+    apply: (labels) => { a.shapes.add(labels); a.shapes.select(selected); toast(t('shapes.cleaned'), 'info', 4000); },
+  });
+  if (!view) toast(t('shapes.clean_none'), 'warning', 4000);
+  return view !== null;
 }
 
 /**

@@ -7,7 +7,7 @@ import { t } from '../../shell/i18n.js';
 import { isPrediction } from '../common/labels.js';
 import { segModeOf } from '../common/seg_mode.js';
 import { saveShapes } from './annotator_complete.js';
-import { currentClass, drawShapes, selectBox } from './annotator_shapes.js';
+import { cleanNow, currentClass, drawShapes, selectBox, splitNow } from './annotator_shapes.js';
 import { createImageTune } from './image_tune.js';
 import { createBrushTool } from './shapes/brush_tool.js';
 import { createPointEditor } from './shapes/point_editor.js';
@@ -55,6 +55,7 @@ export function addPolygons(a) {
     labels: () => a.shapes.labels(), selected: () => a.shapes.selected(), editable: () => a.shapes.editable(), currentClass: () => currentClass(a),
     commit: (labels, last) => { a.shapes.add(labels); a.shapes.select(last); },
   });
+  a.pieces = { split: a.canMerge ? () => { splitNow(a); } : undefined, clean: () => { cleanNow(a); } };   // Split and Clean up in the strip over the image (#4469)
   window.addEventListener('pagehide', () => { a.sam.close(); leave(a); });
   window.addEventListener('beforeunload', (event) => { if (a.session.unsaved()) event.preventDefault(); });
   addTools(a);
@@ -80,7 +81,7 @@ export function suggestionAt(shapes) {
 export function addTools(a, tools = toolsFor(a.project.task)) {
   const adjust = el('button', { type: 'button', class: 'shape-tool annot-tune-btn', 'aria-pressed': 'false', 'aria-label': t('annotator.tune_open'), title: t('annotator.tune_open'), onclick: () => a.tune.toggle() }, icon('sliders', 20));
   a.tune = createImageTune({ projectId: a.project.id, target: a.canvas.element, onToggle: (open) => adjust.setAttribute('aria-pressed', String(open)), onAdjusted: (on) => adjust.classList.toggle('is-adjusted', on) });
-  a.options = createToolOptions({ pick: (id) => pickTool(a, id), shapes: a.shapes, brush: a.brush });   // over the image: the options of the tool in use (#4088)
+  a.options = createToolOptions({ pick: (id) => pickTool(a, id), shapes: a.shapes, brush: a.brush, pieces: a.pieces ?? null });   // over the image: the options of the tool in use (#4088)
   a.tools = toolBar({ current: 'select', tools, onPick: (id) => pickTool(a, id), end: [adjust], options: a.options });
 }
 

@@ -71,7 +71,7 @@ export const insideRing = (ring, [x, y]) => insidePolygon(ring, x, y);
  * @param {Ring} b The second ring.
  * @returns {boolean} True when an edge of one meets an edge of the other.
  */
-function edgesMeet(a, b) {
+export function edgesMeet(a, b) {
   return a.some((p, i) => b.some((q, j) => segmentsMeet(p, a[(i + 1) % a.length], q, b[(j + 1) % b.length])));
 }
 

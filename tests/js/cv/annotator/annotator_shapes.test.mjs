@@ -77,3 +77,78 @@ test('without a Shapes tab (classification) nothing is drawn', () => {
   s.drawShapes(a);
   assert.deepEqual(a.got.current, []);
 });
+
+/** A square ring, relative to the image. */
+const ring = (x, y, side) => [[x, y], [x + side, y], [x + side, y + side], [x, y + side]];
+
+/**
+ * A screen with a segmentation image: a polygon layer that keeps each change, and the strip over the image.
+ * @param {object[]} start The labels.
+ * @param {number[]} selection The places selected.
+ * @returns {any} The state of the screen.
+ */
+function segScreen(start, selection) {
+  const a = screen();
+  let labels = start;
+  const got = { ...a.got, commits: [], pieces: [] };
+  a.got = got;
+  a.pieces = { split: () => {}, clean: () => {} };
+  a.options = { setPieces: (on) => got.pieces.push(on) };
+  a.shapes = {
+    place: selection[0] ?? null, labels: () => labels, selected() { return this.place; }, selection() { return this.place === null ? [] : [this.place]; },
+    select(p) { this.place = p; }, editable: () => true, add(next) { labels = next; got.commits.push(next); this.place = next.length - 1; },
+  };
+  return a;
+}
+
+test('#4469: Split shows for one polygon in pieces selected, Clean up while the image has a polygon', () => {
+  const two = { label: 'cat', polygons: [ring(0, 0, 0.3), ring(0.6, 0.6, 0.2)] };
+  const one = { label: 'cat', polygons: [ring(0, 0, 0.3)] };
+  const a = segScreen([two, one], [0]);
+  s.drawShapes(a);
+  assert.deepEqual(a.got.pieces.at(-1), { split: true, clean: true });
+  a.shapes.select(1);
+  s.drawShapes(a);
+  assert.deepEqual(a.got.pieces.at(-1), { split: false, clean: true });
+  const boxes = segScreen([{ label: 'cat', bbox: [0, 0, 0.1, 0.1] }], []);
+  assert.deepEqual(s.piecesShown(boxes), { split: false, clean: false });
+  const semantic = segScreen([two], [0]);
+  semantic.pieces = { clean: () => {} };
+  assert.deepEqual(s.piecesShown(semantic), { split: false, clean: true });
+  const locked = segScreen([two], [0]);
+  locked.shapes.editable = () => false;
+  assert.deepEqual(s.piecesShown(locked), { split: false, clean: false });
+});
+
+test('#4469: Split is one change that keeps the largest part selected; a polygon in one piece is not split', () => {
+  const two = { label: 'cat', polygons: [ring(0.6, 0.6, 0.1), ring(0, 0, 0.3)] };
+  const a = segScreen([two], [0]);
+  assert.equal(s.splitNow(a), true);
+  assert.equal(a.got.commits.length, 1);
+  assert.deepEqual(a.got.commits[0].map((lb) => lb.polygons), [[ring(0, 0, 0.3)], [ring(0.6, 0.6, 0.1)]]);
+  assert.equal(a.shapes.selected(), 0);
+  assert.equal(s.splitNow(a), false, 'now in one piece');
+  assert.equal(a.got.commits.length, 1);
+  assert.equal(s.splitNow(segScreen([two], [])), false, 'nothing selected');
+});
+
+test('#4469: Clean up applies one change and keeps the selection; an image without a polygon opens nothing', () => {
+  window.HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function close() { this.open = false; this.dispatchEvent(new window.Event('close')); };
+  Object.defineProperty(globalThis, 'Event', { value: window.Event, configurable: true, writable: true });
+  const specked = { label: 'cat', polygons: [ring(0, 0, 0.5), ring(0.9, 0.9, 0.001)] };
+  const other = { label: 'dog', polygons: [ring(0.6, 0, 0.3)] };
+  const a = segScreen([other, specked], [0]);
+  a.shapes.selection = () => [];
+  assert.equal(s.cleanNow(a), true);
+  const form = document.querySelector('dialog.clean-dialog form');
+  form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+  assert.equal(a.got.commits.length, 1);
+  assert.deepEqual(a.got.commits[0][1].polygons, [ring(0, 0, 0.5)]);
+  assert.equal(a.shapes.selected(), 0, 'the selection stays');
+  document.querySelector('dialog.clean-dialog')?.close();
+  assert.equal(s.cleanNow(segScreen([{ label: 'cat', bbox: [0, 0, 0.1, 0.1] }], [])), false);
+  const locked = segScreen([specked], []);
+  locked.shapes.editable = () => false;
+  assert.equal(s.cleanNow(locked), false);
+});
