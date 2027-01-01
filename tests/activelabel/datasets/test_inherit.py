@@ -3,12 +3,12 @@
 from collections import Counter
 
 import pytest
-from dataset_cases import balanced, build, part_of, plan
+from dataset_cases import balanced, build, part_of, plan, video_case
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
-from activelabel.datasets.groups import Group
-from activelabel.datasets.inherit import Base, pin_groups
+from activelabel.datasets.groups import Group, build_groups
+from activelabel.datasets.inherit import Base, cut_slots, pin_groups
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.curation_record import curation_path
 from activelabel.images.manifest import Manifest
@@ -107,3 +107,50 @@ def test_a_version_equal_to_the_one_it_starts_from_is_warned_of(tmp_path):
     assert {"code": "inherit_identical", "version": 1} in same.warnings
     grown = plan(pdir, project, base_version=1)  # the new task brings new images
     assert all(w["code"] != "inherit_identical" for w in grown.warnings)
+
+
+def _cut_video(n=80):
+    """80 frames of video ``V``; the base has f00-f39 in train, f45-f79 in test (f40-f44: its gap)."""
+    frames = [f"f{k:02d}" for k in range(n)]
+    slot = {i: "train" for i in frames[:40]} | {i: "test" for i in frames[45:]}
+    return frames, Base(1, slot, lock_test=False)
+
+
+def test_pin_groups_keeps_the_gap_of_a_video_cut_in_the_base():
+    frames, base = _cut_video()
+    groups = build_groups(frames, dict.fromkeys(frames, "V"), {}, {i: {"a"} for i in frames})
+    slots, gap = cut_slots({"V": frames}, base)
+    assert gap == {"V": set(frames[40:45])}
+    pinned, free, left_out = pin_groups(groups, base, {i: {"a"} for i in frames}, slots)
+    placed = {i for gs in pinned.values() for g in gs for i in g.images}
+    assert not free and not left_out and placed == set(frames)  # the gap frames wait on the train side
+    assert {i for g in pinned["test"] for i in g.images} == set(frames[45:])
+
+
+def test_new_frames_of_a_cut_video_follow_the_nearest_segment():
+    frames, base = _cut_video()
+    base.slot_of.pop("f10")
+    base.slot_of.pop("f79")
+    slots, gap = cut_slots({"V": frames}, base)
+    assert slots["f10"] == "train" and slots["f79"] == "test" and gap == {"V": set(frames[40:45])}
+    assert cut_slots({"W": frames[:40]}, base) == ({}, {})  # a whole video (one part) is not cut
+    assert cut_slots({"V": frames[:38] + frames[50:]}, _cut_video()[1]) == ({}, {"V": set()})  # nothing new
+
+
+def test_a_version_from_a_cut_video_keeps_the_gap_out(tmp_path):
+    pdir, project = video_case(tmp_path)  # 2 fps: a gap of 1 s = 2 frames
+    v1 = plan(pdir, project, gap_seconds=1.0)
+    DatasetStore(pdir).create(v1)
+    gap_v1 = {i for i in Manifest(pdir).load() if i.startswith("f") and i not in part_of(v1)}
+    assert gap_v1
+    for lock in (True, False):
+        p = plan(pdir, project, gap_seconds=1.0, base_version=1, lock_test=lock)
+        where = part_of(p)
+        assert not gap_v1 & set(where)  # the gap of version 1 stays out
+        assert all(where[i] == part for i, part in part_of(v1).items())
+        (video,) = p.videos
+        assert video["split"] and video["gap"] == p.stats["gap"] >= len(gap_v1)
+        protected = [k for k in range(50) if where.get(f"f{k:02d}") in ("val", "test")]
+        for k in range(50):  # no train frame within the gap of a val/test frame
+            if where.get(f"f{k:02d}") == "train":
+                assert all(abs(k - m) > 2 for m in protected)

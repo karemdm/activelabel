@@ -13,7 +13,7 @@ from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import read_json
 from activelabel.datasets.groups import Group, build_groups, group_bonds, map_groups
-from activelabel.datasets.inherit import Base, inherit_report, load_base, pin_groups
+from activelabel.datasets.inherit import Base, cut_slots, inherit_report, load_base, pin_groups
 from activelabel.datasets.leaks import find_leaks
 from activelabel.datasets.named_groups import group_leaks, named_bonds
 from activelabel.datasets.options import MAX_KFOLD, PARTS, DatasetOptions
@@ -155,6 +155,33 @@ class _Splitter:
     bonds: list[tuple[str, str]] = field(default_factory=list)
     base: Base | None = None
     unchecked: set[str] = field(default_factory=set)  # labels accepted in a batch, never measured (#4162)
+    cut: dict[str, str] = field(default_factory=dict)  # new frame -> slot, videos the base cut (#4439)
+    base_gap: dict[str, set[str]] = field(default_factory=dict)  # cut video -> new frames in its old gaps
+
+    def __post_init__(self) -> None:
+        """Find the videos the previous version cut, the slot of their new frames and their old gaps."""
+        if self.base is not None:
+            self.cut, self.base_gap = cut_slots(self.frames_of, self.base)
+
+    def base_segments(self, segment_of: dict[str, tuple[str, int]]) -> None:
+        """Cut the videos the previous version cut into its runs of frames of one slot (#4439).
+
+        Args:
+            segment_of: image id -> ``(video, segment number)`` (updated); a new frame the locked test part
+                leaves out gets no segment.
+        """
+        base = self.base
+        if base is None:
+            return
+        for video in sorted(self.base_gap):
+            number, last = -1, ""
+            for i in self.frames_of[video]:
+                slot = base.slot_of.get(i) or self.cut[i]
+                if i not in base.slot_of and slot == "test" and base.lock_test:
+                    continue
+                if slot != last:
+                    number, last = number + 1, slot
+                segment_of[i] = (video, number)
 
     def smallest(self) -> float:
         """The smallest share a part asks for (a fold's with K-fold).
@@ -190,6 +217,7 @@ class _Splitter:
             for number, (a, b) in enumerate(chunks(len(frames_of[video]), pieces)):
                 for i in frames_of[video][a:b]:
                     segment_of[i] = (video, number)
+        self.base_segments(segment_of)
         groups = build_groups(
             candidates, self.video_of, self.duplicate_of, self.classes_of, segment_of, self.bonds
         )
@@ -211,7 +239,7 @@ class _Splitter:
         left_out: list[str] = []
         closed: tuple[str, ...] = ()
         if self.base is not None:
-            pinned, free, left_out = pin_groups(groups, self.base, self.classes_of)
+            pinned, free, left_out = pin_groups(groups, self.base, self.classes_of, self.cut)
             closed = ("test",) if self.base.lock_test else ()
         pinned, free, trained = _unmeasured(pinned, free, self.unchecked)
         if options.kfold is None:
@@ -268,7 +296,7 @@ class _Splitter:
             (len(largest.images), cause),
             len(groups),
             foldable,
-            set(split_ids),
+            set(split_ids) | set(self.base_gap),
             segment_of,
             left_out,
             Counter(c for g in groups for c in g.classes),
@@ -345,7 +373,7 @@ def plan_split(
     split = final.split
     _go_on(stop)
 
-    gap, gaps = _gap(final, frames_of, manifest, fps, duplicate_of, options.gap_seconds)
+    gap, gaps = _gap(final, frames_of, manifest, fps, duplicate_of, options.gap_seconds, splitter.base_gap)
     dropped = set().union(*gap.values())
     parts = {p: [i for i in ids if i not in dropped] for p, ids in final.parts.items()}
     folds = None if final.folds is None else [[i for i in f if i not in dropped] for f in final.folds]
@@ -729,6 +757,7 @@ def _gap(
     fps: dict[str, float],
     duplicate_of: dict[str, str],
     gap_seconds: float,
+    base_gap: dict[str, set[str]],
 ) -> tuple[dict[str, set[str]], dict[str, Any]]:
     """The frames of cut videos left out next to a segment of a more protected part.
 
@@ -742,6 +771,7 @@ def _gap(
         fps: frames per second of each video.
         duplicate_of: the near-duplicate each image repeats.
         gap_seconds: the gap asked for, in seconds.
+        base_gap: video -> the frames in the gaps of the previous version, left out again (#4439).
 
     Returns:
         ``{video: frame ids left out}`` and the gaps of each cut video.
@@ -756,6 +786,9 @@ def _gap(
     for kept, losing in _guards(final):
         for video, near in gap_ids(cut_frames, times, kept, losing, gaps, by_order).items():
             gap.setdefault(video, set()).update(near)
+    for video, ids in base_gap.items():
+        if ids:
+            gap.setdefault(video, set()).update(ids)
     return gap, gaps
 
 
