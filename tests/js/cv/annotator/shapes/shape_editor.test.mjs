@@ -284,3 +284,22 @@ test('#1667: replace hands over labels made elsewhere (an attribute) as one chan
   assert.equal(editor.replace(LABELS), false);
   assert.equal(changes.at(-1).labels, next);
 });
+
+test('#4366: a box started on one image is let go when another image shows, and kept when the same image shows again', () => {
+  const { canvas, editor, changes } = make({ currentClass: () => 'cat' });
+  editor.setTool('box');
+  pointer('pointerdown', canvas.layers.labels, 20, 20);
+  pointer('pointerup', canvas.layers.labels, 20, 20);
+  editor.show(LABELS, { key: 'a', size: { width: 200, height: 100 } });
+  pointer('pointerdown', canvas.layers.labels, 60, 60);
+  pointer('pointerup', canvas.layers.labels, 60, 60);
+  assert.equal(changes.length, 1, 'a save answered on the same image keeps the first corner');
+  pointer('pointerdown', canvas.layers.labels, 20, 20);
+  pointer('pointerup', canvas.layers.labels, 20, 20);
+  editor.show([], { key: 'b', size: { width: 200, height: 100 } });
+  assert.equal(canvas.layers.suggestions.querySelector('.shape-draft'), null, 'the box in progress leaves the screen');
+  pointer('pointerdown', canvas.layers.labels, 60, 60);
+  pointer('pointerup', canvas.layers.labels, 60, 60);
+  assert.equal(changes.length, 1, 'the click on the other image ends no box');
+  assert.equal(editor.cancel(), true, 'it starts a new box there');
+});

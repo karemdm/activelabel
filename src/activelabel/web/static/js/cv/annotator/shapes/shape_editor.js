@@ -153,7 +153,7 @@ export function flush(s) {
 
 /**
  * Shows the labels of an image. The same image while a nudge waits or a box is dragged keeps that box on screen (its
- * change follows); another image hands the nudge over first, to its own image.
+ * change follows); another image hands the nudge over first, to its own image, and lets a box in progress go (#4366).
  * @param {object} s The state.
  * @param {import('./box_geometry.js').ShapeLabel[]} labels The labels.
  * @param {{key?: string|null, size?: {width?: number, height?: number}|null, selected?: number|null}} [o] The image
@@ -165,6 +165,7 @@ function show(s, labels, o = {}) {
   if ((s.pending !== null || s.drag) && key === s.key) return;
   flush(s);
   const same = key === s.key;
+  if (!same) s.drawer.cancel();   // a corner placed on the image before does not end a box on this one
   s.labels = labels;
   s.key = key;
   s.size = o.size ?? null;
