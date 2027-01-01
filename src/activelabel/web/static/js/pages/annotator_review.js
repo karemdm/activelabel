@@ -32,7 +32,7 @@ import { bottomBar, conflictNotice, floatBar, queueList, showImageName, stageSec
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { chipRow, withFilter } from '../cv/annotator/annotator_chips.js';
 import { createReviewOrder, readReviewOrder } from '../cv/annotator/review_order.js';
-import { aboveCount, acceptLabels, acceptPlaces, batchBody, batchNote, belowCount, HIDE_LOW_KEY, nextPending, pendingIndexes, predictionsOf, rejectLabels, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, skippedNotes, startThreshold, thresholdKey } from '../cv/annotator/review_queue.js';
+import { aboveCount, acceptLabels, acceptPlaces, batchBody, batchNote, belowCount, HIDE_LOW_KEY, nextPending, pendingIndexes, predictionsOf, rejectLabels, reviewCounts, reviewDot, reviewPath, rowsOf, savedThreshold, scoreTable, skippedNotes, startThreshold, writeKey } from '../cv/annotator/review_queue.js';
 import { decisionBar, levelOf, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { cutoffText, dropCounts, onHundredth, serverCounts } from '../cv/annotator/score_cutoff.js';
 import { BATCH_FILTER, batchIndexes, confirmLabels, confirmPlaces, drawBatch, reclassed } from '../cv/annotator/review_batch.js';
@@ -88,7 +88,7 @@ export const loadReview = (projectId, scope, after = '') => api('GET', reviewPat
  * @returns {object} The state of the screen.
  */
 function build(root, project, review, scope, back) {
-  const kept = savedThreshold(project.id);
+  const kept = savedThreshold(project.id, '');
   const scores = scoreTable(review.scores);
   const a = /** @type {any} */ ({ project, items: review.items, total: review.total, scores, loads: 0, scope: { task: scope.task, job: scope.job, round: scope.round, ids: scope.ids, batch: Boolean(scope.batch), order: scope.order }, at: 0, filter: scope.batch ? BATCH_FILTER : 'todo', model: '', label: '', threshold: kept ?? startThreshold(review.suggested, '', review.models, scores), kept: kept !== null, suggested: review.suggested ?? {}, origins: review.origins ?? {}, models: review.models, hideLow: readItem(`${HIDE_LOW_KEY}:${project.id}`) !== 'off', selected: null, labels: [], failed: new Set(), changing: false, batchTotal: review.batch ?? 0, reviewTotal: scope.batch ? review.suggestions ?? 0 : review.total, todoLeft: scope.batch ? review.suggestions : undefined });
   a.session = makeSession(a);
@@ -367,17 +367,18 @@ function poorModels(a) {
 }
 
 /**
- * Picks the model of the bar; while the person has not chosen a threshold it follows where that model's pre-annotation started (#3202).
+ * Picks the model of the bar; the threshold is the one kept for that model, else where its pre-annotation started (#3202).
  * @param {any} a The state of the screen.
  * @param {string} model The model ('' for every model).
  */
 function chooseModel(a, model) {
   a.model = model;
   a.bar.setWarning(poorModels(a));
-  if (!a.kept) {
-    a.threshold = startThreshold(a.suggested, model, a.models, a.scores);
-    a.bar.setThreshold(a.threshold);
-  }
+  const kept = savedThreshold(a.project.id, model);   // what was typed for this model (#4429); another model starts from its own suggestion
+  a.kept = kept !== null;
+  a.threshold = kept ?? startThreshold(a.suggested, model, a.models, a.scores);
+  a.bar.setThreshold(a.threshold);
+  a.bar.setSuggested(!a.kept && Object.keys(a.suggested).length > 0);
   refresh(a);
 }
 
@@ -404,7 +405,7 @@ function setThreshold(a, value) {
   a.kept = true;
   a.bar.setSuggested(false);
   a.bar.setThreshold(value);
-  writeItem(thresholdKey(a.project.id), String(value));
+  writeItem(writeKey(a.project.id, a.model), String(value));
   refresh(a);
 }
 

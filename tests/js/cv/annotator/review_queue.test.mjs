@@ -16,16 +16,16 @@ test('#1422: the mode, and the address of the other mode', () => {
 test('#1807: the threshold is kept per project, and a value that is not a score is not a saved one', () => {
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null };
-  assert.equal(q.savedThreshold(1, storage), null);
+  assert.equal(q.savedThreshold(1, '', storage), null);
   store.set(q.thresholdKey(1), '0.35');
-  assert.equal(q.savedThreshold(1, storage), 0.35);
-  assert.equal(q.savedThreshold(2, storage), null);
+  assert.equal(q.savedThreshold(1, '', storage), 0.35);
+  assert.equal(q.savedThreshold(2, '', storage), null);
   store.set(q.THRESHOLD_KEY, '0.44');   // the old key, shared by every project, is not read any more
-  assert.equal(q.savedThreshold(2, storage), null);
+  assert.equal(q.savedThreshold(2, '', storage), null);
   store.set(q.thresholdKey(1), '7');
-  assert.equal(q.savedThreshold(1, storage), null);
+  assert.equal(q.savedThreshold(1, '', storage), null);
   store.set(q.thresholdKey(1), '');
-  assert.equal(q.savedThreshold(1, storage), null);
+  assert.equal(q.savedThreshold(1, '', storage), null);
 });
 
 test('#1807: Accept without a selection takes only the predictions at or above the threshold', () => {
@@ -138,12 +138,29 @@ test('#4174: the note of an accept in a batch, and the images skipped because a 
   assert.deepEqual(q.skippedNotes(skipped), { kept: '2 images skipped: a person gave their class.', failed: '1 image changed.' });
 });
 
+test('#4429: the typed score is kept per project and model, the project value is the fallback and all models have their own key', () => {
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null };
+  store.set(q.writeKey(1, 'A'), '0.8');
+  assert.equal(q.savedThreshold(1, 'A', storage), 0.8);
+  assert.equal(q.savedThreshold(1, 'B', storage), null, 'another model starts from its own suggestion');
+  assert.equal(q.savedThreshold(1, '', storage), null, 'all models have their own key');
+  store.set(q.writeKey(1, ''), '0.6');
+  assert.equal(q.savedThreshold(1, '', storage), 0.6);
+  assert.equal(q.savedThreshold(1, 'A', storage), 0.8);
+  const old = new Map([[q.thresholdKey(2), '0.35']]);
+  const kept = { getItem: (k) => old.get(k) ?? null };
+  assert.equal(q.savedThreshold(2, 'A', kept), 0.35, 'what was saved for the project before the model counted is not lost');
+  assert.equal(q.savedThreshold(2, '', kept), 0.35);
+  assert.notEqual(q.thresholdKey(1, 'a/b'), q.thresholdKey(1, 'a'));
+});
+
 test('#4283: a start is rounded down to a hundredth, a kept score keeps four decimals cut, and a batch sends the threshold as it is', () => {
   assert.equal(q.suggestedThreshold({ m1: 0.8859 }, ''), 0.88, 'never above the score it comes from');
   assert.equal(q.suggestedThreshold({ m1: 0.29 }, ''), 0.29, 'a hundredth stays itself');
   const store = new Map([[q.thresholdKey(3), '0.88595']]);
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
-  assert.equal(q.savedThreshold(3, storage), 0.8859);
+  assert.equal(q.savedThreshold(3, '', storage), 0.8859);
   const a = { threshold: 0.8859, model: '', label: 'cat', scope: { task: 2, job: null, ids: [] } };
   assert.deepEqual(q.batchBody(a, true), { min_score: 0.8859, task: 2, job: null, round: null, images: null, model: null, classes: ['cat'] });
   assert.deepEqual(q.batchBody(a, false).max_score, 0.8859);
