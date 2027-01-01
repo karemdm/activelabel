@@ -135,3 +135,13 @@ def test_a_polygon_with_holes_is_a_run_length_of_its_pixels_and_one_without_stay
     assert mask[1:9, 1:9].sum() == 64 - 4 and not mask[4:6, 4:6].any() and mask.sum() == holed["area"] == 60
     assert holed["bbox"] == plain["bbox"]
     assert plain["segmentation"] == [[1.0, 1.0, 9.0, 1.0, 9.0, 9.0, 1.0, 9.0]] and plain["area"] == 64
+
+
+def test_a_pose_is_exported_with_the_box_the_training_learns():
+    """#4311: the COCO box of a pose holds its visible points, and one point still gives a box with area."""
+    moved = Label("cat", bbox=[0.2, 0.2, 0.2, 0.2], keypoints=[[0.3, 0.3, 2], [0.5, 0.6, 2]])
+    single = Label("cat", bbox=[0.5, 0.5, 0.0, 0.0], keypoints=[[0.5, 0.5, 2], [0.0, 0.0, 0]])
+    doc = coco_document(Task.KEYPOINTS, [("a.jpg", 100, 100, [moved, single])], CLASSES, keypoints=2)
+    first, second = doc["annotations"]
+    assert first["bbox"] == pytest.approx([20, 20, 30, 40])
+    assert second["bbox"] == pytest.approx([49, 49, 2, 2]) and second["area"] == pytest.approx(4)

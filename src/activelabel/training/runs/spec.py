@@ -12,6 +12,7 @@ from activelabel.core.constants import CANCELLED, CHECKPOINT, FAILED
 from activelabel.datasets.plan import common_count
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
+from activelabel.labels.geometry import learned_pose_box
 from activelabel.labels.keypoints import schema_for, sigmas_for
 from activelabel.labels.model import Label, geometry_problem
 from activelabel.labels.tasks import Task
@@ -161,8 +162,8 @@ KIND_TASK = {
 def pose_box(label: Label) -> list[float] | None:
     """Box of a pose label for training: its stored box grown to hold every visible point.
 
-    A point moved outside the stored box (an edit, or a file whose box was not updated) must stay inside
-    the box the model learns, so the box is the union of both.
+    The same box the YOLO and COCO exports write (:func:`activelabel.labels.geometry.learned_pose_box`); a
+    box without area takes the annotator's least margin, so the pose is not dropped (#4311).
 
     Args:
         label: a label with keypoints ``[x, y, visibility]`` and maybe a stored box.
@@ -170,14 +171,7 @@ def pose_box(label: Label) -> list[float] | None:
     Returns:
         ``[x, y, w, h]`` (relative), or None when there is no box and no visible point.
     """
-    shown = [p for p in label.keypoints or [] if (p[2] if len(p) > 2 else 2) > 0]
-    xs, ys = [p[0] for p in shown], [p[1] for p in shown]
-    if label.bbox:
-        x, y, w, h = label.bbox[:4]
-        xs, ys = [*xs, x, x + w], [*ys, y, y + h]
-    if not xs:
-        return None
-    return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
+    return learned_pose_box(label)
 
 
 def _objects(

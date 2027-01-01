@@ -1,6 +1,6 @@
 import pytest
 
-from activelabel.labels.geometry import box_iou, label_box, points_box, pose_box, rings_box
+from activelabel.labels.geometry import box_iou, label_box, learned_pose_box, points_box, pose_box, rings_box
 from activelabel.labels.model import Label
 
 
@@ -31,3 +31,13 @@ def test_the_box_of_a_pose_is_the_box_of_its_points_with_the_annotators_margin()
     assert pose_box([[0.5, 0.5, 2]]) == pytest.approx([0.49, 0.49, 0.02, 0.02])  # one point: the least margin
     assert pose_box([[0.0, 0.0, 2], [1.0, 1.0, 2]]) == [0.0, 0.0, 1.0, 1.0]  # kept on the image
     assert pose_box([[0, 0, 0]]) is None
+
+
+def test_the_learned_pose_box_holds_the_stored_box_and_the_points_and_always_has_an_area():
+    moved = Label("p", bbox=[0.2, 0.2, 0.2, 0.2], keypoints=[[0.3, 0.3, 2], [0.5, 0.6, 2]])
+    assert learned_pose_box(moved) == pytest.approx([0.2, 0.2, 0.3, 0.4])
+    single = Label("p", keypoints=[[0.5, 0.5, 2], [0.1, 0.1, 0]])
+    assert learned_pose_box(single) == pytest.approx([0.49, 0.49, 0.02, 0.02])  # #4311
+    hidden = Label("p", bbox=[0.1, 0.1, 0.0, 0.0], keypoints=[[0, 0, 0]])
+    assert learned_pose_box(hidden) == [0.1, 0.1, 0.0, 0.0]  # no visible point to put a margin around
+    assert learned_pose_box(Label("p", keypoints=[[0, 0, 0]])) is None

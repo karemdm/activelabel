@@ -14,7 +14,7 @@ from typing import Any
 
 from activelabel.exporting.masks import coco_rle, label_mask
 from activelabel.labels.attributes import AttributeSpec, effective_values, specs_of
-from activelabel.labels.geometry import label_box
+from activelabel.labels.geometry import label_box, learned_pose_box
 from activelabel.labels.keypoints import schema_for, skeleton_for_coco
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
@@ -57,7 +57,7 @@ def _annotation(
         The annotation, or None when the label has no box, polygon or labeled point; the ``segmentation`` of a
         polygon with holes is a run-length and its ``area`` the pixels it covers.
     """
-    box = label_box(label)  # a pose drawn in the annotator has no box: the box around its labeled points
+    box = learned_pose_box(label) if label.keypoints else label_box(label)  # a pose: the trained box (#4311)
     if box is None:
         return None
     x, y, w, h = box[0] * width, box[1] * height, box[2] * width, box[3] * height
