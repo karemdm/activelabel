@@ -16,7 +16,6 @@ computation:
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -25,7 +24,7 @@ import numpy as np
 
 from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.images.curation_record import NEAR_DUPLICATE
-from activelabel.images.manifest import ImageRecord
+from activelabel.images.manifest import ImageRecord, frame_order
 from activelabel.images.similarity_index import unit_vectors
 from activelabel.labels.model import Label, is_preannotation
 
@@ -58,20 +57,6 @@ class Clip:
     start: float | None
 
 
-def order_key(record: ImageRecord) -> tuple[float, float, str]:
-    """Sort key that puts the frames of a video in time order (unknown positions last).
-
-    Args:
-        record: a frame.
-
-    Returns:
-        ``(frame, time, name)``.
-    """
-    frame = math.inf if record.frame is None else float(record.frame)
-    seconds = math.inf if record.time is None else record.time
-    return frame, seconds, record.name
-
-
 def group_by_video(records: list[ImageRecord]) -> dict[str, list[ImageRecord]]:
     """The images that come from a video, by video and in frame order (images of no video are left out).
 
@@ -79,13 +64,17 @@ def group_by_video(records: list[ImageRecord]) -> dict[str, list[ImageRecord]]:
         records: images of the project (any status).
 
     Returns:
-        Video id to its frames, sorted by position in the video; videos in order of first appearance.
+        Video id to its frames, in the order of :func:`activelabel.images.manifest.frame_order`; videos in
+        order of first appearance.
     """
     videos: dict[str, list[ImageRecord]] = {}
     for record in records:
         if record.video:
             videos.setdefault(record.video, []).append(record)
-    return {video: sorted(frames, key=order_key) for video, frames in videos.items()}
+    return {
+        video: sorted(frames, key=lambda r: frame_order(r.frame, r.time, r.id))
+        for video, frames in videos.items()
+    }
 
 
 def step_distances(frames: list[ImageRecord], vectors: Mapping[str, np.ndarray]) -> tuple[str, list[float]]:

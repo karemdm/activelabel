@@ -13,7 +13,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from activelabel.images.manifest import ImageRecord
+from activelabel.images.manifest import ImageRecord, frame_order
 
 EVERY_MIN = 2  # keeping one in one would leave nothing out
 EVERY_MAX = 100
@@ -51,7 +51,7 @@ def thin_frames(records: Mapping[str, ImageRecord], ids: Iterable[str], every: i
     for key in dict.fromkeys(ids):
         record = records.get(key)
         if record is not None and record.video:
-            by_video[record.video].append((record.frame or 0, record.time or 0.0, key))
+            by_video[record.video].append(frame_order(record.frame, record.time, key))
     kept: list[str] = []
     left_out: list[str] = []
     for video in sorted(by_video):

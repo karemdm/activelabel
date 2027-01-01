@@ -5,7 +5,6 @@ from activelabel.annotations.tracks import (
     keyframes,
     next_track,
     summaries,
-    video_frames,
     with_fill,
 )
 from activelabel.images.manifest import ImageRecord
@@ -21,13 +20,6 @@ def record(image_id, video="v", frame=0, time=0.0):
 
 def key(label="cat", bbox=A, track=1):
     return Label(label, bbox=bbox, track=track)
-
-
-def test_the_frames_of_a_video_come_in_the_order_of_the_ruler_and_can_be_narrowed():
-    records = [record("c", frame=20), record("a", frame=0), record("x", video="w"), record("b", frame=10)]
-    assert video_frames(records, "v") == ["a", "b", "c"]
-    assert video_frames(records, "v", {"a", "c"}) == ["a", "c"]
-    assert video_frames(records, "nope") == []
 
 
 def test_interpolation_is_linear_between_keyframes_of_one_class():

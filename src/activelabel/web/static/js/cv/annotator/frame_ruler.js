@@ -21,7 +21,18 @@ export const CELLS_MAX = 200;
  */
 
 /**
- * The frames of one video among the images of a list, in the order of the frames.
+ * The order of the frames of a video, the same as frame_order of images/manifest.py: the frame number, then the time,
+ * then the id; an unknown frame number or time counts as 0, so a frame without a place comes first.
+ * @param {{id: string, frame: number, time: number}} a A frame.
+ * @param {{id: string, frame: number, time: number}} b Another frame.
+ * @returns {number} Below 0 when a comes first, above 0 when b does, 0 for the same frame.
+ */
+export function frameOrder(a, b) {
+  return a.frame - b.frame || a.time - b.time || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/**
+ * The frames of one video among the images of a list, in the order of the frames (frameOrder).
  * @param {FrameItem[]} items The images of the list.
  * @param {string} video The video.
  * @param {(item: any) => boolean} labelled Whether an image is annotated.
@@ -31,7 +42,7 @@ export function framesOf(items, video, labelled) {
   return items
     .filter((item) => item?.video === video)
     .map((item) => ({ id: item.id, frame: item.frame ?? 0, time: item.time ?? 0, labelled: labelled(item) }))
-    .sort((a, b) => a.frame - b.frame || a.time - b.time || (a.id < b.id ? -1 : 1));
+    .sort(frameOrder);
 }
 
 /**
