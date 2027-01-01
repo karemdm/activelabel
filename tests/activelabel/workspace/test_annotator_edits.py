@@ -29,3 +29,11 @@ def test_nothing_is_noted_while_the_tasks_file_is_damaged(tmp_path):
     (tmp_path / "tasks.json").write_text("[1, 2]", encoding="utf-8")
     annotator_edits.record(tmp_path, "a")
     assert not (tmp_path / "annotator_edits.json").exists()
+
+
+def test_a_baseline_is_fixed_per_task_and_later_times_do_not_move_it(tmp_path):
+    first = annotator_edits.baseline(tmp_path, [1, 2], "2026-12-23T00:00:00+00:00")
+    assert first == {1: "2026-12-23T00:00:00+00:00", 2: "2026-12-23T00:00:00+00:00"}
+    later = annotator_edits.baseline(tmp_path, [1, 3], "2027-01-01T00:00:00+00:00")
+    assert later == {1: "2026-12-23T00:00:00+00:00", 3: "2027-01-01T00:00:00+00:00"}
+    assert annotator_edits.baseline(tmp_path, [4], "") == {}

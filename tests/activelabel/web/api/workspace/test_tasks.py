@@ -1,4 +1,5 @@
 import json
+import os
 import threading
 import time
 from functools import partial
@@ -21,6 +22,7 @@ from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.web.api.workspace import tasks as tasks_api
 from activelabel.web.core import remote_status
 from activelabel.web.core.api_common import OFFSET_MAX
+from activelabel.workspace import annotator_edits
 from activelabel.workspace.tasks_store import TaskStore
 
 
@@ -746,6 +748,21 @@ def test_the_last_save_of_the_labels_stands_for_a_task_with_labels_and_no_sessio
     tasks_api._add_sessions(tmp_path, views)
     assert [views[0]["last_session"]["tool"], views[1]["last_session"]["tool"]] == ["project", "project"]
     assert "last_session" not in views[2], "a task with no label has no last edit"
+
+
+def test_saving_labels_in_one_task_does_not_change_the_last_edit_of_another_task(tmp_path):
+    views = [{"id": 1, "annotated": 3, "waiting": 0}, {"id": 2, "annotated": 2, "waiting": 0}]
+    annotations_path(tmp_path).write_text("{}", encoding="utf-8")
+    os.utime(annotations_path(tmp_path), (1_700_000_000, 1_700_000_000))
+    tasks_api._add_sessions(tmp_path, views)
+    first = views[0]["last_session"]["at"]
+    os.utime(annotations_path(tmp_path), (1_800_000_000, 1_800_000_000))  # a save in task 2 writes the file
+    annotator_edits.baseline(tmp_path, [], "")  # nothing else changes
+    (tmp_path / "annotator_edits.json").write_text('{"2": "2027-01-01T00:00:00+00:00"}', encoding="utf-8")
+    views = [{"id": 1, "annotated": 3, "waiting": 0}, {"id": 2, "annotated": 2, "waiting": 0}]
+    tasks_api._add_sessions(tmp_path, views)
+    assert views[0]["last_session"] == {"tool": "project", "at": first, "status": "saved"}
+    assert views[1]["last_session"]["tool"] == "annotator"
 
 
 def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_not(tmp_path):

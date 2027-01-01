@@ -244,12 +244,15 @@ def _add_sessions(project_dir: Path, views: list[dict[str, Any]]) -> None:
     """
     last = _last_sessions(project_dir)
     saved = _annotations_saved(project_dir)
+    bare = [v for v in views if v["id"] not in last and (v["annotated"] or v["waiting"])]
+    fixed = annotator_edits.baseline(project_dir, [v["id"] for v in bare], saved) if bare else {}
     for view in views:
         if view["id"] in last:
             view["last_session"] = last[view["id"]]
-        elif saved and (view["annotated"] or view["waiting"]):
-            # labels that came without a session: the last save of the labels of the project (#3273)
-            view["last_session"] = {"tool": "project", "at": saved, "status": "saved"}
+        elif view["id"] in fixed:
+            # labels that came without a session: the time is fixed per task, so a save in another task
+            # does not change it (#3273, #4402)
+            view["last_session"] = {"tool": "project", "at": fixed[view["id"]], "status": "saved"}
 
 
 def _add_remote(state: AppState, project_id: int, views: list[dict[str, Any]], refresh: bool) -> None:
