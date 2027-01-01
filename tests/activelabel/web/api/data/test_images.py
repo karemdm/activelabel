@@ -302,3 +302,37 @@ def test_a_damaged_zip_entry_is_rejected_not_a_500(tmp_path):
     assert response.status_code == 200, response.text
     report = response.json()
     assert report["added"] == 1 and [r["reason"] for r in report["rejected"]] == ["corrupt"]
+
+
+def test_keep_one_in_counts_then_excludes_the_other_frames_which_can_be_restored(tmp_path):
+    """#4295: Keep 1 in N of the frames of a video: counted, then excluded (reversible).
+
+    An image that is not a frame, and a frame already excluded, are left as they are.
+    """
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification"})
+    paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(12)]
+    assert upload(client, 1, paths).json()["added"] == 12
+    manifest = state.manifest(1)
+    records = manifest.load()
+    ordered = sorted(records.values(), key=lambda r: r.name)
+    for number, record in enumerate(ordered[:10]):
+        record.video, record.frame, record.time = "v1", (9 - number) * 10, (9 - number) / 3
+    manifest.save(records)
+    frames = [r.id for r in ordered[:10]]
+    photo, excluded = ordered[10].id, ordered[11].id
+    client.post("/api/projects/1/images/exclude", json={"ids": [excluded], "reason": "manual"})
+    url = "/api/projects/1/images/keep-one-in"
+    body = {"ids": [*frames, photo, excluded], "every": 3}
+    counted = client.post(url, json=body).json()
+    assert counted == {"videos": 1, "frames": 10, "kept": 4, "left_out": 6, "changed": 0, "ids": []}
+    assert len(manifest.active()) == 11  # counting changes nothing
+    done = client.post(url, json={**body, "apply": True}).json()
+    assert done["changed"] == 6 and len(done["ids"]) == 6
+    kept = sorted(r.frame for r in manifest.active() if r.video)
+    assert kept == [0, 30, 60, 90] and manifest.load()[photo].status == "active"
+    assert {manifest.load()[i].excluded_reason for i in done["ids"]} == {"video_thin"}
+    assert manifest.load()[excluded].excluded_reason == "manual"
+    assert client.post("/api/projects/1/images/restore", json={"ids": done["ids"]}).json() == {"changed": 6}
+    assert client.post(url, json={**body, "every": 1}).status_code == 422
+    assert client.post(url, json={**body, "every": 101}).status_code == 422

@@ -30,7 +30,7 @@ function makeStep(ids, total) {
     refreshCounts: () => { step.counted = (step.counted || 0) + 1; }, ctx: { panels: {} },
   };
   step.gridTitle.tabIndex = -1;
-  step.grid = { selected: new Set(ids), setSelected: (list) => { step.grid.selected = new Set(list); }, page: () => 2, reload: (page) => { step.reloaded = (step.reloaded || 0) + 1; step.reloadedPage = page; step.grid.selected = new Set(); } };
+  step.grid = { selected: new Set(ids), items: () => ids.map((id) => ({ id, video: '' })), setSelected: (list) => { step.grid.selected = new Set(list); }, page: () => 2, reload: (page) => { step.reloaded = (step.reloaded || 0) + 1; step.reloadedPage = page; step.grid.selected = new Set(); } };
   document.body.replaceChildren(step.selBar, step.selLead, step.selActions, step.gridTitle);
   return step;
 }
@@ -84,6 +84,16 @@ test('#3569, #1635: with one action besides the primary one it is a button, neve
   step.canEditInApp = () => true;
   step.canAnnotate = () => false;
   assert.deepEqual(rareActions(step).map((a) => a.id), ['gallery-exclude'], 'FiftyOne is then the primary action');
+});
+
+test('#4295: Keep 1 in N is offered while the selection may hold frames of a video', () => {
+  const step = makeStep(['a', 'b'], 10);
+  step.canEditInApp = () => false;
+  assert.deepEqual(rareActions(step).map((a) => a.id), ['gallery-exclude'], 'no frame of a video selected');
+  step.grid.items = () => [{ id: 'a', video: '' }, { id: 'b', video: 'v1' }];
+  assert.deepEqual(rareActions(step).map((a) => a.id), ['gallery-keep-one-in', 'gallery-exclude']);
+  step.grid.items = () => [{ id: 'a', video: '' }];
+  assert.deepEqual(rareActions(step).map((a) => a.id), ['gallery-keep-one-in', 'gallery-exclude'], 'b is on a page not read');
 });
 
 test('clearing empties the selection and focuses the title of the grid', () => {

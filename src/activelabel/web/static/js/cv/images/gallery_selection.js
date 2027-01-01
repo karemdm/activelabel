@@ -2,11 +2,12 @@
 /* The selection of the gallery of step 1 (#3569): one button at the top, "Select all (N)" while nothing is selected
  * and "Clear selection (n)" after, and the bar after the grid, held at the foot of the window as in the Continuous
  * Learning so the thumbnails never move (#4118): the × that clears it, how many images are selected, their class, their
- * tags, open them in the annotator, edit them in the FiftyOne App, export them (#4178), exclude them or delete
- * them (#4119). */
+ * tags, open them in the annotator, edit them in the FiftyOne App, export them (#4178), keep one frame in N of each
+ * video (#4295), exclude them or delete them (#4119). */
 import { MAX_IDS, annotatorPath } from '../annotator/annotator_queue.js';
 import { remove } from '../curation/curation_actions.js';
 import { excludeIds } from './bulk_exclude.js';
+import { mayHoldFrames, openKeepOneIn } from './keep_one_in.js';
 import { openSelectionExport } from './selection_export.js';
 import { createTagEditor } from './tag_editor.js';
 import { api } from '../../shell/api.js';
@@ -91,12 +92,14 @@ async function deleteSelected(step) {
   } }));
 }
 /** The actions of the selection that are not the primary one: edit the images in the FiftyOne App (when opening them
- *  in the annotator is the primary one) and exclude them.
+ *  in the annotator is the primary one), keep one frame in N while the selection may hold frames of a video (#4295)
+ *  and exclude them.
  *  @param {ImagesStep} step
  *  @returns {{id: string, label: string, onclick: () => void}[]} The actions, in the order of the menu. */
 export function rareActions(step) {
   return [
     step.canAnnotate() && step.canEditInApp() ? { id: 'gallery-edit', label: t('tasks.menu_edit_fo'), onclick: () => step.editImages([...step.grid.selected]) } : null,
+    mayHoldFrames([...step.grid.selected], step.grid.items()) ? { id: 'gallery-keep-one-in', label: t('thin.button'), onclick: () => keepOneIn(step) } : null,
     { id: 'gallery-exclude', label: t('cur.exclude'), onclick: () => excludeSelected(step) },
   ].filter((a) => a !== null);
 }
@@ -128,6 +131,16 @@ function annotateAction(step, n) {
  *  @param {ImagesStep} step */
 async function excludeSelected(step) {
   await excludeIds({ projectId: step.projectId, ids: [...step.grid.selected], reason: 'manual', done: () => {
+    step.grid.reload();
+    step.refreshCounts();
+    refreshDataSteps(step);
+  } });
+}
+/** Keeps one frame in N of each video among the images selected; the others are excluded (Undo in the toast).
+ *  @param {ImagesStep} step */
+function keepOneIn(step) {
+  openKeepOneIn({ projectId: step.projectId, ids: [...step.grid.selected], done: () => {
+    step.grid.setSelected([]);
     step.grid.reload();
     step.refreshCounts();
     refreshDataSteps(step);
