@@ -1004,3 +1004,37 @@ test('#4075: a review opens Uncertain first, as in Continuous Learning; the impo
   screen.keys.destroy();
   localStorage.removeItem('review.order.5.detection');
 });
+
+test('#4370: the answer of an older save does not bring back a suggestion already accepted, and the last save carries every decision', async () => {
+  localStorage.setItem('al-review-threshold:5', '0.1');
+  const server = serve('detection', { a: { labels: [guess('cat', 0.9), guess('dog', 0.8), guess('cat', 0.7)], revision: 'r0' }, b: { labels: [guess('cat', 0.85)], revision: 'r0' } });
+  const serverFetch = globalThis.fetch;
+  const held = [];
+  const sent = [];
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === 'PUT' && url.includes('/images/a/')) {
+      sent.push(JSON.parse(options.body).labels);
+      await new Promise((resolve) => { held.push(resolve); });
+    }
+    return serverFetch(url, options);
+  };
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const accept = () => root.querySelectorAll('.review-row-act')[0].querySelectorAll('button')[1].click();
+  accept();   // ✓ of the cat at 0.9
+  await settle();
+  accept();   // ✓ of the dog at 0.8, before the first save comes back
+  await settle();
+  held.shift()();   // the first save comes back
+  await settle();
+  assert.equal(root.querySelectorAll('.review-row-act').length, 1, 'the dog stays accepted on screen');
+  accept();   // ✓ of the cat at 0.7
+  await settle();
+  while (held.length) { held.shift()(); await settle(); }
+  assert.equal(sent.at(-1).filter((l) => l.model).length, 0, 'the last save keeps the three decisions');
+  assert.equal(server.labels.a.labels.filter((l) => l.model).length, 0);
+  globalThis.fetch = serverFetch;
+  screen.keys.destroy();
+  localStorage.removeItem('al-review-threshold:5');
+});
