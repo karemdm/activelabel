@@ -96,7 +96,7 @@ export function frameRange(clip) {
 export function cellTitle(cell) {
   const parts = [t('vclip.cell_frames', { range: frameRange({ first: cell.first, last: cell.last }), n: num(cell.count) })];
   parts.push(cell.uniqueness == null ? t('vclip.no_score') : t('uniq.value', { value: nf2.format(cell.uniqueness) }));
-  if (cell.excluded) parts.push(t('vclip.cell_excluded', { n: num(cell.excluded) }));
+  if (cell.excluded) parts.push(tn('vclip.cell_excluded', cell.excluded));
   if (cell.issues) parts.push(t('vclip.cell_issues'));
   return parts.join(' · ');
 }
@@ -349,8 +349,9 @@ function card(block, video) {
     el('h3', null, video.name),
     el('p', { class: 'muted vclip-stats' },
       t('vclip.stats', {
-        frames: num(video.frames), active: num(video.active), excluded: num(video.excluded), clips: num(video.clips.length),
-        dups: num(video.near_duplicates), uniq: video.uniqueness == null ? '—' : nf2.format(video.uniqueness),
+        frames: tn('vclip.stat_frames', video.frames), active: tn('vclip.stat_active', video.active),
+        excluded: tn('vclip.stat_excluded', video.excluded), clips: tn('vclip.stat_clips', video.clips.length),
+        dups: tn('vclip.stat_dups', video.near_duplicates), uniq: video.uniqueness == null ? '—' : nf2.format(video.uniqueness),
       }),
       video.fps ? ` · ${t('vclip.fps', { fps: nf1.format(video.fps) })}` : '', ` · ${basis}`),
     video.basis === 'none' ? el('p', { class: 'sim-note' }, t('vclip.no_signal')) : null,
