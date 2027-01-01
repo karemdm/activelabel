@@ -35,6 +35,7 @@ export function drawShapes(a) {
   a.hide.sync(`${item?.id ?? ''}|${a.shapes.labels().length}`, rows);   // another image or a shape added or removed: every shape shown again
   a.list.update(rows, a.shapes.selected(), { hidden: a.hide.places(), all: a.view?.hidden() ?? false });
   a.list.setDetails(selectedAttributes(a));
+  a.tracks?.show();   // the Track of the selected box on a frame of a video, and its keyframes on the ruler (#4362)
   a.panel.refresh();
   const now = imageState(item, a.copy?.waiting() ? [] : a.shapes.labels());   // a copy that waits is not the image's yet: the strip says only the shapes kept (#4080)
   a.now = now;   // a change of the shapes reads it: an image not annotated yet stays in progress (#3563)

@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { createFrameRuler, frameCells, framesOf, neighbour, rulerText } = await import('../../../../src/activelabel/web/static/js/cv/annotator/frame_ruler.js');
 
-setMessages({ 'video.frame_alt': 'Frame {n}', 'annotator.frame_place': '{index} of {total} in the list', 'annotator.frames_track': 'Frames of this video', 'annotator.key_frame': 'Previous or next frame' });
+setMessages({ 'video.frame_alt': 'Frame {n}', 'annotator.frame_place': '{index} of {total} in the list', 'annotator.frames_track': 'Frames of this video', 'annotator.key_frame': 'Previous or next frame', 'tracks.ruler_keys': 'the taller marks are the keyframes of the selected track' });
 
 const done = (item) => Boolean(item.done);
 
@@ -75,4 +75,18 @@ test('#4361: a screen marks one frame of the strip and adds its controls at the 
   const extra = document.createElement('span');
   ruler.append(extra);
   assert.equal(ruler.element.lastElementChild, extra);
+});
+
+test('#4362: the keyframes of the track of the selected box are marked on the strip, and go with another track or none', () => {
+  const items = [0, 10, 20, 30].map((frame) => ({ id: `f${frame}`, video: 'v', frame, time: frame / 10 }));
+  const ruler = createFrameRuler({ list: () => items, current: () => items[1], labelled: done, open: () => {} });
+  assert.deepEqual(frameCells(framesOf(items, 'v', done), 'f10', 200, null, new Set([0, 30])).map((c) => c.key), [true, false, false, true]);
+  assert.deepEqual(frameCells(framesOf(items, 'v', done), 'f10', 2, null, new Set([30])).map((c) => c.key), [false, true], 'a mark holds a keyframe among its frames');
+  ruler.keys([0, 20]);
+  const keyed = () => [...ruler.element.querySelectorAll('.frame-ruler-cell')].map((cell) => cell.dataset.key === 'true');
+  assert.deepEqual(keyed(), [true, false, true, false]);
+  assert.match(ruler.element.querySelector('.frame-ruler-track').title, /keyframe/i);
+  ruler.keys([]);
+  assert.deepEqual(keyed(), [false, false, false, false]);
+  assert.doesNotMatch(ruler.element.querySelector('.frame-ruler-track').title, /keyframe/i);
 });

@@ -46,10 +46,14 @@ def test_a_track_is_filled_between_its_keyframes_and_filled_again_without_double
     assert save(client, frames[0], [{"label": "cat", "bbox": A, "track": 1}]).status_code == 200
     assert save(client, frames[4], [{"label": "cat", "bbox": B, "track": 1}]).status_code == 200
     done = client.post(f"{TRACKS}/1/interpolate", json={}).json()
-    assert done == {"filled": 3, "frames": 3, "skipped": 0}
+    assert {k: done[k] for k in ("filled", "frames", "skipped")} == {"filled": 3, "frames": 3, "skipped": 0}
+    assert done["ids"] == frames[1:4] and done["undo"]
     middle = boxes(client, frames[2])
     assert middle == [{"label": "cat", "bbox": [0.2, 0.1, 0.2, 0.3], "track": 1, "interpolated": True}]
-    assert client.post(f"{TRACKS}/1/interpolate", json={}).json()["frames"] == 0, "the same boxes again"
+    again = client.post(f"{TRACKS}/1/interpolate", json={}).json()
+    assert (again["frames"], again["ids"], again["undo"]) == (0, [], ""), (
+        "the same boxes again: nothing to undo"
+    )
     assert len(boxes(client, frames[2])) == 1
     summary = client.get(TRACKS).json()
     assert summary == {
@@ -82,3 +86,19 @@ def test_a_new_box_is_never_interpolated_and_tracks_need_a_detection(tmp_path):
     refused = other.post(f"{TRACKS}/1/interpolate", json={})
     assert (refused.status_code, refused.json()["code"]) == (400, "tracks_need_boxes")
     assert client.post(f"{TRACKS}/0/interpolate", json={}).status_code == 422
+
+
+def test_a_fill_is_undone_in_one_step_unless_a_frame_was_edited_since(tmp_path):
+    client, frames = setup(tmp_path)
+    save(client, frames[0], [{"label": "cat", "bbox": A, "track": 1}])
+    save(client, frames[4], [{"label": "cat", "bbox": B, "track": 1}])
+    token = client.post(f"{TRACKS}/1/interpolate", json={}).json()["undo"]
+    undone = client.post("/api/projects/1/labels/bulk/undo", json={"token": token})
+    assert (undone.status_code, undone.json()["restored"]) == (200, 3)
+    assert [boxes(client, image_id) for image_id in frames[1:4]] == [[], [], []]
+    assert boxes(client, frames[0])[0]["track"] == 1, "the keyframes stay"
+    token = client.post(f"{TRACKS}/1/interpolate", json={}).json()["undo"]
+    save(client, frames[2], [{**boxes(client, frames[2])[0], "bbox": A}])
+    refused = client.post("/api/projects/1/labels/bulk/undo", json={"token": token})
+    assert refused.status_code == 409, "a frame moved since is never overwritten"
+    assert boxes(client, frames[2])[0]["bbox"] == A

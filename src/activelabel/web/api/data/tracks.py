@@ -93,7 +93,7 @@ def get_tracks(
 @router.post(PATH + "/{track}/interpolate")
 def post_interpolate(
     project_id: int, video_id: VideoId, track: TrackNumber, body: ScopeBody, state: AppState = STATE
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """Fill the frames between the keyframes of a track with interpolated boxes.
 
     Args:
@@ -104,8 +104,9 @@ def post_interpolate(
         state: The shared state of the application.
 
     Returns:
-        ``{filled, frames, skipped}``: the boxes put, the frames changed and the frames between keyframes
-        left as they were.
+        ``{filled, frames, skipped, ids, undo}``: the boxes put, the frames changed, the frames between
+        keyframes left as they were, the ids of the frames changed and the token of
+        ``POST /projects/{id}/labels/bulk/undo`` that puts them back ("" when nothing changed).
 
     Raises:
         ApiError: 400 ``tracks_need_boxes`` for a project that is not a detection.
@@ -117,4 +118,10 @@ def post_interpolate(
             done = tracks.interpolate_track(state.store, project_id, order, track)
         except CodedError as exc:
             raise bad_request(exc) from None
-    return {"filled": done.filled, "frames": done.frames, "skipped": done.skipped}
+    return {
+        "filled": done.filled,
+        "frames": done.frames,
+        "skipped": done.skipped,
+        "ids": list(done.ids),
+        "undo": done.undo,
+    }

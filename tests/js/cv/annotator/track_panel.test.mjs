@@ -1,0 +1,194 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/projects/4/annotate' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) {
+  proto.close = function close(value) {
+    if (value !== undefined) this.returnValue = value;
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { createTrackPanel, refreshItems, waitSaves } = await import('../../../../src/activelabel/web/static/js/cv/annotator/track_panel.js');
+setMessages({
+  'tracks.title': 'Track', 'tracks.object': 'Object', 'tracks.none': 'No track', 'tracks.option': 'ID {track} · {name}', 'tracks.new': 'New track (ID {track})',
+  'tracks.mark': 'ID {track}', 'tracks.named': 'track {track}', 'tracks.filled': 'filled between keyframes', 'tracks.filled_note': 'It does not teach until you confirm it.',
+  'tracks.legend_key': 'Keyframe', 'tracks.legend_filled': 'Filled between keyframes', 'tracks.confirm': 'Confirm', 'tracks.confirm_hint': 'Keep it as it is',
+  'tracks.fill': 'Fill between keyframes', 'tracks.fill_hint': 'Puts a box on every frame between two keyframes',
+  'tracks.fill_title': 'Fill track ID {track} between keyframes?', 'tracks.fill_body': 'The frames between the keyframes of {name} (ID {track}) get a box.', 'tracks.fill_action': 'Fill',
+  'tracks.done_one': '{n} box filled between keyframes.', 'tracks.done_other': '{n} boxes filled between keyframes.', 'tracks.nothing': 'Nothing to fill.',
+  'tracks.skipped_one': '{n} frame left out.', 'tracks.skipped_other': '{n} frames left out.', 'tracks.undo': 'Undo',
+  'tracks.undone_one': '{n} frame put back.', 'tracks.undone_other': '{n} frames put back.', 'common.cancel': 'Cancel', 'common.close': 'Close',
+}, 'en');
+
+const tick = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+const SUMMARY = { tracks: [{ track: 1, label: 'cat', keyframes: [0, 40], filled: 3 }, { track: 6, label: 'dog', keyframes: [10], filled: 0 }], next_track: 7 };
+
+/** A panel over the frame on screen, its boxes, the ruler and the calls sent to the server. */
+function screen(answers = {}) {
+  const s = { item: { id: 'f20', video: 'v 1', frame: 20 }, selected: 0, editable: true, keys: [], calls: [], changed: [], replaced: [],
+    labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.2, 0.2], track: 1, interpolated: true }, { label: 'dog', bbox: [0, 0, 0.1, 0.1] }] };
+  globalThis.fetch = async (url, init) => {
+    s.calls.push([init.method, url, init.body ? JSON.parse(init.body) : null]);
+    const answer = Object.entries(answers).find(([part]) => url.includes(part))?.[1] ?? (url.includes('/tracks?') ? SUMMARY : {});
+    const status = answer.status ?? 200;
+    return { ok: status < 400, status, text: async () => JSON.stringify(answer.body ?? answer) };
+  };
+  s.panel = createTrackPanel({
+    projectId: 4, scope: () => ({ task: 3, job: null }), current: () => s.item, labels: () => s.labels, selected: () => s.selected, editable: () => s.editable,
+    replace: (labels) => { s.replaced.push(labels); s.labels = labels; return true; }, ruler: { keys: (frames) => s.keys.push(frames) },
+    beforeFill: async () => { s.calls.push(['flush']); }, onChanged: async (ids) => { s.changed.push(ids); },
+  });
+  document.body.append(s.panel.element);
+  return s;
+}
+
+const parts = (s) => {
+  const q = (name) => s.panel.element.querySelector(name);
+  return { select: q('select'), confirm: q('.annot-track-confirm'), fill: q('.annot-track-fill'), note: q('.annot-track-note'), legend: q('.annot-track-legend') };
+};
+
+test('#4362: the group shows for a box on a frame of a video, reads the tracks once per video and queue, and marks the keyframes on the ruler', async () => {
+  const s = screen();
+  s.panel.show();
+  await tick();
+  await tick();
+  assert.deepEqual(s.calls, [['GET', '/api/projects/4/videos/v%201/tracks?task=3', null]]);
+  const { select, confirm, fill, note, legend } = parts(s);
+  assert.equal(s.panel.element.hidden, false);
+  assert.deepEqual([...select.options].map((o) => [o.value, o.textContent]), [['', 'No track'], ['1', 'ID 1 · cat'], ['6', 'ID 6 · dog'], ['new', 'New track (ID 7)']]);
+  assert.equal(select.value, '1');
+  assert.deepEqual([note.hidden, confirm.hidden, fill.hidden], [false, false, false], 'a filled box: its note and Confirm');
+  assert.equal(confirm.title, 'It does not teach until you confirm it.');
+  assert.match(legend.textContent, /Keyframe.*Filled between keyframes/);
+  assert.deepEqual(s.keys.at(-1), [0, 40], 'the frame on screen holds a filled box: not a keyframe');
+  s.selected = 1;
+  s.panel.show();
+  assert.equal(select.value, '');
+  assert.deepEqual([note.hidden, confirm.hidden, fill.hidden], [true, true, true], 'a box without a track: nothing to fill');
+  assert.deepEqual(s.keys.at(-1), []);
+  s.selected = null;
+  s.panel.show();
+  assert.equal(s.panel.element.hidden, true, 'no box selected');
+  s.selected = 0;
+  s.item = { id: 'photo' };
+  s.panel.show();
+  assert.equal(s.panel.element.hidden, true, 'not a frame of a video');
+  assert.equal(s.calls.length, 1, 'the tracks are read once for the video');
+  s.item = { id: 'f20', video: 'v 1', frame: 20 };
+  s.editable = false;
+  s.panel.show();
+  assert.deepEqual([select.disabled, confirm.disabled, fill.disabled], [true, true, true], 'read only on a narrow screen');
+  s.panel.element.remove();
+});
+
+test('#4362: choosing a track, a new track or none changes the box; Confirm makes a filled box a keyframe', async () => {
+  const s = screen();
+  s.panel.show();
+  await tick();
+  await tick();
+  const { select, confirm } = parts(s);
+  s.selected = 1;
+  s.panel.show();
+  select.value = 'new';
+  select.dispatchEvent(new window.Event('change'));
+  assert.equal(s.labels[1].track, 7);
+  select.value = '6';
+  select.dispatchEvent(new window.Event('change'));
+  assert.equal(s.labels[1].track, 6);
+  select.value = '';
+  select.dispatchEvent(new window.Event('change'));
+  assert.equal('track' in s.labels[1], false);
+  s.selected = 0;
+  s.panel.show();
+  confirm.click();
+  assert.deepEqual(s.labels[0], { label: 'cat', bbox: [0.1, 0.1, 0.2, 0.2], track: 1 }, 'confirmed as it is');
+  assert.equal(s.replaced.length, 4);
+  s.panel.element.remove();
+});
+
+test('#4362: Fill asks, saves what waits, fills the track in the queue, says what it did and Undo puts the frames back', async () => {
+  const s = screen({ '/interpolate': { filled: 3, frames: 3, skipped: 1, ids: ['f10', 'f20', 'f30'], undo: 'tok' }, '/bulk/undo': { restored: 3, revisions: { f10: 'a', f20: 'b', f30: 'c' } } });
+  s.panel.show();
+  await tick();
+  await tick();
+  const { fill } = parts(s);
+  fill.click();
+  await tick();
+  document.querySelector('dialog[aria-label="Fill track ID 1 between keyframes?"]').close('cancel');
+  await tick();
+  assert.equal(s.calls.length, 1, 'no is no');
+  fill.click();
+  await tick();
+  assert.match(document.querySelector('dialog[open]').textContent, /The frames between the keyframes of cat \(ID 1\) get a box\./);
+  document.querySelector('dialog[open]').close('ok');
+  for (let i = 0; i < 6; i += 1) await tick();
+  assert.deepEqual(s.calls.slice(1, 3), [['flush'], ['POST', '/api/projects/4/videos/v%201/tracks/1/interpolate', { task: 3, job: null }]]);
+  assert.deepEqual(s.calls[3], ['GET', '/api/projects/4/videos/v%201/tracks?task=3', null], 'the tracks are read again');
+  assert.deepEqual(s.changed, [['f10', 'f20', 'f30']]);
+  const toasts = document.getElementById('toasts');
+  assert.match(toasts.textContent, /3 boxes filled between keyframes\. 1 frame left out\./);
+  toasts.querySelector('.annot-track-undo').click();
+  for (let i = 0; i < 6; i += 1) await tick();
+  assert.deepEqual(s.calls[4], ['POST', '/api/projects/4/labels/bulk/undo', { token: 'tok' }]);
+  assert.deepEqual(s.changed[1], ['f10', 'f20', 'f30']);
+  assert.match(toasts.textContent, /3 frames put back\./);
+  assert.equal(toasts.querySelector('.annot-track-undo'), null, 'its Undo is spent');
+  s.panel.element.remove();
+  toasts.replaceChildren();
+});
+
+test('#4362: a fill with nothing to fill has no Undo, and a refused fill says why and keeps the group working', async () => {
+  const s = screen({ '/interpolate': { filled: 0, frames: 0, skipped: 0, ids: [], undo: '' } });
+  s.panel.show();
+  await tick();
+  await tick();
+  const { fill } = parts(s);
+  fill.click();
+  await tick();
+  document.querySelector('dialog[open]').close('ok');
+  for (let i = 0; i < 6; i += 1) await tick();
+  const toasts = document.getElementById('toasts');
+  assert.match(toasts.textContent, /Nothing to fill\./);
+  assert.equal(toasts.querySelector('.annot-track-undo'), null);
+  assert.deepEqual(s.changed, [], 'nothing changed');
+  toasts.replaceChildren();
+  const bad = screen({ '/interpolate': { status: 400, body: { detail: 'Tracks and interpolation are for the boxes of a detection.', code: 'tracks_need_boxes' } } });
+  bad.panel.show();
+  await tick();
+  await tick();
+  parts(bad).fill.click();
+  await tick();
+  document.querySelector('dialog[open]').close('ok');
+  for (let i = 0; i < 6; i += 1) await tick();
+  assert.equal(parts(bad).fill.disabled, false);
+  assert.match(toasts.querySelector('.toast-error').textContent, /detection/);
+  s.panel.element.remove();
+  bad.panel.element.remove();
+  toasts.replaceChildren();
+});
+
+test('#4362: the images of the queue a fill changed are read again in pages, and a fill waits for the saves on their way', async () => {
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(url);
+    const ids = new URL(url, 'http://localhost').searchParams.get('ids').split(',');
+    return { ok: true, status: 200, text: async () => JSON.stringify({ items: ids.map((id) => ({ id, labels: 1, classes: ['cat'] })), total: ids.length }) };
+  };
+  const items = [{ id: 'a', labels: 0 }, { id: 'b', labels: 0 }, { id: 'c', labels: 0 }];
+  await refreshItems(4, items, ['a', 'c'], 1);
+  assert.equal(calls.length, 2, 'one page per part');
+  assert.match(calls[0], /^\/api\/projects\/4\/images\?status=active&limit=1&offset=0&ids=a$/);
+  assert.deepEqual(items.map((i) => i.labels), [1, 0, 1]);
+  let left = 3;
+  await waitSaves(() => (left -= 1) > 0, 1);
+  assert.equal(left, 0);
+});
