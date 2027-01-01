@@ -179,6 +179,7 @@ def rename_project_classes(store: ProjectStore, project_id: int, renames: list[d
             project_id,
             classes=[names.get(c, c) for c in project.classes],
             class_colors={names.get(c, c): v for c, v in project.class_colors.items()},
+            yolo_names=[names.get(c, c) for c in project.yolo_names],  # a renamed class keeps its YOLO number
         )
         rename_classes(project_dir, names)  # models and runs keep class lists of their own
     return backup

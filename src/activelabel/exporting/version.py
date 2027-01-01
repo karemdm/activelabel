@@ -4,7 +4,9 @@ Layout of the zip, with one *group* of images per part (``train``, ``val``, ``te
 version, per fold (``fold_1``...) and the ``test`` part:
 
 - **YOLO** (detection, segmentation, keypoints): ``images/<group>/<image>``, ``labels/<group>/<image>.txt``
-  and ``data.yaml`` (a ``data_fold_<n>.yaml`` per fold for K-fold: fold *n* validates, the others train).
+  and ``data.yaml`` (a ``data_fold_<n>.yaml`` per fold for K-fold: fold *n* validates, the others train). A
+  class imported from a YOLO dataset with a names file keeps its number there (#4284, see
+  :mod:`activelabel.exporting.yolo`).
   Classification is ``<group>/<class>/<image>``, the folders of YOLO classification.
 - **COCO** (detection, segmentation, keypoints): ``images/<group>/<image>`` and
   ``annotations/instances_<group>.json``.
@@ -34,11 +36,12 @@ from activelabel.annotations.staging import IMAGE_SUFFIXES
 from activelabel.core.errors import CodedError
 from activelabel.core.progress import ignore_progress
 from activelabel.core.safe_paths import normalise_relative
+from activelabel.core.storage import PROJECT_FILE, read_json_object
 from activelabel.datasets.options import PARTS
 from activelabel.datasets.store import DatasetStore
 from activelabel.exporting.coco import coco_document
 from activelabel.exporting.csv_manifest import MANIFEST_NAME, manifest_csv
-from activelabel.exporting.yolo import data_yaml, label_lines
+from activelabel.exporting.yolo import data_yaml, label_lines, numbered_names
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
@@ -354,27 +357,28 @@ def _yolo_files(task: Task, data: dict[str, Any], items: list[ExportItem]) -> di
     """
     if task is Task.CLASSIFICATION:
         return {}
-    classes = data["classes"]
+    classes, source = data["classes"], data.get("yolo_names") or []
     points = _keypoints(items) if task is Task.KEYPOINTS else 0
     files = {
         f"labels/{it.group}/{it.name.rsplit('.', 1)[0]}.txt": "".join(
-            f"{line}\n" for line in label_lines(task, it.labels, classes, points)
+            f"{line}\n" for line in label_lines(task, it.labels, classes, points, source)
         )
         for it in items
     }
+    names = numbered_names(classes, source)
     groups = list(groups_of(data))
     folds = [g for g in groups if g.startswith("fold_")]
     test = {"test": "images/test"} if "test" in groups else {}
     if not folds:
         files["data.yaml"] = data_yaml(
-            {g: f"images/{g}" for g in groups}, classes, points, data.get("keypoints")
+            {g: f"images/{g}" for g in groups}, names, points, data.get("keypoints")
         )
     for fold in folds:
         train = [f"images/{g}" for g in folds if g != fold]
         parts: dict[str, str | list[str]] = {"val": f"images/{fold}", **test}
         if train:
             parts = {"train": train if len(train) > 1 else train[0], **parts}
-        files[f"data_{fold}.yaml"] = data_yaml(parts, classes, points, data.get("keypoints"))
+        files[f"data_{fold}.yaml"] = data_yaml(parts, names, points, data.get("keypoints"))
     return files
 
 
@@ -514,7 +518,8 @@ def export_data(
     Args:
         project_dir: folder of the project.
         data: the version, or what stands for one (``type``, ``classes``, ``parts``, ``labels``, and
-            ``keypoints``, ``attributes`` and ``folds`` when there are some).
+            ``keypoints``, ``attributes`` and ``folds`` when there are some; ``yolo_names``, the names of the
+            YOLO source by number, read from the project when left out).
         fmt: ``yolo``, ``coco`` or ``csv``.
         target: the zip file to write.
         with_images: put the image files in the zip (False: only the labels).
@@ -530,6 +535,11 @@ def export_data(
     """
     task = Task(data["type"])
     _refuse(task, fmt)
+    if (
+        fmt == "yolo" and "yolo_names" not in data
+    ):  # the numbers of the YOLO source, kept by the project (#4284)
+        source = read_json_object(project_dir / PROJECT_FILE).get("yolo_names") or []
+        data = {**data, "yolo_names": source}
     items = _items(project_dir, data, task, with_images)
     texts = _TEXTS[fmt](task, data, items)
     try:

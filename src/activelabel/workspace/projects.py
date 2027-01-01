@@ -77,6 +77,9 @@ class Project:
             without one shows the palette color its name says ("red"), else the first slot left, in order.
         batch_teaches: the labels accepted in a batch and not checked (``accepted_batch``) train the models
             too (#4072); False keeps them out until a person checks them.
+        yolo_names: the class names of the names file of the first YOLO dataset imported with one, by number
+            (a class the person mapped written as the project's class), so a YOLO export keeps each class's
+            number there (#4284); empty when none was imported.
         created: ISO time (UTC).
         updated: ISO time (UTC).
     """
@@ -95,6 +98,7 @@ class Project:
     segmentation_mode: str | None = None
     class_colors: dict[str, str] = field(default_factory=dict)
     batch_teaches: bool = False
+    yolo_names: list[str] = field(default_factory=list)
 
     def effective_segmentation_mode(self) -> str | None:
         """The mode of a segmentation project, with the default for one that has none stored.
@@ -607,8 +611,8 @@ class ProjectStore:
             project_id: the project.
             **changes: any of ``name``, ``description``, ``task``, ``classes``, ``keypoint_names``,
                 ``keypoint_flip_pairs``, ``keypoint_skeleton``, ``attributes``, ``segmentation_mode``,
-                ``class_colors`` and ``batch_teaches``; the three keypoint fields are checked together with
-                the ones that stay.
+                ``class_colors``, ``batch_teaches`` and ``yolo_names``; the three keypoint fields are checked
+                together with the ones that stay.
 
         Returns:
             The project after the change.
@@ -627,6 +631,7 @@ class ProjectStore:
             "segmentation_mode",
             "class_colors",
             "batch_teaches",
+            "yolo_names",
             *KEYPOINT_FIELDS,
         }
         unknown = set(changes) - allowed
@@ -660,6 +665,8 @@ class ProjectStore:
                 project.attributes = check_attributes(changes["attributes"])
             if "batch_teaches" in changes:
                 project.batch_teaches = bool(changes["batch_teaches"])
+            if "yolo_names" in changes:
+                project.yolo_names = [str(name) for name in changes["yolo_names"]]
             if "task" in changes or "segmentation_mode" in changes:
                 # leaving segmentation drops the mode; arriving at it (or keeping it) fills the default
                 kept = project.segmentation_mode if project.task is Task.SEGMENTATION else None

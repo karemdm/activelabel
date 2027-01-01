@@ -106,3 +106,11 @@ def test_renaming_a_class_keeps_when_and_how_each_label_was_made(tmp_path):
     told = image_history(entry, load_annotations(folder).images["a"])
     assert told["stamps"] == list(before["stamps"].values())
     assert [item["class"] for item in entry["history"]] == ["canino"]
+
+
+def test_4284_a_renamed_class_keeps_its_number_of_the_yolo_source(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["gato"]})
+    state.store.update(1, yolo_names=["cão", "gato"])
+    rename_project_classes(state.store, 1, [{"from": "gato", "to": "felino"}])
+    assert state.store.get(1).yolo_names == ["cão", "felino"]
