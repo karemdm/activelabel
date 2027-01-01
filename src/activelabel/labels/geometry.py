@@ -55,9 +55,10 @@ def learned_pose_box(label: Label) -> list[float] | None:
     """Box of a pose as the training learns it and the exports write it (its stored box, grown).
 
     The stored box grows to hold every visible point: a point outside it (an edit, or a file whose box was
-    not updated) must stay inside the box the model learns, so the box is the union of both. A box left
-    without width or height (no stored box and one visible point, or points in a line) also takes
-    :func:`pose_box`, the annotator's box with its least margin, so the pose is never dropped (#4311).
+    not updated) must stay inside the box the model learns, so the box is the union of both. Without a stored
+    box (a COCO pose without ``bbox``) the box is :func:`pose_box`, the annotator's, with its margin (#4374).
+    A stored box left without width or height (points in a line) also takes :func:`pose_box`, so the pose is
+    never dropped (#4311).
 
     Args:
         label: a label with keypoints ``[x, y, visibility]`` and maybe a stored box.
@@ -67,6 +68,8 @@ def learned_pose_box(label: Label) -> list[float] | None:
     """
     shown = [p for p in label.keypoints or [] if (p[2] if len(p) > 2 else 2) > 0]
     corners = [[p[0], p[1]] for p in shown]
+    if not label.bbox and shown:
+        return pose_box([[p[0], p[1], 2] for p in shown])
     if label.bbox:
         x, y, w, h = label.bbox[:4]
         corners += [[x, y], [x + w, y + h]]

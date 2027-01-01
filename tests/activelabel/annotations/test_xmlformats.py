@@ -2,6 +2,7 @@ import pytest
 from ann_helpers import make_manifest, write
 
 from activelabel.annotations import detect_format, parse
+from activelabel.labels.geometry import pose_box
 
 
 @pytest.fixture
@@ -45,6 +46,24 @@ def test_cvat(env):
     assert labels[2].keypoints == [[0.1, 0.2, 2.0], [0.2, 0.4, 2.0]]
     assert labels[3].bbox is None
     assert res.unmatched == ["zzz.png"] and "unsupported_shape" in {p.code for p in res.problems}
+
+
+def test_a_cvat_skeleton_gets_the_box_of_the_annotator_around_its_points(env):
+    """#4374: a pose of the file has no box; it gets the annotator's margin, as the CVAT sync gives it."""
+    folder, images, recs = env
+    xml = """<annotations><image id="0" name="a.png" width="1000" height="1000">
+      <skeleton label="person"><points label="1" points="100,100"/><points label="2" points="200,300"/>
+      <points label="3" points="0,0" outside="1"/></skeleton>
+      <points label="person" points="500,500;600,500"/>
+      <skeleton label="person"><points label="1" points="0,0" outside="1"/></skeleton>
+    </image></annotations>"""
+    labels = parse([write(folder, "a.xml", xml)], "cvat", images).labels[recs["a.png"].id]
+    skeleton, line, hidden = labels
+    assert skeleton.bbox == pose_box(skeleton.keypoints)
+    x, y, w, h = skeleton.bbox
+    assert x < 0.1 and y < 0.1 and x + w > 0.2 and y + h > 0.3  # a margin round the tight box
+    assert line.bbox == pose_box(line.keypoints) and line.bbox[3] > 0  # points in a line: a box with area
+    assert hidden.bbox is None  # no point to put a box round
 
 
 def test_cvat_shape_without_label_is_a_problem_not_an_empty_class(env):
