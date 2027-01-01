@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const { setMessages, t } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const tracks = await import('../../../../src/activelabel/web/static/js/cv/annotator/box_tracks.js');
 setMessages({
-  'tracks.mark': 'ID {track}', 'tracks.named': 'track {track}', 'tracks.filled': 'filled between keyframes',
+  'tracks.mark': 'ID {track}', 'tracks.named': 'track {track}', 'tracks.local': 'new {n}', 'tracks.option': '{track} · {name}', 'tracks.filled': 'filled between keyframes',
   'tracks.done_one': '{n} box filled between keyframes.', 'tracks.done_other': '{n} boxes filled between keyframes.',
   'tracks.nothing': 'Nothing to fill.', 'tracks.skipped_one': '{n} frame left out.', 'tracks.skipped_other': '{n} frames left out.',
 }, 'en');
@@ -51,4 +51,16 @@ test('#4362: what a fill did is said in one sentence', () => {
   assert.equal(tracks.fillReport({ filled: 3, frames: 3, skipped: 0 }), '3 boxes filled between keyframes.');
   assert.equal(tracks.fillReport({ filled: 1, frames: 2, skipped: 2 }), '1 box filled between keyframes. 2 frames left out.');
   assert.equal(tracks.fillReport({ filled: 0, frames: 0, skipped: 0 }), t('tracks.nothing'));
+});
+
+test('#4435: a track made here and not pushed yet is named "new 1", "new 2", not by its local number', () => {
+  const base = 2 ** 31;
+  assert.equal(tracks.trackRef(3), 'ID 3');
+  assert.equal(tracks.trackRef(base - 1), `ID ${base - 1}`, 'the largest CVAT id is still an id');
+  assert.equal(tracks.trackRef(base), 'new 1');
+  assert.equal(tracks.trackRef(base + 1), 'new 2');
+  assert.equal(tracks.trackMark({ label: 'cat', track: base }), 'new 1');
+  assert.equal(tracks.trackText({ label: 'cat', track: base + 1, interpolated: true }), 'track new 2, filled between keyframes');
+  assert.equal(tracks.trackOption({ track: base, label: 'cat' }), 'new 1 · cat');
+  assert.equal(tracks.trackOption({ track: 4, label: 'cat' }), 'ID 4 · cat');
 });

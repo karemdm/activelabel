@@ -18,11 +18,11 @@ if (!proto.close) {
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { createTrackPanel, refreshItems, waitSaves } = await import('../../../../src/activelabel/web/static/js/cv/annotator/track_panel.js');
 setMessages({
-  'tracks.title': 'Track', 'tracks.object': 'Object', 'tracks.none': 'No track', 'tracks.option': 'ID {track} · {name}', 'tracks.new': 'New track (ID {track})',
+  'tracks.title': 'Track', 'tracks.object': 'Object', 'tracks.none': 'No track', 'tracks.option': '{track} · {name}', 'tracks.new': 'New track', 'tracks.local': 'new {n}',
   'tracks.mark': 'ID {track}', 'tracks.named': 'track {track}', 'tracks.filled': 'filled between keyframes', 'tracks.filled_note': 'It does not teach until you confirm it.',
   'tracks.legend_key': 'Keyframe', 'tracks.legend_filled': 'Filled between keyframes', 'tracks.confirm': 'Confirm', 'tracks.confirm_hint': 'Keep it as it is',
   'tracks.fill': 'Fill between keyframes', 'tracks.fill_hint': 'Puts a box on every frame between two keyframes',
-  'tracks.fill_title': 'Fill track ID {track} between keyframes?', 'tracks.fill_body': 'The frames between the keyframes of {name} (ID {track}) get a box.', 'tracks.fill_action': 'Fill',
+  'tracks.fill_title': 'Fill track {track} between keyframes?', 'tracks.fill_body': 'The frames between the keyframes of {name} ({track}) get a box.', 'tracks.fill_action': 'Fill',
   'tracks.done_one': '{n} box filled between keyframes.', 'tracks.done_other': '{n} boxes filled between keyframes.', 'tracks.nothing': 'Nothing to fill.',
   'tracks.skipped_one': '{n} frame left out.', 'tracks.skipped_other': '{n} frames left out.', 'tracks.undo': 'Undo',
   'tracks.undone_one': '{n} frame put back.', 'tracks.undone_other': '{n} frames put back.', 'common.cancel': 'Cancel', 'common.close': 'Close',
@@ -64,7 +64,7 @@ test('#4362: the group shows for a box on a frame of a video, reads the tracks o
   assert.deepEqual(s.calls, [['GET', '/api/projects/4/videos/v%201/tracks?task=3', null]]);
   const { select, confirm, fill, note, legend } = parts(s);
   assert.equal(s.panel.element.hidden, false);
-  assert.deepEqual([...select.options].map((o) => [o.value, o.textContent]), [['', 'No track'], ['1', 'ID 1 · cat'], ['6', 'ID 6 · dog'], ['new', 'New track (ID 7)']]);
+  assert.deepEqual([...select.options].map((o) => [o.value, o.textContent]), [['', 'No track'], ['1', 'ID 1 · cat'], ['6', 'ID 6 · dog'], ['new', 'New track']]);
   assert.equal(select.value, '1');
   assert.deepEqual([note.hidden, confirm.hidden, fill.hidden], [false, false, false], 'a filled box: its note and Confirm');
   assert.equal(confirm.title, 'It does not teach until you confirm it.');
@@ -211,7 +211,7 @@ test('#4432: a new track is saved and the tracks read again; the next frame of t
   s.labels = [{ label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }];
   s.panel.show();
   const options = () => [...select.options].map((o) => [o.value, o.textContent]);
-  assert.deepEqual(options(), [['', 'No track'], ['7', 'ID 7 · cat'], ['new', 'New track (ID 8)']], 'before the server has it, the track made here still counts');
+  assert.deepEqual(options(), [['', 'No track'], ['7', 'ID 7 · cat'], ['new', 'New track']], 'before the server has it, the track made here still counts');
   for (let i = 0; i < 4; i += 1) await tick();
   assert.equal(s.calls.at(-1)[1], '/api/projects/4/videos/v%201/tracks?task=3', 'another frame of the same video reads the tracks again');
   server.tracks = [{ track: 7, label: 'cat', keyframes: [10], filled: 0 }];
@@ -219,10 +219,24 @@ test('#4432: a new track is saved and the tracks read again; the next frame of t
   s.item = { id: 'f12', video: 'v 1', frame: 12 };
   s.panel.show();
   for (let i = 0; i < 4; i += 1) await tick();
-  assert.deepEqual(options(), [['', 'No track'], ['7', 'ID 7 · cat'], ['new', 'New track (ID 8)']]);
+  assert.deepEqual(options(), [['', 'No track'], ['7', 'ID 7 · cat'], ['new', 'New track']]);
   select.value = '7';
   select.dispatchEvent(new window.Event('change'));
   for (let i = 0; i < 4; i += 1) await tick();
   assert.deepEqual(s.keys.at(-1), [10, 12], 'the ruler marks the keyframe saved on frame 10');
   s.panel.element.remove();
+});
+
+test('#4435: a track made here, not pushed yet, is listed as "new 1", never by its local number', async () => {
+  const base = 2 ** 31;
+  const s = screen({ '/tracks?': { tracks: [{ track: base, label: 'cat', keyframes: [10], filled: 0 }], next_track: base + 1 } });
+  s.item = { id: 'f11', video: 'v 1', frame: 11 };
+  s.labels = [{ label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }];
+  s.panel.show();
+  for (let i = 0; i < 4; i += 1) await tick();
+  const { select } = parts(s);
+  assert.deepEqual([...select.options].map((o) => [o.value, o.textContent]), [['', 'No track'], [String(base), 'new 1 · cat'], ['new', 'New track']]);
+  select.value = 'new';
+  select.dispatchEvent(new window.Event('change'));
+  assert.equal(s.labels[0].track, base + 1, 'the stored number is not changed');
 });

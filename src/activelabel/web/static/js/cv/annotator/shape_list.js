@@ -14,7 +14,7 @@
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { isPrediction } from '../common/labels.js';
-import { isFilled, trackMark } from './box_tracks.js';
+import { isFilled, trackMark, trackNo } from './box_tracks.js';
 
 /**
  * A row of the list.
@@ -159,7 +159,7 @@ function rowElement(s, row, index) {
   const off = s.hidden.has(row.place);
   const origin = row.suggested ? t('annotator.shape_suggested') : row.filled ? t('tracks.filled') : t(`annotator.shape_source_${row.source in SOURCE_ICON ? row.source : 'human'}`);
   const mark = row.track ? trackMark(row) : '';
-  const track = row.track ? `, ${t('tracks.named', { track: row.track })}` : '';
+  const track = row.track ? `, ${t('tracks.named', { track: trackNo(row.track) })}` : '';
   return el('li', {
     class: `annot-shape${row.suggested ? ' is-suggestion' : ''}${off ? ' is-hidden' : ''}`, role: 'option', tabindex: focusable ? '0' : '-1', 'aria-selected': String(chosen), 'data-place': String(row.place),
     'aria-label': `${row.name} ${number}, ${row.detail}, ${origin}${track}${off ? `, ${t('annotator.shape_hidden')}` : ''}`, title: `${row.name} ${number}, ${row.detail}`,
