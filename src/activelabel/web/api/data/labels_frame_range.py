@@ -19,6 +19,7 @@ from pydantic import Field
 
 from activelabel.annotations import bulk, edit
 from activelabel.core.errors import CodedError
+from activelabel.images.manifest import frames_of
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.web.core.api_common import STATE, Body
@@ -84,13 +85,9 @@ def video_frames(state: AppState, project_id: int, body: FrameRangeBody) -> list
     Returns:
         The image ids in order.
     """
-    records = [r for r in state.manifest(project_id).active_readonly() if r.video == body.video]
     scope = {k: v for k, v in (("task", body.task), ("job", body.job)) if v is not None}
-    if scope:
-        kept = set(filtered_ids(state, project_id, scope))
-        records = [r for r in records if r.id in kept]
-    records.sort(key=lambda r: (r.frame or 0, r.time or 0.0, r.id))
-    return [r.id for r in records]
+    kept = set(filtered_ids(state, project_id, scope)) if scope else None
+    return frames_of(state.manifest(project_id).active_readonly(), body.video, kept)
 
 
 @router.post("/projects/{project_id}/labels/frame-range")

@@ -3,7 +3,7 @@ import pytest
 
 from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.images import video_clips
-from activelabel.images.manifest import ImageRecord
+from activelabel.images.manifest import ImageRecord, frames_of
 from activelabel.labels.model import Label
 
 
@@ -46,11 +46,15 @@ def test_group_by_video_orders_frames_and_skips_images_of_no_video():
     assert [f.frame for f in groups["v"]] == [1, 2, 5]
 
 
-def test_frames_without_a_position_go_last():
+def test_frames_without_a_position_or_at_the_same_place_come_in_the_one_frame_order():
     unknown = frame(0)
     unknown.frame = None
-    ordered = video_clips.group_by_video([unknown, frame(9)])["v"]
-    assert [f.id for f in ordered] == ["v9", "v0"]
+    twin = frame(9)
+    twin.id = "v8"
+    records = [frame(9), unknown, twin, frame(3)]
+    ordered = [f.id for f in video_clips.group_by_video(records)["v"]]
+    assert ordered == ["v0", "v3", "v8", "v9"]
+    assert ordered == frames_of(records, "v")
 
 
 def test_clips_follow_the_scenes_of_the_embeddings():

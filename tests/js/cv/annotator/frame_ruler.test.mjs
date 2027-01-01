@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { createFrameRuler, frameCells, framesOf, neighbour, rulerText } = await import('../../../../src/activelabel/web/static/js/cv/annotator/frame_ruler.js');
+const { createFrameRuler, frameCells, frameOrder, framesOf, neighbour, rulerText } = await import('../../../../src/activelabel/web/static/js/cv/annotator/frame_ruler.js');
 
 setMessages({ 'video.frame_alt': 'Frame {n}', 'annotator.frame_place': '{index} of {total} in the list', 'annotator.frames_track': 'Frames of this video', 'annotator.key_frame': 'Previous or next frame', 'tracks.ruler_keys': 'the taller marks are the keyframes of the selected track' });
 
@@ -30,6 +30,18 @@ test('#4296: the frames of one video come in the order of the frames, and the ma
   assert.equal(neighbour(frames, 'a', -1), null);
   assert.equal(neighbour(frames, 'p', 1), null);
   assert.equal(rulerText({ id: 'c', frame: 20, time: 65 }, frames), 'Frame 20 · 01:05 · 3 of 3 in the list');
+});
+
+test('#4466: the ruler puts an unknown frame or time at 0 and frames at the same place by id, as frame_order of the server', () => {
+  const items = [
+    { id: 'd', video: 'v', frame: 1, time: 0.5 },
+    { id: 'b', video: 'v', frame: null, time: null },
+    { id: 'c', video: 'v', frame: 1, time: 0.5 },
+    { id: 'a', video: 'v', frame: 0, time: 0 },
+    { id: 'e', video: 'v', frame: 1 },
+  ];
+  assert.deepEqual(framesOf(items, 'v', done).map((f) => f.id), ['a', 'b', 'e', 'c', 'd'], 'the same order as frames_of of images/manifest.py');
+  assert.equal(frameOrder({ id: 'a', frame: 1, time: 0 }, { id: 'a', frame: 1, time: 0 }), 0);
 });
 
 test('#4296: the ruler shows only for a frame; the keys , and . and a click on a mark open the neighbour', () => {

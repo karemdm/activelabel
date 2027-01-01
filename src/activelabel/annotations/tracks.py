@@ -26,7 +26,6 @@ from itertools import pairwise
 
 from activelabel.annotations import bulk, edit
 from activelabel.core.errors import CodedError
-from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import Label, annotations_lock, has_pending, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.workspace.backups import make_backup
@@ -74,22 +73,6 @@ class TrackFill:
     skipped: int
     ids: tuple[str, ...] = ()
     undo: str = ""
-
-
-def video_frames(records: Sequence[ImageRecord], video: str, kept: set[str] | None = None) -> list[str]:
-    """The frames of a video in the order of the frame ruler.
-
-    Args:
-        records: the active images of the project.
-        video: the id of the video.
-        kept: only these images (a task or a job), or None for all.
-
-    Returns:
-        The image ids of its frames; empty for a video none of the images comes from.
-    """
-    found = [r for r in records if r.video == video and (kept is None or r.id in kept)]
-    found.sort(key=lambda r: (r.frame or 0, r.time or 0.0, r.id))
-    return [r.id for r in found]
 
 
 def between(first: Sequence[float], second: Sequence[float], share: float) -> list[float]:
@@ -244,7 +227,7 @@ def interpolate_track(store: ProjectStore, project_id: int, order: list[str], tr
     Args:
         store: the project store.
         project_id: id of the project (detection).
-        order: the frames of the video in order (see :func:`video_frames`).
+        order: the frames of the video in order (see :func:`activelabel.images.manifest.frames_of`).
         track: the track.
 
     Returns:

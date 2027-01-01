@@ -10,11 +10,47 @@ from sample_images import make_image
 from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.core.errors import CodedError
 from activelabel.images import manifest as manifest_module
-from activelabel.images.manifest import ImageRecord, Manifest
+from activelabel.images.manifest import ImageRecord, Manifest, frame_order, frames_of
 
 
 def record(image_id, name="a.jpg"):
     return ImageRecord(image_id, name, f"images/{image_id}.jpg", 10, 8, 100, "2026-01-01T00:00:00+00:00")
+
+
+def frame(image_id, video="v", number=0, seconds=0.0):
+    return ImageRecord(
+        image_id, f"{image_id}.jpg", "", 10, 10, 1, "", video=video, frame=number, time=seconds
+    )
+
+
+def test_the_frames_of_a_video_come_in_the_order_of_the_frames_and_can_be_narrowed():
+    records = [
+        frame("c", number=20),
+        frame("a", number=0),
+        frame("x", video="w"),
+        frame("b", number=10),
+        record("p"),
+    ]
+    assert frames_of(records, "v") == ["a", "b", "c"]
+    assert frames_of(records, "v", {"a", "c"}) == ["a", "c"]
+    assert frames_of(records, "nope") == []
+
+
+def test_an_unknown_place_counts_as_zero_and_frames_at_the_same_place_follow_their_ids():
+    records = [
+        frame("d", number=1, seconds=0.5),
+        frame("b", number=None, seconds=None),
+        frame("c", number=1, seconds=0.5),
+        frame("a", number=0, seconds=0.0),
+        frame("e", number=1, seconds=None),
+    ]
+    assert frames_of(records, "v") == ["a", "b", "e", "c", "d"]
+    assert frame_order(None, None, "b") == (0, 0.0, "b")
+    assert sorted([frame_order(2, 0.2, "d"), frame_order(2, 0.1, "z"), frame_order(1, 9.0, "a")]) == [
+        (1, 9.0, "a"),
+        (2, 0.1, "z"),
+        (2, 0.2, "d"),
+    ]
 
 
 def test_add_skips_known_ids(tmp_path):

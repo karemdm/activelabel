@@ -190,6 +190,44 @@ def _record(item: dict[str, Any]) -> ImageRecord:
     )
 
 
+def frame_order(frame: int | None, seconds: float | None, image_id: str) -> tuple[int, float, str]:
+    """Give the key that puts the frames of a video in order: the frame number, then the time, then the id.
+
+    The one order of the frames of a video, used by the frame ruler, the tracks, the frame range, the
+    thinning, the split and the curation of videos. An unknown frame number counts as 0 and an unknown time
+    as 0.0, so a frame without a place comes first, as the frame ruler shows it; frames at the same place
+    follow their ids.
+
+    Args:
+        frame: the number of the frame in the video, or None when unknown.
+        seconds: its time in the video, in seconds, or None when unknown.
+        image_id: the id of the image.
+
+    Returns:
+        The key to sort the frames of one video by.
+    """
+    return (frame or 0, seconds or 0.0, image_id)
+
+
+def frames_of(records: Iterable[ImageRecord], video: str, kept: set[str] | None = None) -> list[str]:
+    """Give the frames of one video in the order of the frames (:func:`frame_order`).
+
+    Args:
+        records: the images (usually the active images of the project).
+        video: the id of the video.
+        kept: only these images (a task or a job), or None for all.
+
+    Returns:
+        The ids of its frames; empty for a video none of the images comes from.
+    """
+    found = [
+        frame_order(r.frame, r.time, r.id)
+        for r in records
+        if r.video == video and (kept is None or r.id in kept)
+    ]
+    return [key for _frame, _seconds, key in sorted(found)]
+
+
 class Manifest:
     """Images of one project, saved in ``<project>/images.json``."""
 

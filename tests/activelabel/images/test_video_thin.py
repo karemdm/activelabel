@@ -1,4 +1,4 @@
-from activelabel.images.manifest import ImageRecord
+from activelabel.images.manifest import ImageRecord, frames_of
 from activelabel.images.video_thin import thin_frames
 
 
@@ -25,3 +25,15 @@ def test_images_that_are_not_frames_and_unknown_ids_are_never_left_out():
     thinning = thin_frames(RECORDS, ["photo", "gone", "a0", "a1", "a1"], 2)
     assert (thinning.videos, thinning.frames, thinning.kept, thinning.left_out) == (1, 2, ["a0"], ["a1"])
     assert thin_frames(RECORDS, ["photo"], 2).frames == 0
+
+
+def test_frames_without_a_place_or_at_the_same_place_are_thinned_in_the_one_frame_order():
+    records = {
+        "z": frame("z", "v", 4),
+        "y": ImageRecord("y", "y.jpg", "x", 8, 8, 1, "2026", video="v"),
+        "c": frame("c", "v", 4),
+        "m": frame("m", "v", 1),
+    }
+    thinning = thin_frames(records, list(records), 2)
+    assert frames_of(records.values(), "v") == ["y", "m", "c", "z"]
+    assert (thinning.kept, thinning.left_out) == (["y", "c"], ["m", "z"])

@@ -16,6 +16,7 @@ from fastapi import APIRouter, Path, Query
 
 from activelabel.annotations import tracks
 from activelabel.core.errors import CodedError
+from activelabel.images.manifest import frames_of as ordered_frames
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import bad_request
@@ -54,7 +55,7 @@ def frames_of(state: AppState, project_id: int, video: str, task: int | None, jo
     """
     scope = {k: v for k, v in (("task", task), ("job", job)) if v is not None}
     kept = set(filtered_ids(state, project_id, scope)) if scope else None
-    return tracks.video_frames(state.manifest(project_id).active_readonly(), video, kept)
+    return ordered_frames(state.manifest(project_id).active_readonly(), video, kept)
 
 
 @router.get(PATH)

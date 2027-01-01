@@ -31,7 +31,7 @@ from activelabel.datasets.video_gaps import (
     video_report,
 )
 from activelabel.images.curation_record import curation_path, load_duplicate_of
-from activelabel.images.manifest import ImageRecord, Manifest
+from activelabel.images.manifest import ImageRecord, Manifest, frame_order
 from activelabel.labels.in_progress import in_progress_ids
 from activelabel.labels.model import Label, load_annotations_readonly, reviewed_images
 from activelabel.labels.provenance import teaches
@@ -351,7 +351,7 @@ def plan_split(
     )
     bonds += named
     names, fps = video_meta(project_dir, tasks)
-    frames_of = _frames_by_video(candidates, manifest, position)
+    frames_of = _frames_by_video(candidates, manifest)
     test_share = options.split["test"] / 100
     shares = {p: options.split[p] / 100 for p in PARTS if options.split[p] > 0}
     splitter = _Splitter(
@@ -551,32 +551,22 @@ def _candidates(
     raise CodedError("nothing_to_split", "There are no images to split: choose tasks with annotated images.")
 
 
-def _frames_by_video(
-    candidates: list[str], manifest: dict[str, ImageRecord], position: dict[str, int]
-) -> dict[str, list[str]]:
+def _frames_by_video(candidates: list[str], manifest: dict[str, ImageRecord]) -> dict[str, list[str]]:
     """The frames of each video among the images to place, in time order.
 
     Args:
         candidates: the images to place.
         manifest: the images of the project, by id.
-        position: the position of each candidate (the last tie-break of the order).
 
     Returns:
-        ``{video: frame ids}``, ordered by frame number, then time, then position.
+        ``{video: frame ids}``, in the order of :func:`activelabel.images.manifest.frame_order`.
     """
-    inf = float("inf")
     frames_of: dict[str, list[str]] = {}
     for i in candidates:
         if manifest[i].video:
             frames_of.setdefault(manifest[i].video, []).append(i)
     for ids in frames_of.values():  # frame order = time order
-        ids.sort(
-            key=lambda i: (
-                inf if manifest[i].frame is None else manifest[i].frame,
-                inf if manifest[i].time is None else manifest[i].time,
-                position[i],
-            )
-        )
+        ids.sort(key=lambda i: frame_order(manifest[i].frame, manifest[i].time, i))
     return frames_of
 
 
