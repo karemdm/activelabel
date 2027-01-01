@@ -309,7 +309,8 @@ def assign(
     avoidable, never taking the last frames of a class ``rest`` lacks (see ``_Placement.place_spread``);
     the other segments go to ``rest``. With ``rest=None`` (K-fold) every segment is shared among the parts the
     same way, neighbors going to different parts. Which part gets which chosen segment follows the
-    class stratification.
+    class stratification. Last, every class keeps a group in ``rest`` (in the training of every fold with
+    K-fold) when another part can spare one (:func:`keep_each_class`, #4437).
 
     Args:
         groups: the groups to place.
@@ -359,7 +360,62 @@ def assign(
         placement.put(g, part)
         if part == watched and len(placement.out[part]) >= count:
             break
+    if not watched:
+        fixed = {id(g) for gs in pinned.values() for g in gs}
+        keep_each_class(placement.out, rest, fixed, [p for p in placement.out if p not in closed])
     return placement.out
+
+
+def keep_each_class(
+    out: dict[str, list[Group]], rest: str | None, fixed: set[int], open_parts: list[str]
+) -> None:
+    """Move groups so that every class keeps images to train on (as ``keep_each_class`` of the CL, #4437).
+
+    The stratification places a group by its rarest class, so a class that is never the rarest of its
+    groups may go whole to the other parts. With ``rest`` (train), for each class ``rest`` lacks (by name),
+    the smallest group holding it in another part (the smallest first image id on a tie) goes to ``rest``.
+    Without it (K-fold), a class held by two groups or more that all sit in one fold would be missing from
+    that fold's training: its smallest group goes to the open fold with the fewest images. A pinned group
+    never moves, nor the last group of a part (a requested part is never emptied), so a class whose groups
+    are all pinned, or alone in their parts, stays where it is.
+
+    Args:
+        out: part name -> its groups (updated).
+        rest: the part that trains (None for the folds of K-fold).
+        fixed: ``id()`` of the groups that never move (pinned by a previous version).
+        open_parts: the parts that may take a group.
+    """
+    if rest is not None and rest not in open_parts:
+        return
+    held = {p: Counter(c for g in gs for c in set(g.classes)) for p, gs in out.items()}  # groups per class
+    total: Counter[str] = sum(held.values(), Counter())
+    for name in sorted(total):
+        homes = [p for p in out if held[p][name]]
+        if rest is not None:
+            if held[rest][name]:
+                continue
+            into = rest
+        elif len(homes) != 1 or total[name] < 2:
+            continue
+        else:
+            others = [p for p in open_parts if p != homes[0]]
+            if not others:
+                continue
+            into = min(others, key=lambda p: (sum(len(g.images) for g in out[p]), open_parts.index(p)))
+        holding = [
+            (p, g)
+            for p in homes
+            if len(out[p]) > 1
+            for g in out[p]
+            if name in g.classes and id(g) not in fixed
+        ]
+        if not holding:
+            continue
+        part, back = min(holding, key=lambda pg: (len(pg[1].images), min(pg[1].images)))
+        out[part] = [g for g in out[part] if g is not back]
+        out[into].append(back)
+        held[part].subtract(set(back.classes))
+        held[into].update(set(back.classes))
 
 
 def whole_counts(total: int, fractions: dict[str, float]) -> dict[str, int]:
