@@ -38,6 +38,7 @@ let editors = 0;
  * @property {() => Record<string, string>} colors The project's `class_colors` now.
  * @property {(labels: object[], key: string|null) => void} onChange Told each finished change.
  * @property {(place: number|null) => void} onSelect Told when the selected polygon changes.
+ * @property {() => void} onCut Told when a hole was cut: the screen goes back to the polygon tool (New shape).
  * @property {(label: any, place: number) => {dim?: boolean}} look Whether a polygon is dimmed.
  * @property {() => string|null} currentClass The class a new polygon gets.
  * @property {boolean} semantic Whether the project is semantic.
@@ -231,7 +232,7 @@ function duplicate(s) {
 
 /**
  * Adds a drawn polygon, in the current class, and selects it; with the Hole tool the ring is cut out of a polygon
- * instead, and that polygon is selected.
+ * instead, that polygon is selected and the tool goes back to New shape, as in Continuous Learning.
  * @param {PolygonEditorState} s The state.
  * @param {number[][]} ring The outline.
  */
@@ -241,6 +242,7 @@ function addPolygon(s, ring) {
     if (place === null || !s.editable) return;
     commit(s, withHole(s.labels, place, /** @type {any} */ (ring)));
     select(s, place);
+    s.onCut();
     return;
   }
   const name = s.currentClass() ?? s.classes[0];
@@ -418,6 +420,7 @@ function listen(s) {
  * @param {(labels: object[], key: string|null) => void} o.onChange Told each finished change, with the new labels and
  *   the image they belong to.
  * @param {(place: number|null) => void} [o.onSelect] Told when the selected polygon changes.
+ * @param {() => void} [o.onCut] Told when a hole was cut (default: the layer itself goes back to the polygon tool).
  * @param {(label: any, place: number) => {dim?: boolean}} [o.look] Whether a polygon is dimmed (a review under the threshold).
  * @param {() => string|null} [o.currentClass] The class a new polygon gets (default: the first class).
  * @param {boolean} [o.semantic] Whether the project is semantic (a region of a class: no copy of a polygon).
@@ -432,10 +435,10 @@ function listen(s) {
  *   say whether they did anything; `add` hands over labels made elsewhere (Segment by click) as one change and selects the
  *   last one.
  */
-export function createPolygonEditor({ canvas, classes, colors = () => ({}), onChange, onSelect = () => {}, look = () => ({}), currentClass = () => null, semantic = false }) {
+export function createPolygonEditor({ canvas, classes, colors = () => ({}), onChange, onSelect = () => {}, onCut = null, look = () => ({}), currentClass = () => null, semantic = false }) {
   /** @type {PolygonEditorState} */
   const s = {
-    canvas, classes, colors, onChange, onSelect, look, currentClass, semantic, tool: 'select', snapEdges: false, uid: `poly${editors += 1}`, drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: /** @type {any} */ (null),
+    canvas, classes, colors, onChange, onSelect, onCut: () => (onCut ? onCut() : setTool(s, 'polygon')), look, currentClass, semantic, tool: 'select', snapEdges: false, uid: `poly${editors += 1}`, drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: /** @type {any} */ (null),
     selected: /** @type {number|null} */ (null), joined: new Set(), vertex: /** @type {{ring: number, index: number}|null} */ (null), restoring: false, editable: true, pending: /** @type {any} */ (null), drag: /** @type {any} */ (null), down: null,
     notice: el('p', { class: 'shape-notice', role: 'status', hidden: true }, t('shapes.read_only')),
     status: el('p', { class: 'shape-status', role: 'status', 'aria-live': 'polite', hidden: true }),
