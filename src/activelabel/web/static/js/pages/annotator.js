@@ -42,7 +42,7 @@ import { askConflict } from '../cv/annotator/annotator_conflict.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, showImageName, sidePanel, stageSection, topBar } from '../cv/annotator/annotator_view.js';
 import { showShell } from '../cv/annotator/annotator_shell.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
-import { classState, completeButton, stateStrip, toggleComplete } from '../cv/annotator/annotator_complete.js';
+import { classState, completeButton, saveShapes, stateStrip, toggleComplete } from '../cv/annotator/annotator_complete.js';
 import { infoRows } from '../cv/annotator/annotator_info.js';
 import { classStamp, forgetShown, historySections } from '../cv/annotator/annotator_history.js';
 import { chipRow, keepFilter, nextFilter, startFilter, stateSaid, statusGroups } from '../cv/annotator/annotator_chips.js';
@@ -282,11 +282,14 @@ function notHere(a) {
  * Shows the labels of the image now: its boxes (detection) or its class.
  * @param {any} a The state of the screen.
  * @param {import('../cv/annotator/annotator_queue.js').QueueItem} item The image whose labels are shown.
- * @param {any[]} labels The labels of the image, as the server holds them.
+ * @param {any[]} labels The labels of the image, as the server holds them (shapes drawn before they came are added, #4367).
  * @param {boolean} [arrived] Whether the image was just opened (its announcement is said).
  */
 function showLabels(a, item, labels, arrived = false) {
   a.loaded = item.id;
+  const early = a.early?.id === item.id ? a.early.labels : null;   // drawn before the labels came (#4367)
+  a.early = null;
+  if (a.shapes && early) { labels = [...labels, ...early]; saveShapes(a, item, item.id, labels); }
   if (a.shapes) { a.shapes.show(labels, { key: item.id, size: item.width ? item : null }); drawShapes(a); }
   else { showClass(a, classOf(labels)); a.state.set(classState(labels)); }
   if (arrived) a.announce.textContent = imageAnnouncement(a, item, a.shapes ? undefined : classOf(labels));
@@ -567,6 +570,7 @@ async function go(a, at) {
   history.replaceState(null, '', withImage(location.href, item.id));
   setPageTitle(() => `${item.name} · ${a.project.name} · ${t('app.name')}`);
   a.loaded = null;
+  a.early = null;
   a.shapes?.show([], { key: item.id });
   a.sam?.imageChanged();
   a.brush?.imageChanged();

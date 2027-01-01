@@ -209,13 +209,19 @@ export function unmarkEmpty(a, item) {
 /**
  * Saves the shapes of an image after a change: an image that was not annotated, or in progress, stays in progress
  * until it is finished (#3563), and goes back to "not annotated" when its last shape is deleted; an annotated one
- * stays annotated.
- * @param {any} a The state of the screen (its session and the state of the image last shown, `a.now`).
+ * stays annotated. Shapes drawn on the image on screen before its labels are read are not saved yet: the page adds
+ * them to the labels read (`a.early`), so the labels the image had are never overwritten (#4367).
+ * @param {any} a The state of the screen (its session, the image whose labels are shown, `a.loaded`, and the state
+ *   of the image last shown, `a.now`).
  * @param {{id: string, in_progress?: boolean}|undefined} item The image, when it is the one on screen.
  * @param {string} id The image saved.
  * @param {Array<{label: string, score?: number|null, model?: string|null}>} labels Its shapes now.
  */
 export function saveShapes(a, item, id, labels) {
+  if (item?.id === id && a.loaded !== id) {   // drawn before the labels of the image came: kept until they do (#4367)
+    a.early = { id, labels };
+    return;
+  }
   const working = item?.id === id && a.now?.state !== 'done' && labels.some((label) => !isPrediction(label));
   if (working) item.in_progress = true;
   const emptied = item?.id === id && a.now?.state === 'progress' && !labels.length;

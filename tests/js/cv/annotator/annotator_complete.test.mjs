@@ -120,7 +120,7 @@ test('#3563: an image whose shapes are not finished is in progress, and the butt
 
 test('#3563: the first shape leaves the image in progress; an annotated image stays annotated; finishing saves it complete', () => {
   const saves = [];
-  const a = { session: { save: (...args) => saves.push(args) }, announce: { textContent: '' }, now: { state: 'todo' }, shapes: { labels: () => [{ label: 'cat' }] } };
+  const a = { session: { save: (...args) => saves.push(args) }, announce: { textContent: '' }, now: { state: 'todo' }, shapes: { labels: () => [{ label: 'cat' }] }, loaded: 'x' };
   const item = { id: 'x' };
   c.saveShapes(a, item, 'x', [{ label: 'cat' }]);
   assert.equal(item.in_progress, true);
@@ -130,6 +130,7 @@ test('#3563: the first shape leaves the image in progress; an annotated image st
   assert.equal(item.in_progress, false, 'the last shape deleted: back to not annotated');
   assert.deepEqual(saves.at(-1), ['x', [], false, undefined]);
   a.now = { state: 'done' };
+  a.loaded = 'y';
   c.saveShapes(a, { id: 'y' }, 'y', [{ label: 'cat' }]);
   assert.deepEqual(saves.at(-1), ['y', [{ label: 'cat' }], true, undefined], 'an annotated image keeps its mark');
   c.finishImage(a, item);
@@ -145,4 +146,14 @@ test('#4245: the header of a class says when it was set, and nothing when the ti
   assert.ok(time?.textContent?.includes('2026'));
   strip.set({ state: 'done', suggestions: 0, shapes: 0, cls: 'pug', source: 'human', when: null });
   assert.equal(strip.element.querySelector('time'), null);
+});
+
+test('#4367: shapes drawn on the image on screen before its labels are read are kept for later, not saved over them', () => {
+  const saves = [];
+  const a = { session: { save: (...args) => saves.push(args) }, now: { state: 'todo' }, loaded: null };
+  c.saveShapes(a, { id: 'x' }, 'x', [{ label: 'cat' }]);
+  assert.deepEqual(saves, [], 'no save leaves before the read');
+  assert.deepEqual(a.early, { id: 'x', labels: [{ label: 'cat' }] });
+  c.saveShapes(a, undefined, 'y', [{ label: 'dog' }]);
+  assert.deepEqual(saves.at(-1), ['y', [{ label: 'dog' }], true, undefined], 'an image no longer on screen is saved as before');
 });
