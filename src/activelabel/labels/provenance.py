@@ -12,7 +12,9 @@ None                      drawn or chosen by a person (or saved before)       ye
 ========================  ==================================================  ===========
 
 A pre-annotation (a ``score`` or a ``model``) has no origin: it is not ground truth yet. A batch never
-replaces a label a person made or reviewed: it only turns the pending suggestions into labels.
+replaces a label a person made or reviewed: it only turns the pending suggestions into labels. A box that
+interpolation filled between the keyframes of a track (``interpolated``, #4362) never teaches, whatever its
+origin, until a person moves, resizes, reclassifies or confirms it; a client never makes a box interpolated.
 """
 
 from __future__ import annotations
@@ -52,6 +54,9 @@ def settle_sources(stored: list[Label], incoming: list[Label]) -> list[Label]:
       (someone changed it: a client never makes an unchecked label);
     - any other label was made by a person (no origin), and a pre-annotation has none.
 
+    A label stays ``interpolated`` only when it is sent with the mark and exactly as an interpolated label
+    stored now: moved, resized, reclassified, or sent with ``interpolated: false`` (confirmed), it loses it.
+
     Args:
         stored: the labels of the image as they are now.
         incoming: the new labels, in order.
@@ -61,7 +66,15 @@ def settle_sources(stored: list[Label], incoming: list[Label]) -> list[Label]:
     """
     kept = {shape_key(lb): lb.source for lb in stored if not is_preannotation(lb)}
     suggested = {shape_key(lb) for lb in stored if is_preannotation(lb)}
-    return [replace(label, source=_settled(label, kept, suggested)) for label in incoming]
+    filled = {shape_key(lb) for lb in stored if lb.interpolated}
+    return [
+        replace(
+            label,
+            source=_settled(label, kept, suggested),
+            interpolated=True if label.interpolated and shape_key(label) in filled else None,
+        )
+        for label in incoming
+    ]
 
 
 def _settled(label: Label, kept: dict[str, str | None], suggested: set[str]) -> str | None:
@@ -95,6 +108,10 @@ def teaches(labels: Iterable[Label], batch_teaches: bool) -> bool:
         batch_teaches: the project lets the labels accepted in a batch teach.
 
     Returns:
-        True unless a label is ``accepted_batch`` and the project keeps those out.
+        False when a box is still interpolated, or a label is ``accepted_batch`` and the project keeps those
+        out; True otherwise.
     """
-    return batch_teaches or all(lb.source != ACCEPTED_BATCH for lb in labels)
+    kept = list(labels)
+    if any(lb.interpolated for lb in kept):
+        return False
+    return batch_teaches or all(lb.source != ACCEPTED_BATCH for lb in kept)

@@ -15,7 +15,8 @@ the file opens as before (nothing is shown until a label changes)::
 A stamp is kept under the key of the label's shape (:func:`activelabel.labels.provenance.shape_key`): a
 label that comes back unchanged from CVAT or FiftyOne keeps its stamp, and a changed one gets a new stamp.
 ``via`` is how the change was made: ``accept`` and ``correct`` (a suggestion), ``batch``, ``undo``,
-``import`` (a synchronization); none for a label a person made.
+``import`` (a synchronization), ``interpolate`` (the boxes filled between the keyframes of a track, #4362);
+none for a label a person made.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ FILE = "label_history.json"
 HISTORY_MAX = 50  # classes kept in the history of one image, the newest
 REJECTED_MAX = 50  # rejections kept per image, the newest
 SOURCE_VIA = {CONFIRMED: "accept", CORRECTED: "correct", ACCEPTED_BATCH: "batch"}
-VIAS = ("accept", "correct", "batch", "undo", "import")
+VIAS = ("accept", "correct", "batch", "undo", "import", "interpolate")
 
 Entry = dict[str, Any]
 

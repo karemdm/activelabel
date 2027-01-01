@@ -66,3 +66,24 @@ def test_a_batch_label_teaches_only_when_the_project_allows_it():
     }
     assert not teaches(images["a"], False) and teaches(images["a"], True)
     assert teaches(images["b"], False) and teaches(images["c"], False)
+
+
+def test_an_interpolated_box_never_teaches_and_keeps_its_mark_only_unchanged():
+    filled = Label("cat", bbox=BOX, track=3, interpolated=True)
+    assert not teaches([Label("cat", bbox=BOX), filled], True)
+    kept, moved, confirmed, made = settle_sources(
+        [filled],
+        [
+            Label("cat", bbox=BOX, track=3, interpolated=True),
+            Label("cat", bbox=MOVED, track=3, interpolated=True),
+            Label("cat", bbox=BOX, track=3),
+            Label("dog", bbox=BOX, track=4, interpolated=True),
+        ],
+    )
+    assert (kept.interpolated, moved.interpolated, confirmed.interpolated, made.interpolated) == (
+        True,
+        None,
+        None,
+        None,
+    )
+    assert teaches([confirmed], False)
