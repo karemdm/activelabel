@@ -56,6 +56,8 @@ def setup(tmp_path, monkeypatch):
     )
     state.runner = runner
     published = []
+    # PCA maps: t-SNE takes minutes on a loaded machine (its threads fight for the CPU) and is not tested here
+    monkeypatch.setattr(similarity, "TSNE_LIMIT", 0)
     monkeypatch.setattr(similarity_job, "_publish", lambda *args: published.append(args) or "")
     monkeypatch.setattr(bridge_datasets, "existing_dataset", lambda project_dir, pid: None)  # no FiftyOne run
     yield client, state, runner, published
