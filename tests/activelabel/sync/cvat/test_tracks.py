@@ -78,3 +78,87 @@ def test_a_turned_keyframe_only_moved_keeps_its_rotation(cvat: FakeCvat) -> None
     assert written["points"] == pytest.approx(
         [v + (10 if i % 2 == 0 else 0) for i, v in enumerate(shown["points"])]
     )
+
+
+def _box(x: float, track: int = 7, interpolated: bool | None = None, name: str = "cat") -> Label:
+    return Label(name, bbox=[x, 0.1, 0.2, 0.2], track=track, interpolated=interpolated)
+
+
+FRAMES = [{"width": 100, "height": 100}] * 6
+
+
+def test_4362_a_track_made_here_becomes_a_cvat_track_of_its_keyframes() -> None:
+    per = {
+        1: [_box(0.1)],
+        2: [_box(0.2, interpolated=True)],
+        3: [_box(0.3, interpolated=True)],
+        4: [_box(0.4)],
+    }
+    made: list[dict] = []
+    plain = tracks.write_tracks(made, per, {"cat": 4}, FRAMES)
+    assert plain == {1: [], 2: [], 3: [], 4: []}  # nothing left as a loose shape
+    (track,) = made
+    assert "id" not in track and track["label_id"] == 4 and track["frame"] == 1 and track["group"] == 0
+    assert [(s["frame"], s["outside"]) for s in track["shapes"]] == [(1, False), (4, False), (5, True)]
+    assert track["shapes"][1]["points"] == pytest.approx([40, 10, 60, 30])
+    assert all("label_id" not in s and "source" not in s for s in track["shapes"])
+    shown = tracks.track_frames(track, 6)
+    assert sorted(shown) == [1, 2, 3, 4]  # CVAT fills 2 and 3 as interpolation did
+    assert shown[2][0]["points"] == pytest.approx([20, 10, 40, 30]) and shown[2][1] is False
+
+
+def test_4362_a_track_made_here_of_only_interpolated_boxes_stays_plain_shapes() -> None:
+    per = {2: [_box(0.2, interpolated=True)]}
+    made: list[dict] = []
+    assert tracks.write_tracks(made, per, {"cat": 4}, FRAMES) == per
+    assert made == []
+
+
+def test_4362_one_cvat_track_per_class_and_a_gap_gets_a_keyframe_and_outside() -> None:
+    per = {
+        0: [_box(0.0), _box(0.5, track=8, name="dog")],
+        1: [_box(0.1, interpolated=True)],  # frame 2 has no box of track 7: CVAT would not hold frame 1
+        3: [_box(0.3), _box(0.5, track=8, name="dog")],
+    }
+    made: list[dict] = []
+    tracks.write_tracks(made, per, {"cat": 4, "dog": 5}, FRAMES)
+    cat, dog = sorted(made, key=lambda t: t["label_id"])
+    assert [(s["frame"], s["outside"]) for s in cat["shapes"]] == [
+        (0, False),
+        (1, False),
+        (2, True),
+        (3, False),
+        (4, True),
+    ]
+    assert [(s["frame"], s["outside"]) for s in dog["shapes"]] == [
+        (0, False),
+        (1, True),
+        (3, False),
+        (4, True),
+    ]
+
+
+def test_4362_an_interpolated_box_of_a_cvat_track_is_never_a_keyframe() -> None:
+    track = {"id": 42, "label_id": 4, "frame": 0, "shapes": [kf(0, [0, 0, 10, 10]), kf(4, [40, 0, 50, 10])]}
+    off = _box(0.9, track=42, interpolated=True)  # not what CVAT shows on frame 2
+    plain = tracks.write_tracks([track], {2: [off]}, {"cat": 4}, FRAMES)
+    assert plain == {2: []}
+    assert [s["frame"] for s in track["shapes"]] == [0, 4]  # no keyframe, and not hidden on frame 2
+
+
+def test_4362_a_write_creates_the_track_made_here_next_to_the_cvat_track(cvat: FakeCvat) -> None:
+    pid, tid = tracked(cvat, [kf(0, [0, 0, 10, 10]), kf(3, [30, 0, 40, 10])], nframes=4)
+    updates = {
+        f"{tid}:1": [_box(0.5, track=43)],
+        f"{tid}:2": [_box(0.6, track=43, interpolated=True)],
+        f"{tid}:3": [_box(0.7, track=43)],
+    }
+    CvatRemote().write(SETTINGS, str(pid), project(), updates)
+    ann = cvat.tasks[tid]["ann"]
+    assert ann["shapes"] == []
+    old, new = sorted(ann["tracks"], key=lambda t: t["frame"])
+    assert old["id"] == 42 and all(s["outside"] for s in old["shapes"] if s["frame"] >= 1)  # hidden there
+    assert new["id"] != 42 and [s["frame"] for s in new["shapes"]] == [1, 3]
+    seen = CvatRemote().items(SETTINGS, str(pid), project().task)
+    assert seen[2].labels[0].bbox == pytest.approx([0.6, 0.1, 0.2, 0.2])
+    assert seen[2].labels[0].track == new["id"] and not seen[2].labels[0].interpolated

@@ -24,6 +24,7 @@ from activelabel.sync.cvat.attributes import AttributeMap
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.cvat.remote_base import CvatBase
 from activelabel.sync.cvat.shapes import labels_to_cvat, skeleton_parts
+from activelabel.sync.cvat.tracks import write_tracks
 from activelabel.sync.remote import RemoteTask
 from activelabel.workspace.projects import Project
 
@@ -51,6 +52,43 @@ def whole_selection(batch: list[tuple[ImageRecord, Path, list[Label]]], selectio
     if any(f is None for f in frames):
         return len(frames) == len(wanted)
     return frames == wanted
+
+
+def annotations_body(
+    per: dict[int, list[Label]],
+    frames: list[dict[str, Any]],
+    ids: dict[str, int],
+    specs: dict[int, int] | None = None,
+    skeletons: dict[int, list[int]] | None = None,
+    attrs: AttributeMap | None = None,
+) -> dict[str, Any]:
+    """The annotations of a new task: its labels as shapes and tags, the boxes of its tracks as tracks.
+
+    The boxes with a ``track`` become CVAT tracks whose keyframes are the boxes that are not interpolated
+    (:func:`activelabel.sync.cvat.tracks.write_tracks`, #4362); every other label is a shape or a tag.
+
+    Args:
+        per: The labels (relative 0..1) of each frame, by frame index.
+        frames: The frames of the task (``width`` and ``height`` in pixels).
+        ids: CVAT label id of each class name.
+        specs: Id of the :data:`VISIBILITY` attribute of each CVAT label that has one.
+        skeletons: The sublabels of each skeleton label (poses of those classes become skeletons).
+        attrs: The project attributes on the CVAT labels, or None when the project has none.
+
+    Returns:
+        ``{version, tags, shapes, tracks}`` for ``PUT /api/tasks/{id}/annotations``.
+    """
+    tracks: list[dict[str, Any]] = []
+    if any(lb.track is not None for labels in per.values() for lb in labels):
+        per = write_tracks(tracks, per, ids, frames, specs, attrs)
+    shapes: list[dict[str, Any]] = []
+    tags: list[dict[str, Any]] = []
+    for frame, labels in per.items():
+        w, h = int(frames[frame]["width"]), int(frames[frame]["height"])
+        s, t = labels_to_cvat(labels, ids, frame, w, h, specs, skeletons, attrs=attrs)
+        shapes += s
+        tags += t
+    return {"version": 0, "tags": tags, "shapes": shapes, "tracks": tracks}
 
 
 def file_name(name: str) -> str:
@@ -343,8 +381,7 @@ class CvatUpload(CvatBase):
         frames = self._frames(api, tid)
         by_name = {str(fr["name"]): i for i, fr in enumerate(frames)}
         keys: dict[str, str] = {}
-        shapes: list[dict[str, Any]] = []
-        tags: list[dict[str, Any]] = []
+        per: dict[int, list[Label]] = {}
         for position, (rec, _, labels) in enumerate(batch):
             frame = by_name.get(names[rec.id])
             if frame is None:
@@ -359,24 +396,8 @@ class CvatUpload(CvatBase):
                     "cvat_order_changed",
                 )
             keys[rec.id] = f"{tid}:{frame}"
-            s, t = labels_to_cvat(
-                labels,
-                ids,
-                frame,
-                int(frames[frame]["width"]),
-                int(frames[frame]["height"]),
-                specs,
-                skeletons,
-                attrs=attrs,
-            )
-            shapes += s
-            tags += t
-        if shapes or tags:
-            api.request(
-                "PUT",
-                f"/api/tasks/{tid}/annotations",
-                json={"version": 0, "tags": tags, "shapes": shapes, "tracks": []},
-            )
+            per[frame] = labels
+        self._put_annotations(api, tid, annotations_body(per, frames, ids, specs, skeletons, attrs))
         return str(tid), keys
 
     def _fill_from_video(
@@ -436,30 +457,22 @@ class CvatUpload(CvatBase):
                 frames=len(frames),
                 expected=len(batch),
             )
-        keys: dict[str, str] = {}
-        shapes: list[dict[str, Any]] = []
-        tags: list[dict[str, Any]] = []
-        for frame, (rec, _, labels) in enumerate(batch):
-            keys[rec.id] = f"{tid}:{frame}"
-            s, t = labels_to_cvat(
-                labels,
-                ids,
-                frame,
-                int(frames[frame]["width"]),
-                int(frames[frame]["height"]),
-                specs,
-                skeletons,
-                attrs=attrs,
-            )
-            shapes += s
-            tags += t
-        if shapes or tags:
-            api.request(
-                "PUT",
-                f"/api/tasks/{tid}/annotations",
-                json={"version": 0, "tags": tags, "shapes": shapes, "tracks": []},
-            )
+        keys = {rec.id: f"{tid}:{frame}" for frame, (rec, _, _) in enumerate(batch)}
+        per = {frame: labels for frame, (_, _, labels) in enumerate(batch)}
+        self._put_annotations(api, tid, annotations_body(per, frames, ids, specs, skeletons, attrs))
         return str(tid), keys
+
+    @staticmethod
+    def _put_annotations(api: Api, tid: Any, body: dict[str, Any]) -> None:
+        """Write the annotations of a new task, when it has some.
+
+        Args:
+            api: The REST client.
+            tid: The CVAT task id.
+            body: ``{version, tags, shapes, tracks}`` (:func:`annotations_body`).
+        """
+        if body["shapes"] or body["tags"] or body["tracks"]:
+            api.request("PUT", f"/api/tasks/{tid}/annotations", json=body)
 
     @staticmethod
     def _wait_ready(api: Api, tid: Any, rq_id: str | None) -> None:

@@ -455,6 +455,55 @@ def test_defect_rotated_keyframes_of_a_track_are_read_unrotated(video: Env) -> N
     assert track_boxes(env)[0] == pytest.approx(px(x0, y0, x1, y1), abs=1e-4)
 
 
+def _tracked_box(track: int, x: float, interpolated: bool | None = None) -> list[Label]:
+    """The box of a track made here on one frame."""
+    return [Label("cat", bbox=px(x, 20, x + 40, 60), track=track, interpolated=interpolated)]
+
+
+def _made_here(track: int) -> dict[int, list[Label]]:
+    """Keyframes on frames 1 and 4 of a track made here, frames 2 and 3 filled by interpolation."""
+    return {
+        1: _tracked_box(track, 20),
+        2: _tracked_box(track, 40, True),
+        3: _tracked_box(track, 60, True),
+        4: _tracked_box(track, 80),
+    }
+
+
+def test_4362_a_track_made_here_is_pushed_as_a_cvat_track_and_comes_back_with_its_id(video: Env) -> None:
+    env, srv = video, video.server
+    srv.put(env.tid, {"tracks": []})
+    sync(env)
+    for i, labels in _made_here(1).items():
+        set_local(env, i, labels)
+    p, _ = sync(env)
+    assert p["push"] == 4
+    ann = srv.annotations(env.tid)
+    assert ann["shapes"] == []  # not loose shapes
+    (track,) = ann["tracks"]
+    assert [(s["frame"], s["outside"]) for s in track["shapes"]] == [(1, False), (4, False), (5, True)]
+    assert track["shapes"][1]["points"] == pytest.approx([80, 20, 120, 60])
+    got = track_boxes(env)  # CVAT fills 2 and 3 as interpolation did here; the project takes its id
+    assert sorted(got) == [1, 2, 3, 4] and got[2] == pytest.approx(px(40, 20, 80, 60), abs=TOL)
+    assert {local(env, i)[0].track for i in range(1, 5)} == {track["id"]}
+    p2 = plan(env)
+    assert (p2["pull"], p2["push"], p2["conflicts"]) == (0, 0, [])
+
+
+def test_4362_a_new_task_sends_the_track_made_here_as_a_cvat_track(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = make_env(tmp_path, monkeypatch, count=6, labels=_made_here(3))
+    first_push(env)
+    ann = env.server.annotations(env.tid)
+    assert ann["shapes"] == []
+    (track,) = ann["tracks"]
+    assert [(s["frame"], s["outside"]) for s in track["shapes"]] == [(1, False), (4, False), (5, True)]
+    assert {local(env, i)[0].track for i in range(1, 5)} == {track["id"]}  # read again at once
+    p = plan(env)
+    assert (p["pull"], p["push"], p["conflicts"]) == (0, 0, [])
+
+
 # -- task names (#393) ----------------------------------------------------------------------------------
 def test_a_task_renamed_here_sends_exactly_the_name_to_cvat(detection: Env) -> None:
     first_push(detection)

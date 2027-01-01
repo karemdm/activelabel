@@ -16,6 +16,7 @@ from cvat_remote_cases import (
     seeded,
 )
 
+from activelabel.labels.model import Label
 from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat import api as cvat_api
 from activelabel.sync.cvat import upload
@@ -268,3 +269,17 @@ def test_images_in_folders_are_sent_by_file_name_as_cvat_keeps_them(
     names = [f["name"] for f in server.get(f"https://cvat.test/api/tasks/{tid}/data/meta").json()["frames"]]
     assert names == ["frame_0.png", "frame_1.png", "x.png", "id3_x.png"]
     assert [(j.start, j.stop) for j in task.jobs] == [(0, 1), (2, 3)]
+
+
+def test_4362_the_annotations_of_a_new_task_send_a_track_made_here_as_a_track() -> None:
+    frames = [{"width": 100, "height": 100}] * 3
+    per = {
+        0: [Label("cat", bbox=[0.0, 0.0, 0.1, 0.1], track=5), Label("dog", bbox=[0.5, 0.5, 0.1, 0.1])],
+        1: [Label("cat", bbox=[0.1, 0.0, 0.1, 0.1], track=5, interpolated=True)],
+        2: [Label("cat", bbox=[0.2, 0.0, 0.1, 0.1], track=5)],
+    }
+    body = upload.annotations_body(per, frames, {"cat": 1, "dog": 2})
+    assert [(s["frame"], s["label_id"]) for s in body["shapes"]] == [(0, 2)]
+    (track,) = body["tracks"]
+    assert [s["frame"] for s in track["shapes"]] == [0, 2] and track["label_id"] == 1
+    assert body["version"] == 0 and body["tags"] == []
