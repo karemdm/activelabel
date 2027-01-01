@@ -105,7 +105,7 @@ export function projectSwitcher(o) {
   o.name ? el('span', { class: 'side-switch-name', id: 'side-switch-name' }, o.name) : el('span', { class: 'skeleton side-switch-skeleton', 'aria-busy': 'true' }),
   el('span', { class: 'side-switch-chevron', 'aria-hidden': 'true' }, icon('chevron', 14)));
   switcher.input = el('input', {
-    type: 'search', class: 'switch-input', role: 'combobox', autocomplete: 'off', spellcheck: 'false', 'aria-expanded': 'true',
+    type: 'text', class: 'switch-input', role: 'combobox', autocomplete: 'off', spellcheck: 'false', 'aria-expanded': 'true',
     'aria-controls': 'proj-switch-list', 'aria-autocomplete': 'list', 'aria-label': t('switcher.search'), placeholder: t('switcher.search'),
   });
   switcher.list = el('ul', { class: 'plain switch-list', id: 'proj-switch-list', role: 'listbox', 'aria-label': t('switcher.recent') });

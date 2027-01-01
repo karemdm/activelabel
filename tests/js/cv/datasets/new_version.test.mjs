@@ -307,7 +307,7 @@ test('#2294: the form starts from the newest version, and a long list of tasks h
   const { dialog } = await open(tasks, versions);
   assert.deepEqual(['#ds-train', '#ds-val', '#ds-test', '#ds-seed'].map((q) => dialog.querySelector(q).value), ['80', '10', '10', '7']);
   assert.equal(dialog.querySelector('#ds-base').value, '', 'the base version stays a choice');
-  const search = dialog.querySelector('.ds-tasks-tools input[type=search]');
+  const search = dialog.querySelector('.ds-tasks-tools .bars-search');
   search.value = 'night';
   search.dispatchEvent(new window.Event('input'));
   assert.equal(dialog.querySelectorAll('.ds-tasks li:not([hidden])').length, 1);

@@ -52,6 +52,7 @@ test('the switcher shows the name, a skeleton while it is read, and opens a popo
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   assert.ok(node.querySelectorAll('[role="option"]').length >= 1);
   assert.equal(node.querySelector('.switch-all').getAttribute('href'), '/');
+  assert.equal(node.querySelector('input').getAttribute('type'), 'text', '#4460: not type=search, where the first Esc only empties the field');
   node.querySelector('input').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(node.querySelector('.switch-panel').hidden, true, 'Esc closes it');
 });
