@@ -45,3 +45,9 @@ def test_the_ema_is_saved_for_a_resume_and_put_back(resuming, scheduling, torch)
         optimizer, schedule, scheduling.Precision(False), generator, epoch=1, best={}, since_best=0, batch=2
     )
     assert plain["ema"] is None
+
+
+def test_a_resume_after_early_stopping_trains_no_more_epochs(resuming):
+    assert list(resuming.epochs_left(2, 1, 5, 4)) == [3, 4]
+    assert list(resuming.epochs_left(2, 7, 0, 4)) == [3, 4]  # without patience there is no early stopping
+    assert list(resuming.epochs_left(20, 5, 5, 30)) == []  # it had stopped early before the restart
