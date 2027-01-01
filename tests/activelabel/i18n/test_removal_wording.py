@@ -39,7 +39,7 @@ def test_a_project_goes_to_the_trash_in_every_word_of_its_removal() -> None:
             "delete.title",
             "delete.confirm",
         ):
-            assert word in texts[key], (lang, key)
+            assert word.lower() in texts[key].lower(), (lang, key)
         assert texts["projects.delete"].startswith(("Mover", "Move"))
 
 
@@ -71,3 +71,24 @@ def test_leaving_the_dataset_is_ignorar_and_deleting_is_apagar() -> None:
     for key in ("lightbox.exclude", "cur.exclude", "bulk.confirm_one", "mgal.exclude", "scopeact.exclude"):
         assert "Ignorar" in pt[key] and "xclu" not in pt[key], key
     assert "Ignoradas" in pt["cur.tab_excluded"]
+
+
+def test_deleting_says_delete_in_both_languages_and_trash_is_capitalised_only_as_a_screen() -> None:
+    """Apagar/Delete destroys in pt and en; "Delete for good"; "lixeira"/"trash" in lower case (#4037)."""
+    pt, en = messages("pt"), messages("en")
+    assert en["classes.remove"] == "Delete class {name}" and pt["classes.remove"] == "Apagar a classe {name}"
+    assert "Este apagamento não pode ser desfeito" in pt["error.confirm_required"]
+    for key, text in en.items():
+        assert "Delete permanently" not in text and "Move to Trash" not in text, key
+    for key in (
+        "trash.delete_text",
+        "trash.bulk_delete_text",
+        "ds.delete_text",
+        "tr.delete_text",
+        "md.delete_text",
+    ):
+        assert "removed" not in en[key], key
+    for key in ("projects.delete", "delete.confirm"):
+        assert pt[key] == "Mover para a lixeira" and en[key] == "Move to trash", key
+    for key in ("settings.nav_trash", "trash.title", "trash.open"):
+        assert "Lixeira" in pt[key] and "Trash" in en[key], key

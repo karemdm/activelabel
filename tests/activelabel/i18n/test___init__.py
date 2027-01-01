@@ -32,7 +32,7 @@ def test_placeholders_match_between_languages():
 
 def test_translate_and_placeholders():
     assert i18n.translate("projects.title", "pt") == "Projetos"
-    assert i18n.translate("classes.remove", "en", name="car") == "Remove class car"
+    assert i18n.translate("classes.remove", "en", name="car") == "Delete class car"
     assert i18n.translate("classes.remove", "pt", name="car") == "Apagar a classe car"
     assert "{name}" in i18n.translate("classes.remove", "en")  # unknown placeholder stays
 
