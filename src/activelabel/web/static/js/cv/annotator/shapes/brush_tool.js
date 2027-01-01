@@ -31,7 +31,8 @@ const PAINT = 'royalblue';
 
 /**
  * A stroke in progress: the grids of the shapes it changes (`place` null: a new shape) and where it went.
- * @typedef {{pointer: number, erase: boolean, points: number[][], grids: Array<{place: number|null, canvas: HTMLCanvasElement}>, grid: {width: number, height: number, scale: number}}} Stroke
+ * `shapes`: what each changed shape was when the stroke started, to check it is still there once outlined (#4368).
+ * @typedef {{pointer: number, erase: boolean, points: number[][], grids: Array<{place: number|null, canvas: HTMLCanvasElement}>, grid: {width: number, height: number, scale: number}, shapes: string[]}} Stroke
  */
 
 /**
@@ -143,7 +144,7 @@ function down(s, event) {
   if (erase && !places.length) return true;   // nothing under the eraser: the press is still the tool's
   const grid = gridOf(s.o.size());
   const grids = places.length ? places.map((place) => ({ place: /** @type {number|null} */ (place), canvas: shapeGrid(grid, labels[place]) })) : [{ place: null, canvas: shapeGrid(grid, null) }];
-  s.stroke = { pointer: event.pointerId, erase, points: [points[0]], grids, grid };
+  s.stroke = { pointer: event.pointerId, erase, points: [points[0]], grids, grid, shapes: grids.map((g) => shapeKey(labels, g.place)) };
   paintPiece(s.stroke, s.size);
   if (points.length > 1) { s.stroke.points.push(here); paintPiece(s.stroke, s.size); }
   s.at = here;
@@ -171,6 +172,32 @@ function move(s, event) {
 }
 
 /**
+ * What a shape of the image is, to tell whether it changed: its class and its polygons (null: a new shape).
+ * @param {any[]} labels The labels.
+ * @param {number|null} place The place of the shape.
+ * @returns {string} Its key.
+ */
+function shapeKey(labels, place) {
+  if (place === null) return '';
+  const label = labels[place];
+  return label ? JSON.stringify([label.label, label.polygons ?? null, label.holes ?? null]) : '-';
+}
+
+/**
+ * Whether the stroke still applies once outlined: the same image, and each shape it changes still where it was, as
+ * it was (a save answered with the same polygons keeps it; an undo, a delete or another image drops it, #4368).
+ * @param {BrushState} s The state.
+ * @param {Stroke} k The stroke.
+ * @param {string|null} image The image it was painted on.
+ * @returns {boolean} Whether it applies.
+ */
+function stillApplies(s, k, image) {
+  if (image !== s.o.image()) return false;
+  const labels = s.o.labels();
+  return k.grids.every((g, i) => shapeKey(labels, g.place) === k.shapes[i]);
+}
+
+/**
  * The button is let go: each grid is outlined and the labels change once.
  * @param {BrushState} s The state.
  * @param {PointerEvent} event The release.
@@ -194,7 +221,7 @@ async function up(s, event) {
       const objects = mask.painted ? (await s.o.api.outline({ size: mask.size, counts: mask.counts }, SIMPLIFY)).objects : [];
       results.push({ place: g.place, objects });
     }
-    if (image !== s.o.image()) return;   // another image came meanwhile: the stroke is dropped
+    if (!stillApplies(s, k, image)) { toast(t('shapes.brush_dropped'), 'warning', 5000); return; }   // never a silent loss
     const changed = withStroke(s.o.labels(), results, s.o.currentClass() ?? '', k.erase);
     if (results.some((r) => r.place !== null || r.objects.length)) s.o.commit(changed.labels, changed.last);
     if (changed.parts) toast(t('shapes.eraser_split', { n: changed.parts }), 'info', 4000);
