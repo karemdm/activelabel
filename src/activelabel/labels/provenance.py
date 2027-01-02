@@ -13,8 +13,10 @@ None                      drawn or chosen by a person (or saved before)       ye
 
 A pre-annotation (a ``score`` or a ``model``) has no origin: it is not ground truth yet. A batch never
 replaces a label a person made or reviewed: it only turns the pending suggestions into labels. A box that
-interpolation filled between the keyframes of a track (``interpolated``, #4362) never teaches, whatever its
-origin, until a person moves, resizes, reclassifies or confirms it; a client never makes a box interpolated.
+interpolation filled between the keyframes of a track (``interpolated``, #4362) is an annotation, as in CVAT:
+it teaches and goes into versions and exports (#4495), and keeps its mark until a person moves, resizes,
+reclassifies or confirms it; a client never makes a box interpolated. On a frame where a track also has a box
+of a person, the box of the person wins (:func:`person_boxes_win`).
 """
 
 from __future__ import annotations
@@ -108,10 +110,25 @@ def teaches(labels: Iterable[Label], batch_teaches: bool) -> bool:
         batch_teaches: the project lets the labels accepted in a batch teach.
 
     Returns:
-        False when a box is still interpolated, or a label is ``accepted_batch`` and the project keeps those
-        out; True otherwise.
+        False when a label is ``accepted_batch`` and the project keeps those out; True otherwise (a box filled
+        between keyframes teaches, #4495).
     """
-    kept = list(labels)
-    if any(lb.interpolated for lb in kept):
-        return False
-    return batch_teaches or all(lb.source != ACCEPTED_BATCH for lb in kept)
+    return batch_teaches or all(lb.source != ACCEPTED_BATCH for lb in labels)
+
+
+def person_boxes_win(labels: list[Label]) -> list[Label]:
+    """The labels of a frame without the interpolated boxes of a track that also has a box of a person there.
+
+    A box a person made or reviewed is never dropped: when a track has both on one frame, the box of the
+    person is the one the version keeps (#4495).
+
+    Args:
+        labels: the labels of one image.
+
+    Returns:
+        The labels, in order, with those interpolated boxes taken away (the same list when there is none).
+    """
+    kept = {lb.track for lb in labels if lb.track is not None and not lb.interpolated}
+    if not any(lb.interpolated and lb.track in kept for lb in labels):
+        return labels
+    return [lb for lb in labels if not (lb.interpolated and lb.track in kept)]

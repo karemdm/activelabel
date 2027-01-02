@@ -3,6 +3,7 @@ from activelabel.labels.provenance import (
     ACCEPTED_BATCH,
     CONFIRMED,
     CORRECTED,
+    person_boxes_win,
     settle_sources,
     teaches,
 )
@@ -68,9 +69,9 @@ def test_a_batch_label_teaches_only_when_the_project_allows_it():
     assert teaches(images["b"], False) and teaches(images["c"], False)
 
 
-def test_an_interpolated_box_never_teaches_and_keeps_its_mark_only_unchanged():
+def test_an_interpolated_box_teaches_and_keeps_its_mark_only_unchanged():
     filled = Label("cat", bbox=BOX, track=3, interpolated=True)
-    assert not teaches([Label("cat", bbox=BOX), filled], True)
+    assert teaches([Label("cat", bbox=BOX), filled], False)
     kept, moved, confirmed, made = settle_sources(
         [filled],
         [
@@ -87,3 +88,13 @@ def test_an_interpolated_box_never_teaches_and_keeps_its_mark_only_unchanged():
         None,
     )
     assert teaches([confirmed], False)
+
+
+def test_4495_a_box_of_a_person_beats_a_filled_box_of_its_track_and_is_never_dropped():
+    person = Label("cat", bbox=MOVED, track=3)
+    filled = Label("cat", bbox=BOX, track=3, interpolated=True)
+    other = Label("dog", bbox=BOX, track=4, interpolated=True)
+    free = Label("dog", bbox=MOVED)
+    assert person_boxes_win([filled, person, other, free]) == [person, other, free]
+    alone = [filled, other, free]
+    assert person_boxes_win(alone) is alone

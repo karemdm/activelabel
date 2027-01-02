@@ -6,11 +6,11 @@ given here, above every CVAT id: :func:`next_track`). The frames of a video are 
 of the frame ruler (frame number, then time, then id), narrowed to a task or a job when asked. A keyframe of a
 track is a box of that track that is not ``interpolated``. Between two consecutive keyframes of the same
 class, each frame in between gets one box whose ``[x, y, width, height]`` moves linearly with the place of the
-frame, marked ``interpolated``: it does not teach until a person moves, resizes, reclassifies or confirms it
-(:func:`activelabel.labels.provenance.teaches`). It is the rule CVAT follows for the rectangles of a track
-(``sync/cvat/tracks.py``), so a box filled here is the box CVAT shows on that frame and sending it creates no
-keyframe. Nothing is filled before the first keyframe or after the last one, nor between keyframes of
-different classes. A suggestion of a model linked to a track
+frame, marked ``interpolated`` until a person moves, resizes, reclassifies or confirms it; as in CVAT it is
+an annotation that teaches and goes into versions and exports (:mod:`activelabel.labels.provenance`). It is
+the rule CVAT follows for the rectangles of a track (``sync/cvat/tracks.py``), so a box filled here is the
+box CVAT shows on that frame and sending it creates no keyframe. Nothing is filled before the first keyframe
+or after the last one, nor between keyframes of different classes. A suggestion of a model linked to a track
 (:mod:`activelabel.annotations.suggestion_tracks`) is no keyframe until a person accepts it.
 
 Filling a track again first takes away the interpolated boxes it has on every frame, so moving, deleting or
