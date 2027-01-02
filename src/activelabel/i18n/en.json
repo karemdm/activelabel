@@ -2209,6 +2209,8 @@
   "tr.replicas_row_other": "{mode} ({n} seeds)",
   "tr.replicas_title": "Replicas",
   "tr.replicas_help": "Mean over the seeds {seeds}, with the 95% confidence interval of the mean (Student's t). A difference between two runs smaller than this interval may be luck.",
+  "tr.replicas_incomplete_one": "Seed {seeds} is left out of the mean: one of its folds did not finish.",
+  "tr.replicas_incomplete_other": "Seeds {seeds} are left out of the mean: a fold of each did not finish.",
   "tr.replicas_part": "Part",
   "tr.replicas_metric": "Metric",
   "tr.replicas_mean": "Mean",

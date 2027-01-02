@@ -102,6 +102,15 @@ test('replicasTable: the mean, the 95 % interval, the deviation and the value pe
   assert.deepEqual(rows[1].slice(3, 5), ['—', '—']);
 });
 
+test('#4615: the seeds left out of the mean (a fold of theirs did not finish) are named under the table', () => {
+  const acc = { n: 2, mean: 0.7, sd: 0.1, low: 0.6, high: 0.8, values: [0.8, 0.6] };
+  assert.equal(replicasTable({ seeds: [42, 45], incomplete: [], val: { accuracy: acc } }).querySelector('[data-testid="tr-replicas-incomplete"]'), null);
+  const two = replicasTable({ seeds: [42, 45], incomplete: [43, 44], val: { accuracy: acc } });
+  assert.equal(two.querySelector('[data-testid="tr-replicas-incomplete"]').textContent, en['tr.replicas_incomplete_other'].replace('{seeds}', '43, 44'));
+  const one = replicasTable({ seeds: [42], incomplete: [43], val: { accuracy: acc } });
+  assert.equal(one.querySelector('[data-testid="tr-replicas-incomplete"]').textContent, en['tr.replicas_incomplete_one'].replace('{seeds}', '43'));
+});
+
 test('#4102: a part under the floor says Not enough data first and keeps the value; its classes are marked', () => {
   const node = partResults({ accuracy: 0, images: 8, per_class: { a: { precision: 0, recall: 0, f1: 0, support: 8 } } });
   const dd = node.querySelector('.tr-stat dd');

@@ -2209,6 +2209,8 @@
   "tr.replicas_row_other": "{mode} ({n} seeds)",
   "tr.replicas_title": "Réplicas",
   "tr.replicas_help": "Média nas seeds {seeds}, com o intervalo de confiança de 95% da média (t de Student). Uma diferença entre dois treinamentos menor que este intervalo pode ser sorte.",
+  "tr.replicas_incomplete_one": "A seed {seeds} ficou fora da média: um fold dela não terminou.",
+  "tr.replicas_incomplete_other": "As seeds {seeds} ficaram fora da média: um fold de cada uma não terminou.",
   "tr.replicas_part": "Parte",
   "tr.replicas_metric": "Métrica",
   "tr.replicas_mean": "Média",
