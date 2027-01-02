@@ -16,7 +16,7 @@ if (!proto.close) {
   };
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { clearOnPageEscape, clearSelection, drawSelection, knownTags, openSelectionTags, rareActions, refreshDataSteps } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_selection.js');
+const { clearOnPageEscape, clearSelection, drawSelection, followRename, knownTags, openSelectionTags, rareActions, refreshDataSteps } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_selection.js');
 
 /** A step whose grid has `ids` selected out of `total` images. */
 function makeStep(ids, total) {
@@ -277,4 +277,14 @@ test('#4426: Esc clears the selection from anywhere on the page, but not in a te
   step.grid.node.remove();
   press(outside);
   assert.equal(step.grid.selected.size, 1, 'a gallery that left the page no longer listens');
+});
+
+test('#4532: a tag renamed while the Tags filter uses it follows in the filter; other changes leave the filter', () => {
+  let f = { tags: ['a', 'b'], classes: [] };
+  const step = { side: { state: () => f, restore: (next) => { f = next; } } };
+  followRename(step, { kind: 'rename', name: 'a', to: 'b' });
+  assert.deepEqual(f.tags, ['b']);
+  followRename(step, { kind: 'rename', name: 'zz', to: 'c' });
+  followRename(step, { kind: 'remove', name: 'b' });
+  assert.deepEqual(f.tags, ['b']);
 });

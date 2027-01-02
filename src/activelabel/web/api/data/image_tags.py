@@ -11,7 +11,8 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import Field
 
-from activelabel.images.tags import rename_tag, tags_of
+from activelabel.images.saved_filters import rename_tag_in_views
+from activelabel.images.tags import image_tags, rename_tag, tags_of
 from activelabel.web.core.api_common import STATE, Body
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState
@@ -51,7 +52,7 @@ def image_tags_of(project_id: int, body: TagsOfBody, state: AppState = STATE) ->
 
 @router.patch("/projects/{project_id}/images/tags")
 def rename_image_tag(project_id: int, body: RenameBody, state: AppState = STATE) -> dict[str, Any]:
-    """Rename a tag on every image of the project; renaming it onto another tag joins the two.
+    """Rename a tag on every image and in the saved filters; renaming it onto another tag joins the two.
 
     Args:
         project_id: Id of the project.
@@ -65,8 +66,12 @@ def rename_image_tag(project_id: int, body: RenameBody, state: AppState = STATE)
         ApiError: 400 ``tag_invalid`` for an empty, reserved or comma name.
     """
     state.project(project_id)
+    project_dir = state.store.dir(project_id)
     try:
-        changed = rename_tag(state.store.dir(project_id), body.tag, body.to)
+        changed = rename_tag(project_dir, body.tag, body.to)
     except ValueError:
         raise ApiError(400, "tag_invalid", "Type a tag without commas (not excluded or exclude).") from None
+    old, new = image_tags([body.tag]), image_tags([body.to])
+    if old and new:  # the saved filters that use the tag follow its new name (#4532)
+        rename_tag_in_views(project_dir, old[0], new[0])
     return {"name": body.to.strip(), "images": changed}

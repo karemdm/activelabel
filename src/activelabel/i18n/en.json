@@ -3075,6 +3075,7 @@
   "bulk.problem.invalid": "a label does not pass the checks of the project type",
   "gal.split": "Split v{n}",
   "gal.split_any": "Every part",
+  "gal.filter_gone": "Removed from the filter because it no longer exists: {names}.",
   "gal.more_classes": "+{n}",
   "gal.labels_n_one": "{n} object",
   "gal.labels_n_other": "{n} objects",

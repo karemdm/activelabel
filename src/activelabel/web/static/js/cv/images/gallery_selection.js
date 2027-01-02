@@ -10,6 +10,7 @@ import { escapeTaken } from '../curation/clear_key.js';
 import { excludeIds } from './bulk_exclude.js';
 import { mayHoldFrames, openKeepOneIn } from './keep_one_in.js';
 import { openSelectionExport } from './selection_export.js';
+import { renamedTags } from './gallery_stale.js';
 import { createTagEditor } from './tag_editor.js';
 import { api } from '../../shell/api.js';
 import { menuButton, once, openModal } from '../../shell/dialogs.js';
@@ -63,7 +64,7 @@ export async function openSelectionTags(step) {
   try { found = await api('POST', `/projects/${step.projectId}/images/tags/of`, { json: { ids } }); } catch (err) { toastError(err); return; }
   const images = ids.map((id) => ({ id, tags: [...((found.images || {})[id] || [])] }));
   let changed = false;
-  const editor = createTagEditor({ projectId: step.projectId, known: () => knownTags(step), onChange: () => { changed = true; } });
+  const editor = createTagEditor({ projectId: step.projectId, known: () => knownTags(step), onChange: (change) => { changed = true; followRename(step, change); } });
   editor.show(images);
   const dlg = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog tags-dialog', 'aria-label': tn('tags.dialog_title', ids.length) },
     el('div', { class: 'dialog-body' },
@@ -82,6 +83,15 @@ export async function openSelectionTags(step) {
   document.body.appendChild(dlg);
   openModal(dlg);
   editor.focus();
+}
+/** A tag renamed while the Tags filter uses it: the filter follows the new name (#4532).
+ *  @param {ImagesStep} step
+ *  @param {{kind: string, name: string, to?: string}} change What the tag editor changed. */
+export function followRename(step, change) {
+  if (change.kind !== 'rename' || !change.to) return;
+  const f = step.side.state();
+  const tags = renamedTags(f.tags || [], change.name, change.to);
+  if (tags) step.side.restore({ ...f, tags });
 }
 /** Deletes the images selected for good, after the confirmation of Curation that names the versions they leave
  *  incomplete (#4119).

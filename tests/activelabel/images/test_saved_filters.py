@@ -7,6 +7,7 @@ from activelabel.images.saved_filters import (
     add_view,
     list_views,
     remove_view,
+    rename_tag_in_views,
     rename_view,
     view_name,
 )
@@ -55,3 +56,15 @@ def test_a_file_with_another_shape_reads_as_none(tmp_path):
     (tmp_path / VIEWS_FILE).write_text('{"views": [{"id": "v1"}, 3], "next": "x"}', encoding="utf-8")
     assert list_views(tmp_path) == []
     assert add_view(tmp_path, "A", {})["id"] == "v001"
+
+
+def test_a_renamed_tag_follows_in_the_saved_filters_and_joins_the_new_name(tmp_path):
+    """#4532: the filter of the old name keeps its images; the file is not written when no filter uses it."""
+    add_view(tmp_path, "Night", {"tags": ["night", "dark"]})
+    add_view(tmp_path, "Cats", {"classes": ["cat"]})
+    assert rename_tag_in_views(tmp_path, "night", "dark") == 1
+    assert [v["filter"].get("tags") for v in list_views(tmp_path)] == [["dark"], None]
+    before = (tmp_path / VIEWS_FILE).stat().st_mtime_ns
+    assert rename_tag_in_views(tmp_path, "gone", "other") == 0
+    assert rename_tag_in_views(tmp_path, "dark", "dark") == 0
+    assert (tmp_path / VIEWS_FILE).stat().st_mtime_ns == before

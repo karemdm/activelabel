@@ -3075,6 +3075,7 @@
   "bulk.problem.invalid": "um rótulo não passa nas verificações do tipo de projeto",
   "gal.split": "Divisão v{n}",
   "gal.split_any": "Todas as partes",
+  "gal.filter_gone": "Saiu do filtro porque não existe mais: {names}.",
   "gal.more_classes": "+{n}",
   "gal.labels_n_one": "{n} objeto",
   "gal.labels_n_other": "{n} objetos",
