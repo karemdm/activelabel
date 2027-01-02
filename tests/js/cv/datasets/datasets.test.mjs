@@ -383,6 +383,7 @@ test('#1094: the list says it is loading, then shows the empty state with "New v
   const panel = datasetsPanel({ ctx, projectId: 3, renderStepper: () => {}, showTab: () => {} });
   const box = () => panel.node.querySelector('.ds-list');
   assert.match(box().textContent, /Loading/);
+  assert.ok(box().querySelector('[role="status"]').classList.contains('sr-only'), '#4571: read aloud only, the skeleton of the panel is the one thing seen');
   panel.show();   // drawn before the read: still loading, not "no version"
   assert.doesNotMatch(box().textContent, /No version yet/);
   const real = globalThis.fetch;

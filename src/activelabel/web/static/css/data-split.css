@@ -84,8 +84,15 @@
 .ds-empty-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: center; margin-top: var(--space-3); }
 
 dialog.ds-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
+/* only the body scrolls (#4571): the title bar and the buttons stay outside the scroll area, so its bar runs between them */
+dialog.ds-dialog > .ds-form { display: flex; flex-direction: column; overflow: hidden; padding: 0; max-height: 92vh; }
+dialog.ds-dialog > .ds-form > .dlg-head, dialog.ds-dialog > .ds-form > .form-actions { position: static; flex: none; margin: 0; }
+dialog.ds-dialog > .ds-form > .ds-form-grid { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 1.25rem; }
+/* a mode that cannot be chosen (a version made from another keeps its mode) looks off, not only acts off (#4571) */
+.ds-form .seg-opt:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+.ds-form .seg-opt:has(input:disabled):hover { background: transparent; color: var(--text-secondary); }
 .ds-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
-@media (min-width: 961px) { .ds-form-grid { grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); } .ds-side { border-left: 1px solid var(--border-default); padding-left: 1.25rem; align-self: start; position: sticky; top: 4.25rem; }   /* under the title bar of the dialog; no scroll of its own: a second scroll area hid the warnings at the end of the preview (#3543) */ }
+@media (min-width: 961px) { .ds-form-grid { grid-template-columns: minmax(320px, 440px) minmax(0, 1fr); } .ds-side { border-left: 1px solid var(--border-default); padding-left: 1.25rem; align-self: start; position: sticky; top: 0; }   /* at the top of the scrolling body; no scroll of its own: a second scroll area hid the warnings at the end of the preview (#3543) */ }
 /* the preview (the hint and the error that explain a Create button that is off) stays in sight while the form scrolls (#3225) */
 .ds-form h2 { margin-top: 0; }
 .ds-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
