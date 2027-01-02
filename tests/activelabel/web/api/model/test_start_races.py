@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from api_client import make_client
 from fastapi.testclient import TestClient
-from races import PausesHere, start, start_blocked
+from races import Announces, PausesHere, start, start_at_lock
 from training_api_cases import BODY, RUNS, training_project
 
 from activelabel.training.environment.setup import TrainingEnvironment
@@ -96,7 +96,9 @@ def test_a_delete_that_comes_second_is_refused_while_the_start_holds_the_lock(
     monkeypatch.setattr(state.runner, method, partial(_queue_and_wait, state, inside, go_on, release))
     starting = start(lambda: answers.append(("start", send())), errors)
     assert inside.wait(5)
-    deleting = start_blocked(lambda: answers.append(("delete", _delete(client)())), errors)
+    at_lock = threading.Event()
+    monkeypatch.setattr(state.jobs, "admission", Announces(state.jobs.admission, at_lock))
+    deleting = start_at_lock(lambda: answers.append(("delete", _delete(client)())), errors, at_lock)
     go_on.set()
     starting.join(5)
     deleting.join(5)
@@ -118,7 +120,9 @@ def test_a_start_that_comes_second_finds_the_project_gone_and_queues_nothing(
     monkeypatch.setattr(state, "busy", PausesHere(deleting_now, go_on))
     delete = start(lambda: answers.append(("delete", _delete(client)())), errors)
     assert deleting_now.wait(5)
-    starting = start_blocked(lambda: answers.append(("start", send())), errors)
+    at_lock = threading.Event()
+    monkeypatch.setattr(state.jobs, "admission", Announces(state.jobs.admission, at_lock))
+    starting = start_at_lock(lambda: answers.append(("start", send())), errors, at_lock)
     go_on.set()
     delete.join(5)
     starting.join(5)
