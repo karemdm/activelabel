@@ -1841,7 +1841,7 @@
   "ds.export_labels": "Só anotações",
   "ds.export_labels_help": "Gera só os arquivos de anotação (JSON, TXT, XML ou CSV), sem as imagens: para quando você já tem as imagens em outro lugar.",
   "ds.export_mot_help": "Uma pasta por vídeo desta versão com todos os frames dele na ordem do vídeo: img1/ com os frames, gt/gt.txt com uma linha por caixa (frame, track, caixa em pixels), gt/labels.txt com as classes e seqinfo.ini. Uma caixa sem track recebe o track -1. A divisão não se aplica.",
-  "ds.export_cvat_video_help": "Uma pasta por vídeo desta versão com todos os frames dele na ordem do vídeo: os frames e annotations.xml com um track por objeto, que o CVAT importa como “CVAT for video 1.1”. Um track que sai do vídeo é fechado no último frame dele. A divisão não se aplica.",
+  "ds.export_cvat_video_help": "Uma pasta por vídeo desta versão com todos os frames dele na ordem do vídeo: os frames e annotations.xml com um track por objeto, que o CVAT importa como “CVAT for video 1.1”. Um track que sai do vídeo termina com uma caixa “outside” no frame seguinte escrito. A divisão não se aplica.",
   "ds.exporting_labels": "Exportando a v{n} em {format}, só as anotações: o download começa quando o processo terminar.",
   "ds.b_group_drift": "Proporção real {real}",
   "ds.group_by": "Grupos",

@@ -1841,7 +1841,7 @@
   "ds.export_labels": "Annotations only",
   "ds.export_labels_help": "Write only the annotation files (JSON, TXT, XML or CSV), without the images: for when you already have the images elsewhere.",
   "ds.export_mot_help": "A folder per video of this version with every frame of it in the order of the video: img1/ with the frames, gt/gt.txt with one line per box (frame, track, box in pixels), gt/labels.txt with the classes and seqinfo.ini. A box without a track gets the track -1. The split does not apply.",
-  "ds.export_cvat_video_help": "A folder per video of this version with every frame of it in the order of the video: images/<frame> and annotations.xml with one track per object, which CVAT imports as “CVAT for video 1.1”. A track that leaves the video is closed at its last frame. The split does not apply.",
+  "ds.export_cvat_video_help": "A folder per video of this version with every frame of it in the order of the video: images/<frame> and annotations.xml with one track per object, which CVAT imports as “CVAT for video 1.1”. A track that leaves the video ends with an “outside” box on the next frame written. The split does not apply.",
   "ds.exporting_labels": "Exporting v{n} as {format}, annotations only: the download starts when the process ends.",
   "ds.b_group_drift": "Actual split {real}",
   "ds.group_by": "Groups",
