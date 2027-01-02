@@ -55,6 +55,18 @@ def test_main_metric_zero_missing_or_nan():
     assert quality_alerts({"val": {"map50": 0}}) == []
 
 
+def test_a_zero_error_or_an_undefined_r2_is_not_a_zero_metric():
+    """#4526: an RMSE or MAE of 0 is perfect and an R² that is not defined is not 0."""
+    for metric in ("rmse", "mae", "rmse_norm", "mae_norm"):
+        assert quality_alerts({"metric": metric, "val": {metric: 0.0}}) == []
+        nan = quality_alerts({"metric": metric, "val": {metric: math.nan}})
+        assert nan == [{"code": "metric_zero", "params": {"metric": metric}}]
+    assert quality_alerts({"metric": "r2", "val": {"r2": None}}) == []
+    assert quality_alerts({"metric": "r2", "val": {"r2": 0.0}}) == [
+        {"code": "metric_zero", "params": {"metric": "r2"}}
+    ]
+
+
 def test_a_classifier_that_predicts_one_class():
     alerts = quality_alerts(classifier([[10, 0], [9, 1]]))
     assert alerts[0] == {"code": "single_class", "params": {"class": "a", "share": 95}}

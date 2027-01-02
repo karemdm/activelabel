@@ -31,6 +31,7 @@ from typing import Any
 import numpy as np
 
 from activelabel.core.storage import read_json
+from activelabel.training.catalog.types import lower_is_better
 from activelabel.training.runs.store import RunStore
 from activelabel.training.workers import metric_ci
 from activelabel.training.workers.classification_eval import accuracy, macro_f1
@@ -41,7 +42,6 @@ WORSE = "worse"
 NO_CLEAR_DIFFERENCE = "no_clear_difference"
 UNAVAILABLE = "unavailable"
 DISCORDANT_FLOOR = 6  # images right for one run only, needed for a verdict that is not "no clear difference"
-LOWER_IS_BETTER = ("rmse", "mae", "rmse_norm", "mae_norm")
 
 Statistic = Callable[[np.ndarray], float | None]
 
@@ -334,7 +334,7 @@ def compare_runs(store: RunStore, a: int, b: int) -> dict[str, Any]:
     difference = paired_bootstrap(sa[0], sa[1], sb[1])
     if difference is None:
         return {**out, "verdict": UNAVAILABLE, "reason": "too_small"}
-    lower = first["metric"] in LOWER_IS_BETTER
+    lower = lower_is_better(first["metric"])
     verdict, blocked = verdict_of(difference["low"], difference["high"], lower), False
     if first["stats"].get("task") == "classification":
         out["discordant"] = discordant(first["stats"], second["stats"])

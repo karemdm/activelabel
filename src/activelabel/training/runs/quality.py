@@ -13,6 +13,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from activelabel.training.catalog.types import lower_is_better
+
 #: Alert codes, in the order they are reported.
 CODES = (
     "failed_trainings",
@@ -213,13 +215,18 @@ def _main_metric_alert(results: dict[str, Any], val: dict[str, Any]) -> dict[str
 
     Returns:
         ``only_background`` when mIoU is about zero but most pixels are right, else ``metric_zero``
-        when the selection metric is 0, NaN or ``None`` (not when it is not in the results), else ``None``.
+        when the selection metric is 0, NaN or ``None``. Nothing when it is not in the results, when it is an
+        error metric (RMSE, MAE) that is 0, or when R² is not defined.
     """
     if "miou" in val and (_number(val["miou"]) or 0) < ONLY_BACKGROUND_MIOU:
         if (_number(val.get("pixel_accuracy")) or 0) >= ONLY_BACKGROUND_ACCURACY:
             return {"code": "only_background", "params": {}}
     metric = results.get("metric")
     if isinstance(metric, str) and metric in val and not _number(val[metric]):
+        value = val[metric]
+        # an error of 0 is perfect, and an R² that is not defined (None) is not a zero (#4526)
+        if (lower_is_better(metric) and _number(value) is not None) or (metric == "r2" and value is None):
+            return None
         return {"code": "metric_zero", "params": {"metric": metric}}
     return None
 

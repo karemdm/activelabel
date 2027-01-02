@@ -98,7 +98,7 @@ def overall_scores(
     predicted: Sequence[Sequence[float]],
     targets: list[str],
     spreads: list[float] | None = None,
-) -> tuple[dict[str, float], dict[str, dict[str, float | None]]]:
+) -> tuple[dict[str, float | None], dict[str, dict[str, float | None]]]:
     """The means over the targets and the metrics of each target (see :func:`evaluation`).
 
     Args:
@@ -109,7 +109,8 @@ def overall_scores(
 
     Returns:
         ``({mae, rmse, r2, mae_norm, rmse_norm}, {target: metrics})``; a target whose real values do not
-        vary has no R² and stays out of the mean ``r2`` (#4316).
+        vary has no R² and stays out of the mean ``r2`` (#4316); when no target has one, ``r2`` is None
+        (an undefined R² is not 0, #4526).
     """
     spread = spreads or [1.0] * len(targets)
     per_target: dict[str, dict[str, float | None]] = {}
@@ -120,20 +121,22 @@ def overall_scores(
     scored = [m for m in per_target.values() if m["count"]]
     keys = {"mae": "mae", "rmse": "rmse", "r2": "r2", "mae_norm": "nmae", "rmse_norm": "nrmse"}
     overall = {key: _mean([m[source] for m in scored]) for key, source in keys.items()}
-    return overall, per_target
+    return {
+        key: (0.0 if value is None and key != "r2" else value) for key, value in overall.items()
+    }, per_target
 
 
-def _mean(values: list[Any]) -> float:
+def _mean(values: list[Any]) -> float | None:
     """The mean of the values that are defined.
 
     Args:
         values: The value of each target (None where it is not defined: the R² of a target without variation).
 
     Returns:
-        The mean, or 0 when no value is defined.
+        The mean, or None when no value is defined (an undefined R² stays undefined, #4526).
     """
     known = [float(v) for v in values if v is not None]
-    return sum(known) / len(known) if known else 0.0
+    return sum(known) / len(known) if known else None
 
 
 def selection_value(
@@ -142,7 +145,7 @@ def selection_value(
     targets: list[str],
     spreads: list[float] | None,
     key: str,
-) -> float:
+) -> float | None:
     """One value of :func:`overall_scores` (the selection key, for the interval of the test metric, #964).
 
     Args:
@@ -153,7 +156,7 @@ def selection_value(
         key: ``mae``, ``rmse``, ``r2``, ``mae_norm`` or ``rmse_norm``.
 
     Returns:
-        The value.
+        The value; None for an undefined ``r2``.
     """
     return overall_scores(truth, predicted, targets, spreads)[0][key]
 

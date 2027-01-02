@@ -92,24 +92,46 @@ def lr_factor(
     return warm * base
 
 
-def improves(score: float, best: float | None, lower: bool = False) -> bool:
-    """Whether an epoch's value of the selection metric beats the best so far.
+def _valid(value: float | None) -> bool:
+    """Whether a value of the selection metric is a number (not None, NaN or infinite).
 
     Args:
-        score: the value of this epoch.
+        value: the value of an epoch, or None when the metric is not defined (the R² of a target that does
+            not vary).
+
+    Returns:
+        True for a finite number.
+    """
+    return value is not None and math.isfinite(value)
+
+
+def improves(score: float | None, best: float | None, lower: bool = False) -> bool:
+    """Whether an epoch's value of the selection metric beats the best so far.
+
+    A value that is not a number (None for an undefined R², NaN) never beats a real one. The first epoch is
+    kept whatever it is, and a real value replaces a best that is not a number, so a NaN in the first epoch
+    does not block the choice of the best epoch (#4526).
+
+    Args:
+        score: the value of this epoch (None or NaN when the metric is not defined).
         best: the best value so far, or None before the first epoch.
         lower: the metric is an error, where lower is better (the spec's ``lower_is_better``, #619).
 
     Returns:
-        True when there is no best yet, or ``score`` is strictly better than it.
+        True when there is no best yet, or ``score`` is a number and the best is not, or ``score`` is
+        strictly better than it.
     """
     if best is None:
+        return True
+    if score is None or not _valid(score):
+        return False
+    if not _valid(best) or best is None:
         return True
     return score < best if lower else score > best
 
 
 def improves_by_tie(
-    score: float, best: float | None, lower: bool, tie: float | None, best_tie: float | None
+    score: float | None, best: float | None, lower: bool, tie: float | None, best_tie: float | None
 ) -> bool:
     """Whether an epoch beats the best so far, a tie of the selection metric broken by a second one (#2233).
 
@@ -130,11 +152,11 @@ def improves_by_tie(
     """
     if improves(score, best, lower):
         return True
-    return best is not None and score == best and tie is not None and best_tie is not None and tie > best_tie
+    return _valid(best) and score == best and tie is not None and best_tie is not None and tie > best_tie
 
 
 def keeps(
-    score: float,
+    score: float | None,
     best: float | None,
     lower: bool,
     params: Mapping[str, Any],
@@ -230,7 +252,7 @@ class LrSchedule:
             group["lr"] = base * factor
         self.step_index += 1
 
-    def end_epoch(self, score: float) -> None:
+    def end_epoch(self, score: float | None) -> None:
         """Take the selection metric of an epoch: ``plateau`` lowers the rate when it stalls.
 
         Args:

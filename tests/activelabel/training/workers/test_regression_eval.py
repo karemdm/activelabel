@@ -50,7 +50,12 @@ def test_a_target_without_variation_stays_out_of_the_mean_r2(scores):
     assert per_target["b"]["r2"] is None
     assert overall["r2"] == pytest.approx(per_target["a"]["r2"])
     assert overall["mae"] == pytest.approx((per_target["a"]["mae"] + per_target["b"]["mae"]) / 2)
-    assert scores.overall_scores([[3], [3]], [[3], [2]], ["b"])[0]["r2"] == 0.0  # no R² at all
+    overall_b = scores.overall_scores([[3], [3]], [[3], [2]], ["b"])[0]
+    assert overall_b["r2"] is None and overall_b["mae"] == pytest.approx(
+        0.5
+    )  # no R² at all: undefined, not 0
+    assert scores.overall_scores([[1], [1]], [[1], [2]], ["t"])[0]["r2"] is None
+    assert scores.selection_value([[1], [1]], [[1], [2]], ["t"], None, "r2") is None
 
 
 def test_sample_points_keeps_at_most_the_limit(scores):

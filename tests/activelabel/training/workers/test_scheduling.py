@@ -222,6 +222,25 @@ def test_improves_follows_the_direction_of_the_metric(scheduling):
     assert scheduling.improves(0.4, 0.5, lower=True) and not scheduling.improves(0.6, 0.5, lower=True)
 
 
+def test_a_value_that_is_not_a_number_never_blocks_the_best_epoch(scheduling):
+    """#4526: NaN or an undefined metric (None) in the first epoch must not become the best for good."""
+    nan = float("nan")
+    assert scheduling.improves(nan, None) and scheduling.improves(None, None)  # the first epoch is kept
+    assert scheduling.improves(0.3, nan) and scheduling.improves(0.3, nan, lower=True)
+    assert scheduling.improves(0.3, None) and not scheduling.improves(nan, 0.3)
+    assert not scheduling.improves(None, 0.3) and not scheduling.improves(nan, 0.3, lower=True)
+    assert not scheduling.improves(nan, nan), "all epochs NaN: the first stays, early stopping can come"
+    assert not scheduling.improves_by_tie(nan, nan, False, 0.2, 0.1)
+    assert scheduling.keeps(0.2, nan, True, {})
+
+
+def test_plateau_is_not_fooled_by_a_nan_first_epoch(scheduling):
+    schedule = scheduling.LrSchedule(_Optimizer(), "plateau", epochs=10, steps_per_epoch=1, lower=True)
+    schedule.end_epoch(float("nan"))
+    schedule.end_epoch(0.5)  # a real value replaces the NaN best
+    assert schedule.best == 0.5 and schedule.waited == 0
+
+
 def test_keeps_the_best_epoch_or_every_one_with_fold_epoch_last(scheduling):
     """#980: ``last`` keeps every epoch (the last is the result); an older run keeps the best one."""
     best, last = {"fold_epoch": "best"}, {"fold_epoch": "last"}
