@@ -144,10 +144,11 @@ function annotateAction(step, n) {
   }
   return el('a', { class: 'btn small primary', id: 'gallery-annotate', href: annotatorPath(step.projectId, { ids: [...step.grid.selected] }, false, 'images/gallery', window.location.search) }, t('lightbox.annotate'));
 }
-/** Excludes the images selected (the Excluded tab of Curation can restore them).
+/** Excludes the images selected; the toast points to View excluded of the gallery, which opens the Excluded tab of
+ *  Curation where they are restored (#4597).
  *  @param {ImagesStep} step */
 async function excludeSelected(step) {
-  await excludeIds({ projectId: step.projectId, ids: [...step.grid.selected], reason: 'manual', done: () => {
+  await excludeIds({ projectId: step.projectId, ids: [...step.grid.selected], reason: 'manual', text: 'images.excluded_n', done: () => {
     step.grid.refresh();   // the same page (#4531); the excluded images leave the selection
     step.refreshCounts();
     refreshDataSteps(step);

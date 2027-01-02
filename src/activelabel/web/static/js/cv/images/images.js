@@ -17,7 +17,7 @@ import { toastTaskChanged } from './tasks_table.js';
 import { taskOpening } from './task_open.js';
 import { clearOnPageEscape, drawSelection, refreshDataSteps } from './gallery_selection.js';
 import { drawFilter, filterFromUrl, filterToUrl, searchFromUrl, searchToUrl, setFilter } from './task_filter.js';
-import { galleryFromSearch, galleryToUrl, splitKey, splitOf } from './gallery_address.js';
+import { galleryFromSearch, galleryToUrl, splitKey, splitOf, withoutGallery } from './gallery_address.js';
 import { knownClasses, sayDropped, splitExists } from './gallery_stale.js';
 import { savedFilters } from './saved_filters.js';
 import { api, errorParams } from '../../shell/api.js';
@@ -40,7 +40,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {Record<string, any>|null} [askedFilters] The side filters another step asked the gallery to show (classes #3224, status #4094), until the step mounts.
  * @property {() => Promise<void>} refreshCounts Reads the counts of the project again.
  * @property {() => Promise<void>} refreshProject Reads the project again.
- * @property {(step: string, focus?: boolean) => void} showTab Shows a step of the page.
+ * @property {(step: string, focus?: boolean, fromAddress?: boolean) => void} showTab Shows a step of the page (`fromAddress`: the address already names it, no history entry).
  * @property {(step: string, title: string, tabs: object[], first: string) => *} tabsView Builds the tabs of a step.
  * @property {HTMLElement} node The panel of the step.
  * @property {HTMLElement} gridTitle The heading of the panel (for screen readers).
@@ -509,7 +509,10 @@ function allExcluded(step) {
 /** Opens the Excluded tab of Curation.
  *  @param {ImagesStep} step */
 function openExcluded(step) {
-  step.showTab('curation', true);
+  /* a history entry of its own (Back returns to the gallery as it was) whose address keeps nothing of the gallery: the
+     step then takes it as its own address (#4597) */
+  window.history.pushState(null, '', `${window.location.pathname}${withoutGallery(window.location.search)}${window.location.hash}`);
+  step.showTab('curation', true, true);
   if (step.ctx.panels.curation) step.ctx.panels.curation.showExcluded();
 }
 /** Says how many images are excluded. With every image excluded there is no grid to move, so a note says it with a
