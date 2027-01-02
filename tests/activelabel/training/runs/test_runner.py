@@ -2,7 +2,7 @@
 
 import json
 import sys
-from functools import partial
+from functools import partial, partialmethod
 from types import SimpleNamespace
 
 import pytest
@@ -236,6 +236,36 @@ def test_a_failed_run_resumes_from_its_checkpoint(resumable):
     assert "resumed after epoch 2" in (store.path(n) / "log.txt").read_text()
     again = client.post(f"/api/projects/1/runs/{n}/resume")
     assert again.status_code == 409 and again.json()["code"] == "run_not_resumable"
+
+
+def record_epochs(self, seen, run, original, number, **fields):
+    """``RunStore.update`` that also keeps each ``epoch`` written to run ``run`` in ``seen``.
+
+    Args:
+        self: The store.
+        seen: Where the epochs go.
+        run: The run watched.
+        original: The real ``RunStore.update``.
+        number: The run updated.
+        **fields: The fields written.
+
+    Returns:
+        What the real update returns.
+    """
+    if number == run and "epoch" in fields:
+        seen.append(fields["epoch"])
+    return original(self, number, **fields)
+
+
+def test_a_resumed_run_never_reads_as_epoch_0(resumable, monkeypatch):
+    """#4617: a run that goes on keeps the epochs it had done while it prepares, never ``epoch: 0``."""
+    client, state, runner = resumable
+    store, n = crashed_run(state, runner)
+    seen: list[int] = []
+    monkeypatch.setattr(RunStore, "update", partialmethod(record_epochs, seen, n, RunStore.update))
+    assert client.post(f"/api/projects/1/runs/{n}/resume").status_code == 200
+    wait_for(finished(store, n))
+    assert seen and seen[0] == 2 and 0 not in seen
 
 
 def test_a_run_saved_before_the_schedule_rule_still_resumes(resumable):

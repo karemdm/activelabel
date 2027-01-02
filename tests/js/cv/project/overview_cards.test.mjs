@@ -233,7 +233,7 @@ test('#861: a mini curve needs two points, and says what it shows', () => {
 
 test('#861: the training card has the run, its state, model, best value and curve', () => {
   const opened = [];
-  const runs = [{ number: 2, status: 'running', epoch: 3, epochs: 10, model: 'frcnn', metric: 'map50', best: { epoch: 2, value: 0.4567 } }];
+  const runs = [{ number: 2, status: 'running', epoch: 3, epochs: 10, step: 4, steps: 10, model: 'frcnn', metric: 'map50', best: { epoch: 2, value: 0.4567 } }];
   const metrics = [{ epoch: 1, val_map50: 0.2 }, { epoch: 2, val_map50: 0.4567 }];
   const card = trainingCard(runs, { active: 5 }, (step) => opened.push(step), metrics, 'Faster R-CNN');
   assert.equal(card.querySelector('.ov-card-t .status-badge'), null, 'no count above the run (#2636)');

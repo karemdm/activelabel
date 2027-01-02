@@ -178,6 +178,17 @@ export function resumedNote(r) {
 }
 
 /**
+ * The epoch a training run is on (#4617): the one of its steps while it reports them, else the one after the last it
+ * finished (`epoch` is the last epoch done between the end of an epoch and the first step of the next).
+ * @param {{epoch?: number, epochs?: number, step?: number|null}} r The run.
+ * @returns {number} The epoch, from 1 to `epochs`.
+ */
+export function currentEpoch(r) {
+  const at = r.step ? Number(r.epoch) || 1 : (Number(r.epoch) || 0) + 1;
+  return Math.max(1, Math.min(at, Number(r.epochs) || at));
+}
+
+/**
  * What a run is doing, in words: its queue position, its phase, its epoch or its final status.
  * @param {object} r The run.
  * @returns {string} The text.
@@ -186,7 +197,7 @@ export function phaseText(r) {
   if (r.status === 'queued') return queuedText(r);
   const i = childIndex(r);
   if (r.status === 'running' && i >= 0 && r.trainings) {
-    const own = r.epoch && r.epochs ? t('tr.ph_epoch', { e: r.epoch, n: r.epochs }) : t('tr.ph_training');
+    const own = r.epochs ? t('tr.ph_epoch', { e: currentEpoch(r), n: r.epochs }) : t('tr.ph_training');
     return `${t('tr.ph_child', { i: i + 1, n: r.trainings })} · ${own}`;
   }
   if (r.status === 'running') {
@@ -194,7 +205,7 @@ export function phaseText(r) {
     if (r.phase === 'environment') return t('tr.ph_environment');
     if (r.phase === 'preparing') return t('tr.ph_preparing');
     if (r.phase === 'evaluating') return t('tr.ph_evaluating');
-    return r.epoch && r.epochs ? t('tr.ph_epoch', { e: r.epoch, n: r.epochs }) : t('tr.ph_training');
+    return r.epochs ? t('tr.ph_epoch', { e: currentEpoch(r), n: r.epochs }) : t('tr.ph_training');
   }
   const lost = failedChildren(r);
   if (r.status === 'done' && lost) {

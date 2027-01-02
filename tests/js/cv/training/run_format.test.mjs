@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const format = await import('../../../../src/activelabel/web/static/js/cv/training/run_format.js');
-const { replicaText, paramName, choiceName, fmtVal, fmtScore, paramText, paramValueText, plain, foldCount, foldsNote, foldsDoneText, failedChildren, datasetText, durationMs, durationOf, deviceOf, phaseText, percentOf } = format;
+const { replicaText, paramName, choiceName, fmtVal, fmtScore, paramText, paramValueText, plain, foldCount, foldsNote, foldsDoneText, failedChildren, datasetText, durationMs, durationOf, deviceOf, phaseText, percentOf, currentEpoch } = format;
 
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
@@ -44,7 +44,9 @@ test('phaseText and percentOf: queue place, epoch of a running run, a child of a
   assert.equal(phaseText({ status: 'cancelled', paused: true }), en['tr.st_paused'], 'a paused run says so (#3435)');
   assert.equal(phaseText({ status: 'failed' }), en['tr.st_failed']);
   assert.equal(phaseText({ status: 'running', phase: 'preparing' }), en['tr.ph_preparing']);
-  assert.equal(phaseText({ status: 'running', epoch: 3, epochs: 10 }), en['tr.ph_epoch'].replace('{e}', '3').replace('{n}', '10'));
+  // between epochs `epoch` is the last one done: the status names the one under way, as the steps do (#4617)
+  assert.equal(phaseText({ status: 'running', epoch: 3, epochs: 10 }), en['tr.ph_epoch'].replace('{e}', '4').replace('{n}', '10'));
+  assert.equal(phaseText({ status: 'running', epoch: 4, epochs: 10, step: 2, steps: 8 }), en['tr.ph_epoch'].replace('{e}', '4').replace('{n}', '10'));
   const grid = { status: 'running', current: 'b', children: [{ id: 'a' }, { id: 'b' }], trainings: 2, epoch: 1, epochs: 4 };
   assert.match(phaseText(grid), / · /);
   assert.equal(percentOf({ status: 'done' }), null);
@@ -141,4 +143,11 @@ test('#4161: a run that went on from its checkpoint says the epochs it kept, and
   assert.equal(format.resumedNote({ status: 'failed', config: { params: { epochs: 1 } }, resumes: [{ from_epoch: 1 }] }), fill('tr.resumed_epochs_ended_one', 1, 1));
   assert.equal(format.resumedNote({ status: 'queued', resumes: [{ from_epoch: null }] }), en['tr.restarted_note']);
   assert.equal(format.resumedNote({ status: 'done', resumes: [{ from_epoch: 0 }] }), en['tr.restarted_ended']);
+});
+
+test('currentEpoch: the epoch under way, from 1 to the epochs asked (#4617)', () => {
+  assert.equal(currentEpoch({ epoch: 0, epochs: 40 }), 1);
+  assert.equal(currentEpoch({ epoch: 5, epochs: 40 }), 6);
+  assert.equal(currentEpoch({ epoch: 6, epochs: 40, step: 3 }), 6);
+  assert.equal(currentEpoch({ epoch: 40, epochs: 40 }), 40);
 });

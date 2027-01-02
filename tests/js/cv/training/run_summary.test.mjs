@@ -39,3 +39,10 @@ test('runSummary: nothing for a run without epochs nor version; dashes while the
   assert.deepEqual(values, ['0 of 4', '–', '–', '4']);
   assert.equal(box.querySelector('.tr-sum-class-list'), null, 'no classes counted: no list');
 });
+
+test('runSummary: while it trains, the Epoch card says the epochs done, the status the one under way (#4617)', () => {
+  const rows = [1, 2, 3, 4, 5].map((epoch) => ({ epoch, val_loss: 1 }));
+  const card = (status) => runSummary({ status, metrics: rows, config: { params: { epochs: 40 } } }, 'accuracy', null, null).querySelector('.tr-sum-tile dd').textContent;
+  assert.equal(card('running'), '5 of 40 done');
+  assert.equal(card('done'), '5 of 40');
+});
