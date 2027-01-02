@@ -93,6 +93,7 @@ export async function openSelectionTags(step) {
  *  @param {{kind: string, name: string, to?: string}} change What the tag editor changed. */
 export function followRename(step, change) {
   if (change.kind !== 'rename' || !change.to) return;
+  step.saved.renameTag(change.name, change.to);   // the saved filters follow too, so the one applied stays (#4585)
   const f = step.side.state();
   const tags = renamedTags(f.tags || [], change.name, change.to);
   if (tags) step.side.restore({ ...f, tags });

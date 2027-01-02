@@ -43,9 +43,10 @@ class ViewIn(Body):
 
 
 class RenameIn(Body):
-    """Body of PATCH /projects/{id}/views/{view_id}."""
+    """Body of PATCH /projects/{id}/views/{view_id}: a new name, new filters, or both."""
 
-    name: str = Field(max_length=TEXT_MAX)
+    name: str | None = Field(None, max_length=TEXT_MAX)
+    filter: ViewFilter | None = None
 
 
 @router.get("/projects/{project_id}/views")
@@ -85,22 +86,23 @@ def save_filter(project_id: int, body: ViewIn, state: AppState = STATE) -> dict[
 
 @router.patch("/projects/{project_id}/views/{view_id}")
 def rename_filter(project_id: int, view_id: str, body: RenameIn, state: AppState = STATE) -> dict[str, Any]:
-    """Rename a saved filter.
+    """Rename a saved filter, or give it new filters (the values that no longer exist left it, #4586).
 
     Args:
         project_id: Id of the project.
         view_id: The saved filter.
-        body: Its new name.
+        body: Its new name, its new filters, or both (what is not given stays).
         state: The shared state of the application.
 
     Returns:
-        The saved filter renamed.
+        The saved filter changed.
 
     Raises:
         NotFoundError: 404 ``view_not_found``; the refusals of a name as in :func:`save_filter`.
     """
     with state.existing(project_id):
-        return rename_view(state.store.dir(project_id), view_id, body.name)
+        kept = body.filter.model_dump() if body.filter is not None else None
+        return rename_view(state.store.dir(project_id), view_id, body.name, kept)
 
 
 @router.delete("/projects/{project_id}/views/{view_id}")

@@ -30,6 +30,16 @@ def test_filters_are_saved_listed_renamed_and_deleted(tmp_path):
     assert test_client.get(URL).json() == {"views": []}
 
 
+def test_a_saved_filter_gets_new_filters_without_a_new_name(tmp_path):
+    """The gallery writes a saved filter again without the values that no longer exist (#4586)."""
+    test_client = project(tmp_path)
+    test_client.post(URL, json={"name": "Night", "filter": {**FILTER, "split": "9:train"}})
+    kept = test_client.patch(f"{URL}/v001", json={"filter": {**FILTER, "classes": []}}).json()
+    assert (kept["name"], kept["filter"]["classes"], kept["filter"]["split"]) == ("Night", [], None)
+    assert test_client.get(URL).json()["views"] == [kept]
+    assert test_client.patch(f"{URL}/v001", json={"filter": {"other": 1}}).status_code == 422
+
+
 def test_refusals_carry_their_codes(tmp_path):
     test_client = project(tmp_path)
     test_client.post(URL, json={"name": "Night", "filter": {}})

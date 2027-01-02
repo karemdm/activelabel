@@ -45,6 +45,14 @@ def test_a_name_is_unique_in_any_case_but_free_for_its_own_rename(tmp_path):
         rename_view(tmp_path, "v002", "Night")
 
 
+def test_a_saved_filter_gets_new_filters_and_keeps_its_name(tmp_path):
+    """The values that no longer exist leave a saved filter (#4586)."""
+    add_view(tmp_path, "Night", NIGHT)
+    kept = rename_view(tmp_path, "v001", None, {"tags": ["night"], "classes": []})
+    assert (kept["name"], kept["filter"]) == ("Night", {"tags": ["night"], "classes": []})
+    assert list_views(tmp_path)[0] == kept
+
+
 def test_an_unknown_id_is_refused(tmp_path):
     for call in (lambda: rename_view(tmp_path, "v009", "x"), lambda: remove_view(tmp_path, "v009")):
         with pytest.raises(NotFoundError) as caught:
