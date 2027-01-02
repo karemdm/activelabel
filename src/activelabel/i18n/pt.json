@@ -4138,6 +4138,7 @@
   "error.server_restarted": "Interrompido quando o ActiveLabel foi fechado.",
   "error.resume_no_checkpoint": "Este treinamento não tem checkpoint para retomar.",
   "error.resume_config_changed": "A configuração ou os dados deste treinamento mudaram desde que ele parou: comece um treinamento novo.",
+  "error.resume_state_unreadable": "O estado salvo deste treinamento não pode ser lido: comece um treinamento novo.",
   "error.training_failed": "O treinamento parou com um erro. Abra o log do treinamento para ver o que aconteceu.",
   "ds.empty_blocked": "Com estas proporções, a parte de {parts} ficaria sem imagens (poucas imagens ou grupos de imagens). Não dá para treinar um modelo com esta versão: aumente a porcentagem dessa parte, agrupe de outro jeito ou adicione imagens.",
   "ds.allow_empty": "Criar mesmo assim (esta versão não poderá ser usada para treinar)",

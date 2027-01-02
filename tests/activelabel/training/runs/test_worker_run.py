@@ -113,6 +113,30 @@ def test_an_epoch_that_names_its_selection_keeps_that_value_as_the_best(tmp_path
     assert "selection" not in rows and "val_rmse_norm" in rows
 
 
+def test_a_resume_from_an_epoch_before_the_recorded_one_drops_it_and_its_checkpoint(tmp_path):
+    """#4522: a worker killed after the server recorded epoch 2, before its last.pt moved, goes on from 1."""
+    store = RunStore(tmp_path / "runs")
+    n = store.create(RunConfig(dataset=1, model="resnet18"))["number"]
+    runner = queue_runner.TrainingRunner(tmp_path / "ws", lambda _project: tmp_path)
+    log_path = tmp_path / "log.txt"
+    target = runs_ranking.Target(
+        store.path(n), log_path, lambda **f: store.update(n, **f), runs_ranking.EpochClock(3)
+    )
+    state = {"results": None, "error": "", "last": 0.0, "warnings": []}
+    lines = [
+        {"event": "epoch", "epoch": 1, "checkpoint": True, "val_accuracy": 0.5},
+        {"event": "epoch", "epoch": 2, "checkpoint": True, "val_accuracy": 0.6},
+        {"event": "resumed", "epoch": 1},
+    ]
+    with log_path.open("w", encoding="utf-8") as log:
+        for line in lines:
+            runner._handle(json.dumps(line), log, target, _Progress(), "val_accuracy", state)
+            if line["event"] == "epoch":
+                assert store.get(n)["checkpoint_epoch"] == line["epoch"]
+    assert store.get(n)["checkpoint_epoch"] == 1
+    assert [m["epoch"] for m in store.metrics(n)] == [1]
+
+
 def test_the_log_writes_setup_and_epoch_events_as_readable_lines():
     """#2678: the log has no raw JSON; numbers keep 4 significant digits."""
     assert fields_text({"device": "cpu", "amp": False, "repro": {"seed": 42, "cuda": None}}) == (

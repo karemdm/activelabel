@@ -26,7 +26,8 @@ Ultralytics' own trainer, and callbacks turn its epochs into ``epoch`` events:
   accuracy, macro F1, per class and the confusion matrix ``[true][predicted]``), computed from Ultralytics'
   confusion matrix.
 - **Resume**: ``last.pt`` is Ultralytics' checkpoint (optimizer, EMA, schedule); ``yolo_state.json`` keeps the
-  best epoch and the run's ``digest``.
+  best epoch and the run's ``digest``. The three files always tell the same epoch, even for a worker killed
+  between two of them (``yolo_checkpoint.py``).
 - **Export**: Ultralytics' own exporter writes the ONNX or TorchScript file; an ONNX file is then checked
   against the PyTorch weights on a validation image and timed (:func:`check_onnx`).
 """
@@ -74,8 +75,10 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import scheduling  # type: ignore[no-redef]
 
 try:
+    from activelabel.training.workers.yolo_checkpoint import commit_epoch, read_state, stage_epoch
     from activelabel.training.workers.yolo_data import prepare_dataset
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    from yolo_checkpoint import commit_epoch, read_state, stage_epoch  # type: ignore[no-redef]
     from yolo_data import prepare_dataset  # type: ignore[no-redef]
 
 try:
@@ -97,7 +100,6 @@ TASK_METRICS = {
     "instance": ("mask_map50_95", "mask_map50", "map50_95", "map50"),  # the masks' own mAP first
     "keypoints": ("kp_map50_95", "kp_map50", "map50_95", "map50"),  # the points' own mAP first (#1773)
 }
-STATE_FILE = "yolo_state.json"
 #: Timed Ultralytics runs of an exported ONNX file (after one warm-up run).
 CHECK_RUNS = 5
 #: Confidence of the detections the ONNX check compares: low, so even a young model has some to compare
@@ -329,19 +331,6 @@ def accumulation(batch: int, accumulate: int) -> tuple[int | None, int]:
     return None, batch * max(round(NOMINAL_BATCH / batch), 1)
 
 
-def read_state(out: Path) -> dict[str, Any]:
-    """The state a resumed training needs, written every epoch.
-
-    Args:
-        out: the run's output folder.
-
-    Returns:
-        ``epoch``, ``digest`` and ``best`` (``{"epoch", "scores"}`` or empty); empty without a state file.
-    """
-    path = out / STATE_FILE
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-
-
 def box_loss_tie(metrics: dict[str, Any] | None) -> float | None:
     """The tie-breaker of a YOLO epoch: its validation box loss turned around, higher being better (#4239).
 
@@ -466,15 +455,11 @@ class EpochRecorder:
             self.spec["params"],
             (tie, (self.best or {}).get("tie")),
         )
-        shutil.copy2(trainer.last, self.out / "last.pt")
+        stage_epoch(self.out, Path(trainer.last), epoch, improved)
         if improved:
             self.best = {"epoch": epoch, "scores": scores, "tie": tie}
-            shutil.copy2(trainer.last, self.out / "best.pt")
         self.ran = epoch
-        (self.out / STATE_FILE).write_text(
-            json.dumps({"epoch": epoch, "digest": str(self.spec.get("digest") or ""), "best": self.best}),
-            encoding="utf-8",
-        )
+        # the server records the epoch before it counts here: killed in between, the resume drops it (#4522)
         emit(
             "epoch",
             epoch=epoch,
@@ -486,6 +471,8 @@ class EpochRecorder:
             seconds=round(time.monotonic() - self._started, 2),
             best=improved,
         )
+        digest = str(self.spec.get("digest") or "")
+        commit_epoch(self.out, {"epoch": epoch, "digest": digest, "best": self.best})
         if self.patience and epoch - self.best["epoch"] >= self.patience:
             emit("log", message=f"Early stopping: no improvement for {self.patience} epoch(s).")
             trainer.stop = True
