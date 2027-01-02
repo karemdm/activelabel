@@ -71,7 +71,7 @@ def test_mot_lines_count_frames_from_one_with_the_track_and_the_class():
     assert files["gt/gt.txt"].splitlines() == [
         "11,7,20,20,60,40,1,1,1",
         "11,-1,0,0,100,50,1,2,1",
-        "21,7,40,20,60,40,0,1,1",
+        "21,7,40,20,60,40,1,1,1",  # interpolated: MOT cannot say it, conf 0 is ignored
     ]
     assert files["gt/labels.txt"] == "car\nperson\n"
     info = files["seqinfo.ini"].splitlines()

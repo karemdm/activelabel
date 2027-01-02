@@ -12,9 +12,10 @@ import of annotation files of a video task matches (:mod:`activelabel.annotation
 imported into a project with the same video finds its frames, boxes and tracks again.
 
 - **MOT**: one line per box of ``gt/gt.txt``: ``frame,id,left,top,width,height,conf,class,visibility``, the
-  box in pixels, ``id`` the track (-1 for a box without one), ``conf`` 1 (0 for a box filled by interpolation,
-  which MOT evaluation ignores), ``class`` the line of ``gt/labels.txt`` (from 1). ``seqinfo.ini`` gives the
-  name of the video, its frame rate, ``seqLength`` (up to its last frame written) and the size of the frames.
+  box in pixels, ``id`` the track (-1 for a box without one), ``conf`` 1 (also for a box filled by
+  interpolation: MOT has no way to say it, and conf 0 is an ignored region), ``class`` the line of
+  ``gt/labels.txt`` (from 1). ``seqinfo.ini`` gives the name of the video, its frame rate, ``seqLength``
+  (up to its last frame written) and the size of the frames.
 - **CVAT for video 1.1**: ``annotations.xml`` with one ``<track id label>`` per track (its id is the track of
   the project), each box ``<box frame outside occluded keyframe xtl ytl xbr ybr>`` in pixels, ``keyframe`` 0
   for a box filled by interpolation, and a box with ``outside="1"`` on the next frame written where a track
@@ -242,10 +243,8 @@ def mot_gt_text(video: TrackVideo, classes: list[str]) -> str:
         for box in frame.labels:
             left, top, width, height = (number(value) for value in video.pixels(box))
             track = NO_TRACK if box.track is None else box.track
-            conf = 0 if box.interpolated else 1
             lines.append(
-                f"{frame.number + 1},{track},{left},{top},{width},{height},{conf},"
-                f"{classes.index(box.label) + 1},1"
+                f"{frame.number + 1},{track},{left},{top},{width},{height},1,{classes.index(box.label) + 1},1"
             )
     return "".join(f"{line}\n" for line in lines)
 
