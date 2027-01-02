@@ -279,9 +279,11 @@ test('#4426: Esc clears the selection from anywhere on the page, but not in a te
 
 test('#4532: a tag renamed while the Tags filter uses it follows in the filter; other changes leave the filter', () => {
   let f = { tags: ['a', 'b'], classes: [] };
-  const step = { side: { state: () => f, restore: (next) => { f = next; } } };
+  const renamed = [];
+  const step = { side: { state: () => f, restore: (next) => { f = next; } }, saved: { renameTag: (from, to) => renamed.push([from, to]) } };
   followRename(step, { kind: 'rename', name: 'a', to: 'b' });
   assert.deepEqual(f.tags, ['b']);
+  assert.deepEqual(renamed, [['a', 'b']], '#4585: the saved filters follow too');
   followRename(step, { kind: 'rename', name: 'zz', to: 'c' });
   followRename(step, { kind: 'remove', name: 'b' });
   assert.deepEqual(f.tags, ['b']);

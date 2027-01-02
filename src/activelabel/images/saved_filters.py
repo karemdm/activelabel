@@ -152,26 +152,34 @@ def add_view(project_dir: Path, text: str, filter_: dict[str, Any]) -> dict[str,
         return view
 
 
-def rename_view(project_dir: Path, view_id: str, text: str) -> dict[str, Any]:
-    """Rename a saved filter (a change of case alone is a rename too).
+def rename_view(
+    project_dir: Path, view_id: str, text: str | None, filter_: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Rename a saved filter (a change of case alone is a rename too), or give it new filters.
+
+    The gallery gives new filters when the values that no longer exist left the saved filter (#4586).
 
     Args:
         project_dir: the project folder.
         view_id: the saved filter.
-        text: the new name as typed.
+        text: the new name as typed; None keeps the name.
+        filter_: the new filters; None keeps them.
 
     Returns:
-        The saved filter renamed.
+        The saved filter changed.
 
     Raises:
         CodedError: an unknown id (``NotFoundError``), or an empty, long or taken name.
     """
-    name = view_name(text)
+    name = None if text is None else view_name(text)
     with _lock:
         next_id, views = _load(project_dir)
         view = _find(views, view_id)
-        _check_free(views, name, view_id)
-        view["name"] = name
+        if name is not None:
+            _check_free(views, name, view_id)
+            view["name"] = name
+        if filter_ is not None:
+            view["filter"] = dict(filter_)
         _save(project_dir, next_id, views)
         return view
 

@@ -276,13 +276,18 @@ function countParts(step) {
 
 /** Puts a saved filter on the gallery: the side filters and the part of a dataset version it kept (#4394).
  *  @param {ImagesStep} step
- *  @param {Record<string, any>} f The filters, with `split` as `splitKey` wrote it. */
+ *  @param {Record<string, any>} f The filters, with `split` as `splitKey` wrote it.
+ *  @returns {Promise<Record<string, any>>} The filters put, without the values that no longer exist (#4586). */
 function applySaved(step, f) {
   const { split, ...side } = f;
   step.side.restore(/** @type {*} */ (withKnownClasses(step, side)));
   step.filter = { ...step.filter, dataset: splitOf(split) };
   drawFilter(step);
-  Promise.resolve(step.versionsRead).then(() => { dropGoneSplit(step); step.grid.reload(); });   // a deleted version leaves the filter (#4532)
+  return Promise.resolve(step.versionsRead).then(() => {
+    dropGoneSplit(step);   // a deleted version leaves the filter (#4532)
+    step.grid.reload();
+    return { ...step.side.state(), split: splitKey(step.filter.dataset) };
+  });
 }
 
 /** The filters without the classes the project no longer has, which are said (#4532).

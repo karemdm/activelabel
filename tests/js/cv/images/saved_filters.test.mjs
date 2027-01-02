@@ -15,11 +15,11 @@ if (!proto.close) {
   };
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { filterOf, nothingFilters, sameFilter, savedFilters } = await import('../../../../src/activelabel/web/static/js/cv/images/saved_filters.js');
+const { filterOf, nothingFilters, renameTagIn, sameFilter, savedFilters } = await import('../../../../src/activelabel/web/static/js/cv/images/saved_filters.js');
 
 setMessages({
   'views.button': 'Saved filters', 'views.applied': 'Saved filter: {name}', 'views.empty': 'No saved filters yet.', 'views.save': 'Save these filters',
-  'views.save_hint': 'Pick a filter first.', 'views.deleted': 'Saved filter deleted: {name}.', 'views.saved': 'Filters saved: {name}.',
+  'views.save_hint': 'Pick a filter first.', 'views.save_same': 'These filters are already saved as "{name}".', 'views.deleted': 'Saved filter deleted: {name}.', 'views.saved': 'Filters saved: {name}.',
   'views.rename': 'Rename the saved filter {name}', 'views.delete': 'Delete the saved filter {name}', 'bulk.undo': 'Undo',
   'error.view_not_found': 'This saved filter no longer exists.', 'error.view_name_taken': 'A saved filter named "{name}" already exists.',
 }, 'en');
@@ -178,4 +178,55 @@ test('#4394: a saved filter keeps the part of a dataset version; one saved befor
   g.f = { ...g.f, split: null };
   g.chip.sync();
   assert.equal(document.getElementById('gallery-views').textContent, 'Saved filters', 'taking the part away leaves the saved filter');
+});
+
+test('#4585: a tag renamed in the saved filters keeps the one applied and its address', async () => {
+  window.history.replaceState(null, '', '/projects/3?view=v001');
+  serve({ 'GET /api/projects/3/views': [200, { views: [structuredClone(NIGHT)] }] });
+  const g = gallery({ ...NONE, tags: ['night'] });
+  await g.chip.load();
+  g.chip.renameTag('night', 'dark');
+  g.f = { ...g.f, tags: ['dark'] };   // the gallery follows the rename too (followRename)
+  g.chip.sync();
+  assert.equal(document.getElementById('gallery-views').textContent, 'Saved filter: Night');
+  assert.equal(window.location.search, '?view=v001');
+  const views = [{ filter: { tags: ['a', 'b'] } }, { filter: { tags: ['c'] } }];
+  renameTagIn(views, 'a', 'b');
+  assert.deepEqual(views.map((v) => v.filter.tags), [['b'], ['c']], 'joined with the new name, as the server does');
+});
+
+test('#4586: the values that no longer exist leave the saved filter for good; it stays the one applied', async () => {
+  window.history.replaceState(null, '', '/projects/3');
+  const stale = { id: 'v001', name: 'Night', filter: { ...NONE, classes: ['cat', 'gone'], split: '9:train' } };
+  const asked = serve({ 'GET /api/projects/3/views': [200, { views: [stale] }] });
+  const g = { f: { ...NONE } };
+  g.chip = savedFilters({ projectId: 3, filters: () => g.f, apply: async (f) => { g.f = { ...f, classes: ['cat'], split: null }; return g.f; } });
+  document.querySelectorAll('.saved-filters').forEach((n) => n.remove());
+  document.body.append(g.chip.node);
+  await g.chip.load();
+  document.getElementById('gallery-views').click();
+  document.querySelector('.saved-filters-apply').click();
+  await tick();
+  const patch = asked.find(([method]) => method === 'PATCH');
+  assert.deepEqual(patch.slice(0, 2), ['PATCH', '/api/projects/3/views/v001']);
+  assert.deepEqual([patch[2].filter.classes, patch[2].filter.split], [['cat'], null]);
+  g.chip.sync();
+  assert.equal(document.getElementById('gallery-views').textContent, 'Saved filter: Night');
+  assert.equal(window.location.search, '?view=v001');
+});
+
+test('#4596: Save these filters is off while the filters are those of the saved filter applied; the notice names it', async () => {
+  window.history.replaceState(null, '', '/projects/3?view=v001');
+  serve({ 'GET /api/projects/3/views': [200, { views: [NIGHT] }] });
+  const g = gallery({ ...NIGHT.filter });
+  await g.chip.load();
+  document.getElementById('gallery-views').click();
+  assert.equal(document.getElementById('gallery-views-save').disabled, true);
+  assert.match(document.getElementById('gallery-views-panel').textContent, /already saved as "Night"/);
+  document.getElementById('gallery-views').click();
+  g.f = { ...g.f, classes: ['cat'] };
+  g.chip.sync();
+  document.getElementById('gallery-views').click();
+  assert.equal(document.getElementById('gallery-views-save').disabled, false, 'a change of filter can be saved');
+  document.getElementById('gallery-views').click();
 });

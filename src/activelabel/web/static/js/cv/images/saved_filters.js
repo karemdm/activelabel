@@ -24,7 +24,8 @@ const KEPT = ['annotated', 'issue', 'flagged', 'classes', 'tags', 'size', 'objec
  * @typedef {object} SavedState
  * @property {number} projectId The project.
  * @property {() => Record<string, any>} filters The filters of the gallery now.
- * @property {(f: Record<string, any>) => void} apply Puts filters on the gallery (it reads its images again).
+ * @property {(f: Record<string, any>) => (Promise<Record<string, any>|void>|void)} apply Puts filters on the gallery (it reads
+ *   its images again); it may answer the filters it put.
  * @property {SavedFilter[]} views The saved filters of the project.
  * @property {string|null} viewId The saved filter applied, while the filters are its own.
  * @property {string|null} wanted The saved filter of the address, until the list is read.
@@ -62,11 +63,26 @@ export function nothingFilters(f) {
 }
 
 /**
+ * The filters of the saved filters after a tag was renamed, as the server writes them (`rename_tag_in_views`, #4532).
+ * @param {SavedFilter[]} views The saved filters (changed in place).
+ * @param {string} from The old name.
+ * @param {string} to The new name (joined with it when a filter had both).
+ */
+export function renameTagIn(views, from, to) {
+  for (const view of views) {
+    const tags = view.filter && view.filter.tags;
+    if (Array.isArray(tags) && tags.includes(from)) view.filter = { ...view.filter, tags: [...new Set(tags.map((tag) => (tag === from ? to : tag)))] };
+  }
+}
+
+/**
  * Creates the chip of the saved filters.
- * @param {{projectId: number, filters: () => Record<string, any>, apply: (f: Record<string, any>) => void}} o The
- *   project, the filters now and how to put filters on the gallery.
- * @returns {{node: HTMLElement, load: () => Promise<void>, sync: () => void}} The chip; `load` reads the saved filters
- *   (and applies the one of the address), `sync` follows a change of the filters.
+ * @param {{projectId: number, filters: () => Record<string, any>, apply: (f: Record<string, any>) => (Promise<Record<string, any>|void>|void)}} o The
+ *   project, the filters now and how to put filters on the gallery (it may answer the filters it put, once the values
+ *   that no longer exist left them).
+ * @returns {{node: HTMLElement, load: () => Promise<void>, sync: () => void, renameTag: (from: string, to: string) => void}} The
+ *   chip; `load` reads the saved filters (and applies the one of the address), `sync` follows a change of the filters,
+ *   `renameTag` follows a tag renamed (the server renamed it in the saved filters too, #4585).
  */
 export function savedFilters(o) {
   const label = el('span', { class: 'saved-filters-label' });
@@ -78,7 +94,7 @@ export function savedFilters(o) {
   panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(s, false, true); } });
   document.addEventListener('pointerdown', (e) => { if (!panel.hidden && !s.node.contains(/** @type {Node} */ (e.target))) setOpen(s, false); }, true);
   paintChip(s);
-  return { node: s.node, load: () => load(s), sync: () => sync(s) };
+  return { node: s.node, load: () => load(s), sync: () => sync(s), renameTag: (from, to) => renameTagIn(s.views, from, to) };
 }
 
 /**
@@ -108,13 +124,20 @@ async function load(s) {
   sync(s);
 }
 /**
- * Applies a saved filter.
+ * Applies a saved filter. The values that no longer exist (a deleted class or version) leave it for good, so it stays
+ * the one applied and their notice does not come back at each use (#4586).
  * @param {SavedState} s The chip.
  * @param {SavedFilter} view The saved filter.
+ * @returns {Promise<void>} Settles once the filters are put (and the saved filter written again when some left).
  */
-function put(s, view) {
+async function put(s, view) {
   s.viewId = view.id;
-  s.apply({ ...s.filters(), ...filterOf(view.filter) });
+  const shown = await s.apply({ ...s.filters(), ...filterOf(view.filter) });
+  if (!shown || s.viewId !== view.id || sameFilter(shown, view.filter)) return;
+  const kept = filterOf(shown);
+  view.filter = { ...view.filter, ...kept };
+  sync(s);
+  try { await api('PATCH', `/projects/${s.projectId}/views/${view.id}`, { json: { filter: kept } }); } catch (err) { toastError(err); }
 }
 /**
  * Follows the filters: a change leaves the saved filter; the chip and the address say the one applied.
@@ -148,12 +171,14 @@ function paintChip(s) {
  */
 function paintPanel(s) {
   const everything = nothingFilters(s.filters());
+  const applied = s.views.find((v) => v.id === s.viewId) || null;   // the filters are those of a saved filter: nothing new to save (#4596)
   fill(s.panel,
     el('p', { class: 'muted saved-filters-help' }, t('views.help')),
     s.views.length ? el('ul', { class: 'saved-filters-list' }, ...s.views.map((v) => row(s, v))) : el('p', { class: 'muted saved-filters-empty' }, t('views.empty')),
     el('div', { class: 'saved-filters-foot' },
-      el('button', { type: 'button', class: 'btn small', id: 'gallery-views-save', disabled: everything, onclick: () => askName(s, null) }, icon('plus', 16), t('views.save')),
-      everything ? el('p', { class: 'muted saved-filters-hint' }, t('views.save_hint')) : null));
+      el('button', { type: 'button', class: 'btn small', id: 'gallery-views-save', disabled: everything || Boolean(applied), onclick: () => askName(s, null) }, icon('plus', 16), t('views.save')),
+      everything ? el('p', { class: 'muted saved-filters-hint' }, t('views.save_hint'))
+        : applied ? el('p', { class: 'muted saved-filters-hint' }, t('views.save_same', { name: applied.name })) : null));
 }
 /**
  * One saved filter of the panel: its name (applies it), Rename and Delete.
