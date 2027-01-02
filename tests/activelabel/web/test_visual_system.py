@@ -283,8 +283,10 @@ def test_long_image_names_keep_their_end():
     assert re.search(r"^\.thumb-name \{ direction: rtl; text-align: left; \}", CSS, re.M)
     assert r'.thumb-name::before, .thumb-name::after { content: "\200E"; }' in CSS  # LTR marks
     # the whole name stays in the title and in the tip the keyboard focus shows (fullName)
-    thumb = "fullName(el('span', { class: 'thumb-name' }, ...breakableName(img.name)), img.name, null)"
-    assert thumb in JS
+    assert "fullName(cardName(img.name), img.name, null)" in JS
+    # #4592: on a card the end of the name keeps its start ellipsis, on a line under its start
+    gallery = (STATIC / "css" / "gallery.css").read_text(encoding="utf-8")
+    assert ".thumb-name-tail { direction: rtl; text-align: left; }" in gallery
 
 
 def test_curation_histograms_fill_the_row_and_limits_show_their_state():
