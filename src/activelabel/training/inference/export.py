@@ -32,6 +32,8 @@ from activelabel.training.environment.shell import remove_tree
 from activelabel.training.models.store import EXPORT_FILES, FORMATS, ModelError, ModelNotFound, ModelStore
 from activelabel.training.runs.config import RunConfig
 
+#: Start of the name an exported file has while the worker checks it (as in ``export_onnx.py``).
+CHECKING_PREFIX = ".checking-"
 EXPORT_SCRIPT = WORKERS_DIR / "export_onnx.py"
 #: Packages an export format needs besides the model's (installed only when a model is exported).
 EXPORT_PACKAGES: dict[str, tuple[str, ...]] = {"onnx": ("onnx", "onnxruntime"), "torchscript": ()}
@@ -108,7 +110,7 @@ class ModelExports(ProcessRunner):
             )
         if ((card.get("exports") or {}).get(fmt) or {}).get("status") in UNFINISHED:
             return card
-        cleared = {"error": "", "error_code": "", "message": "", "cancelling": False}
+        cleared = {"error": "", "error_code": "", "error_params": {}, "message": "", "cancelling": False}
         card = store.set_export(number, fmt, status=QUEUED, requested=now(), **cleared)
         self._submit_export(project_id, number, fmt)
         return card
@@ -199,7 +201,9 @@ class ModelExports(ProcessRunner):
                 raise RunnerError(f"Unknown model '{card['model']}'.")
             if fmt not in model.export_formats:
                 raise RunnerError(
-                    f"Export of {model.task_kind} models {NOT_SUPPORTED}: download the PyTorch weights."
+                    f"Export of {model.task_kind} models {NOT_SUPPORTED}: download the PyTorch weights.",
+                    "export_not_available",
+                    {"format": fmt},
                 )
             worker = self._scripts(worker_key(model)).stem
             (folder / EXPORT_FILES[fmt]).unlink(missing_ok=True)  # an old export is not kept as the new one
@@ -245,7 +249,16 @@ class ModelExports(ProcessRunner):
             message = "A file of this model is missing (best.pt): save the training run as a model again."
             self._export_failed(store, number, fmt, message, "export_weights_missing")
         except Exception as exc:  # noqa: BLE001 - shown to the person
-            self._export_failed(store, number, fmt, str(exc) or type(exc).__name__)
+            code = getattr(exc, "code", "")
+            params = getattr(exc, "params", {})
+            self._export_failed(
+                store,
+                number,
+                fmt,
+                str(exc) or type(exc).__name__,
+                code if isinstance(code, str) else "",
+                params if isinstance(params, dict) else None,
+            )
         finally:
             self._drop_partial_export(store, number, fmt)
             if tmp is not None:
@@ -253,7 +266,7 @@ class ModelExports(ProcessRunner):
 
     @staticmethod
     def _drop_partial_export(store: ModelStore, number: int, fmt: str) -> None:
-        """Remove the half-written export file (before a status says the export is over).
+        """Remove the half-written export file and the one being checked (before a status ends the export).
 
         Args:
             store: models of the project.
@@ -261,12 +274,21 @@ class ModelExports(ProcessRunner):
             fmt: export format.
         """
         try:
-            (store.path(number) / EXPORT_FILES[fmt]).with_suffix(".part").unlink(missing_ok=True)
+            final = store.path(number) / EXPORT_FILES[fmt]
+            final.with_suffix(".part").unlink(missing_ok=True)
+            final.with_name(f"{CHECKING_PREFIX}{final.name}").unlink(missing_ok=True)
         except OSError:
             pass
 
     @staticmethod
-    def _export_failed(store: ModelStore, number: int, fmt: str, message: str, code: str = "") -> None:
+    def _export_failed(
+        store: ModelStore,
+        number: int,
+        fmt: str,
+        message: str,
+        code: str = "",
+        params: dict[str, Any] | None = None,
+    ) -> None:
         """Remove the partial file and mark the export as failed (nothing is recorded if the model is gone).
 
         Args:
@@ -275,11 +297,19 @@ class ModelExports(ProcessRunner):
             fmt: export format.
             message: error to show.
             code: code of the error, which the interface translates (empty: it shows ``message``).
+            params: values the translated text names.
         """
         ModelExports._drop_partial_export(store, number, fmt)
         try:
             store.set_export(
-                number, fmt, status=FAILED, error=message, error_code=code, finished=now(), cancelling=False
+                number,
+                fmt,
+                status=FAILED,
+                error=message,
+                error_code=code,
+                error_params=dict(params or {}),
+                finished=now(),
+                cancelling=False,
             )
         except ModelNotFound:
             pass  # the model folder is gone: nothing to record

@@ -3,7 +3,7 @@
  * archives) are sent to the server but never added to the project; the prediction runs on the queue with the same
  * settings as the pre-annotation, and the uploaded images are deleted when it ends. A batch canceled or cut by closing the
  * app keeps its images and the rows already made: Retomar goes on with the images left (#3437). One batch at a time per project. */
-import { api } from '../../shell/api.js';
+import { api, jobFailure } from '../../shell/api.js';
 import { filePicker } from '../../shell/file_picker.js';
 import { openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
@@ -31,7 +31,7 @@ export function statusText(s) {
     if (s.message && s.message.startsWith('train_env_install:')) return t('md.installing', { pkg: s.message.split(':')[1] });
     return t('bp.running', { done: num(s.done || 0), total: num(s.total || s.images || 0) });
   }
-  if (s.status === 'failed' && s.error !== 'interrupted') return t('bp.failed', { error: s.error || '' });
+  if (s.status === 'failed' && s.error !== 'interrupted') return t('bp.failed', { error: jobFailure(s) || '' });
   if (isStoppedJob(s)) {
     if (s.status === 'cancelled') return t(s.left ? 'bp.cancelled_kept' : 'bp.cancelled');
     return t(s.left ? 'bp.interrupted_kept' : 'bp.interrupted');

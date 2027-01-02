@@ -37,6 +37,7 @@ test('statusText: waiting, queued, running, done with the unreadable, failed and
   assert.equal(mod.statusText({ status: 'done', images: 1, rows: 4, unreadable: 1 }), 'Suggestions for 1 image (4 rows). 1 could not be read.');
   assert.equal(mod.statusText({ status: 'failed', error: 'boom' }), 'The suggestions failed. Try again; if it keeps failing, see the process log. Detail: boom');
   assert.equal(mod.statusText({ status: 'failed', error: 'interrupted' }), en['bp.interrupted']);
+  assert.ok(mod.statusText({ status: 'failed', error: 'Not enough memory', error_code: 'host_out_of_memory' }).endsWith(en['error.host_out_of_memory']), 'a coded failure is shown in the language of the interface (#4524)');
   assert.equal(mod.statusText({ status: 'cancelled' }), en['bp.cancelled']);
 });
 
