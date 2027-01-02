@@ -23,8 +23,11 @@ keeps a track id as a 32-bit integer reads it.
   (up to its last frame written) and the size of the frames.
 - **CVAT for video 1.1**: ``annotations.xml`` with one ``<track id label>`` per track (its id is the track of
   the project), each box ``<box frame outside occluded keyframe xtl ytl xbr ybr>`` in pixels, ``keyframe`` 0
-  for a box filled by interpolation, and a box with ``outside="1"`` on the next frame written where a track
-  leaves the video. A track whose class changes is cut into one ``<track>`` per class, the later parts taking
+  for a box filled by interpolation, and a box with ``outside="1"`` on the next frame of the video in the
+  project where a track leaves it, a frame the version left out included (#4608). A track starts again with a
+  keyframe after each ``outside``, and a filled box just before it is a keyframe unless CVAT would hold the
+  keyframe before it there as it is, so the file shows no box where the version has none. A track whose class
+  changes is cut into one ``<track>`` per class, the later parts taking
   ids after every track. A box without a track goes in the ``<image id=frame>`` of its frame.
 
 Only boxes are written (the labels of a detection version); the parts and folds of the version do not apply:
@@ -35,6 +38,7 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -99,6 +103,8 @@ class TrackVideo:
         height: the height of its frames in pixels.
         fps: its frame rate (0 when unknown).
         frames: its frames, in the order of the video.
+        numbers: the index of every frame of the video in the project, the frames the version left out
+            included (empty: only the frames written).
     """
 
     id: str
@@ -108,6 +114,16 @@ class TrackVideo:
     height: int
     fps: float
     frames: list[TrackFrame]
+    numbers: tuple[int, ...] = ()
+
+    def next_frames(self) -> dict[int, int]:
+        """The frame that follows each frame of the video in the project (the last one has none).
+
+        Returns:
+            ``{frame index: index of the next frame}``, over :attr:`numbers` and the frames written.
+        """
+        every = sorted(set(self.numbers) | {frame.number for frame in self.frames})
+        return dict(zip(every, every[1:], strict=False))
 
     def pixels(self, label: Label) -> tuple[float, float, float, float]:
         """Give a box in pixels of the frame.
@@ -190,7 +206,11 @@ def _folder_name(name: str, video_id: str, taken: set[str]) -> str:
 
 
 def track_videos(
-    project_dir: Path, records: list[ImageRecord], labels: dict[str, list[Label]], classes: list[str]
+    project_dir: Path,
+    records: list[ImageRecord],
+    labels: dict[str, list[Label]],
+    classes: list[str],
+    every: Iterable[ImageRecord] = (),
 ) -> list[TrackVideo]:
     """Group the frames of a version by video, in the order of each video.
 
@@ -200,6 +220,7 @@ def track_videos(
             number counts as 0 (:func:`activelabel.images.manifest.frame_order`), so it is written, first.
         labels: the labels of the version by image id.
         classes: the classes of the version.
+        every: the images of the project, for the frames of each video the version left out (#4608).
 
     Returns:
         One video per video the frames come from, sorted by name; a frame index met twice (two tasks over the
@@ -212,6 +233,10 @@ def track_videos(
         if record.video:
             by_video[record.video].setdefault(int(record.frame or 0), record)
     known = {info.id: info for info in VideoStore(project_dir).list()}
+    numbers: dict[str, set[int]] = defaultdict(set)
+    for record in every:
+        if record.video in by_video:
+            numbers[record.video].add(int(record.frame or 0))
     found = []
     for video_id, frames in by_video.items():
         info = known.get(video_id)
@@ -231,7 +256,16 @@ def track_videos(
         )
     taken: set[str] = set()
     return [
-        TrackVideo(video_id, _folder_name(name, video_id, taken), name, int(w), int(h), float(fps), items)
+        TrackVideo(
+            video_id,
+            _folder_name(name, video_id, taken),
+            name,
+            int(w),
+            int(h),
+            float(fps),
+            items,
+            tuple(sorted(numbers[video_id])),
+        )
         for name, video_id, (w, h, fps), items in sorted(found, key=lambda v: (v[0].casefold(), v[1]))
     ]
 
@@ -347,22 +381,25 @@ def track_runs(video: TrackVideo) -> tuple[list[tuple[int, Run]], list[Run]]:
     return found, alone
 
 
-def _box(parent: ET.Element, video: TrackVideo, position: int, box: Label, outside: bool = False) -> None:
+def _box(
+    parent: ET.Element, video: TrackVideo, frame: int, box: Label, outside: bool = False, key: bool = True
+) -> None:
     """Write one ``<box>`` of a ``<track>`` or an ``<image>``.
 
     Args:
         parent: the ``<track>`` or the ``<image>``.
-        video: the video (the size and the numbers of its frames).
-        position: the place of the frame among the frames written.
+        video: the video (the size of its frames).
+        frame: the index of the frame in the video.
         box: the box.
         outside: True for the box that ends the track on this frame.
+        key: whether the box of a track is a keyframe (an ``outside`` box always is).
     """
     left, top, width, height = video.pixels(box)
     values = {
-        "frame": str(video.frames[position].number),
+        "frame": str(frame),
         "outside": "1" if outside else "0",
         "occluded": "0",
-        "keyframe": "0" if box.interpolated and not outside else "1",
+        "keyframe": "1" if key or outside else "0",
     }
     if parent.tag != "track":
         values = {"label": box.label, "occluded": "0", "source": "manual"}
@@ -377,7 +414,7 @@ def _box(parent: ET.Element, video: TrackVideo, position: int, box: Label, outsi
 
 
 def _track(root: ET.Element, video: TrackVideo, track_id: int, run: Run) -> None:
-    """Write one ``<track>``: its boxes and an ``outside`` box where it leaves the video.
+    """Write one ``<track>``: its boxes and an ``outside`` box where it leaves the video (see the module).
 
     Args:
         root: the ``<annotations>`` element.
@@ -388,11 +425,35 @@ def _track(root: ET.Element, video: TrackVideo, track_id: int, run: Run) -> None
     element = ET.SubElement(
         root, "track", {"id": str(track_id), "label": run[0][1].label, "source": "manual"}
     )
-    for index, (position, box) in enumerate(run):
-        _box(element, video, position, box)
-        following = run[index + 1][0] if index + 1 < len(run) else len(video.frames)
-        if following > position + 1 and position + 1 < len(video.frames):
-            _box(element, video, position + 1, box, outside=True)
+    after = video.next_frames()
+    frames = [video.frames[position].number for position, _ in run]
+    held: Label | None = None  # the last keyframe, which CVAT holds up to an ``outside`` box
+    for index, (_, box) in enumerate(run):
+        frame = frames[index]
+        following = after.get(frame)
+        starts = index == 0 or after.get(frames[index - 1]) != frame
+        ends = index + 1 == len(run) or frames[index + 1] != following
+        key = not box.interpolated or starts or (ends and not _held(video, held, box))
+        _box(element, video, frame, box, key=key)
+        held = box if key else held
+        if ends and following is not None:
+            _box(element, video, following, box, outside=True)
+
+
+def _held(video: TrackVideo, held: Label | None, box: Label) -> bool:
+    """Whether a box is the keyframe CVAT holds, as written in the file.
+
+    Args:
+        video: the video (the size of its frames).
+        held: the last keyframe of the track, or None.
+        box: the box.
+
+    Returns:
+        True when both write the same corners.
+    """
+    if held is None:
+        return False
+    return [number(v) for v in video.pixels(held)] == [number(v) for v in video.pixels(box)]
 
 
 def _meta(root: ET.Element, video: TrackVideo, classes: list[str], stamp: str) -> None:
@@ -458,8 +519,8 @@ def cvat_video_text(video: TrackVideo, classes: list[str], stamp: str) -> str:
                 "height": str(video.height),
             },
         )
-        for position, box in run:
-            _box(image, video, position, box)
+        for _, box in run:
+            _box(image, video, frame.number, box)
     ET.indent(root)
     return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
 

@@ -642,7 +642,7 @@ def _track_plan(project_dir: Path, data: dict[str, Any], with_images: bool) -> l
     chosen = [records[i] for ids in groups.values() for i in ids]
     stored = data.get("labels") or {}
     labels = {i: [Label.from_dict(d) for d in stored.get(i, [])] for i in stored}
-    videos = track_videos(project_dir, chosen, labels, data["classes"])
+    videos = track_videos(project_dir, chosen, labels, data["classes"], records.values())
     if not videos:
         raise CodedError(
             "export_no_video",

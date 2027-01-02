@@ -118,7 +118,8 @@ def test_cvat_video_closes_a_track_where_it_leaves_and_keeps_boxes_without_a_tra
     assert root.findtext("meta/task/mode") == "interpolation"
     assert [n.text for n in root.findall("meta/task/labels/label/name")] == CLASSES
     boxes = [(b.get("frame"), b.get("outside"), b.get("keyframe")) for b in root.find("track").findall("box")]
-    assert boxes == [("10", "0", "1"), ("20", "0", "0"), ("30", "1", "1"), ("40", "0", "1")]
+    # 20 is filled off the box of 10 just before the outside: CVAT would hold 10 there, so it is a keyframe
+    assert boxes == [("10", "0", "1"), ("20", "0", "1"), ("30", "1", "1"), ("40", "0", "1")]
     assert root.find("track").get("id") == "7"
     image = root.find("image")
     assert image.get("id") == "10" and image.find("box").get("label") == "person"
@@ -248,3 +249,43 @@ def test_4498_tracks_made_in_the_annotator_get_small_ids_after_the_cvat_tracks_o
     assert [line.split(",")[1] for line in gt.split()] == ["5", "4", "6", "5", "-1"]
     root = ET.fromstring(cvat_video_text(written, CLASSES, "2027-01-02"))
     assert sorted(int(t.get("id")) for t in root.iter("track")) == [4, 5, 6]
+
+
+def _boxes(video: TrackVideo) -> list[list[tuple[str, str, str]]]:
+    root = ET.fromstring(cvat_video_text(video, CLASSES, "t").split("\n", 1)[1])
+    return [
+        [(b.get("frame"), b.get("outside"), b.get("keyframe")) for b in track.findall("box")]
+        for track in root.findall("track")
+    ]
+
+
+def _car(x: float, track: int, interpolated: bool | None = None) -> list[Label]:
+    return [Label("car", bbox=[x, 0.2, 0.1, 0.1], track=track, interpolated=interpolated)]
+
+
+def test_4608_a_track_whose_keyframes_the_version_left_out_starts_and_ends_with_a_keyframe():
+    frames = {f: _car(0.01 * f, 3, interpolated=True) for f in range(51, 55)}
+    items = [TrackFrame(_record(n), labels) for n, labels in sorted(frames.items())]
+    video = TrackVideo("v1", "clip", "clip.mp4", 200, 100, 25.0, items, tuple(range(100)))
+    assert _boxes(video) == [
+        [("51", "0", "1"), ("52", "0", "0"), ("53", "0", "0"), ("54", "0", "1"), ("55", "1", "1")]
+    ]
+
+
+def test_4608_the_outside_goes_on_the_next_frame_of_the_video_not_the_next_frame_written():
+    frames = {f: _car(0.1, 1) for f in range(0, 8)} | {21: [], 22: _car(0.5, 1)}
+    items = [TrackFrame(_record(n), labels) for n, labels in sorted(frames.items())]
+    video = TrackVideo("v1", "clip", "clip.mp4", 200, 100, 25.0, items, tuple(range(30)))
+    (boxes,) = _boxes(video)
+    assert boxes[7:] == [("7", "0", "1"), ("8", "1", "1"), ("22", "0", "1"), ("23", "1", "1")]
+
+
+def test_4608_a_filled_box_cvat_holds_before_the_outside_stays_no_keyframe():
+    video = _video({0: _car(0.1, 1), 1: _car(0.1, 1, interpolated=True), 2: []})
+    assert _boxes(video) == [[("0", "0", "1"), ("1", "0", "0"), ("2", "1", "1")]]
+
+
+def test_4608_the_videos_of_a_version_know_the_frames_it_left_out(tmp_path):
+    records = [_record(0), _record(5)]
+    (video,) = track_videos(tmp_path, records, {}, CLASSES, [*records, _record(3), _record(9, "v2")])
+    assert video.numbers == (0, 3, 5) and video.next_frames() == {0: 3, 3: 5}
