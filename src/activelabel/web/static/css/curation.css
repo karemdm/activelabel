@@ -362,7 +362,7 @@
 /* #4117: the Leaks tile, the group cards of the Continuous Learning (its curation.css .cur-group, .cur-chip, .cur-role-*):
    the part of each image as its role, with the colour of the part in the bar of the split */
 .cur-leak-cards, .cur-dup-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); gap: var(--space-3); margin-top: var(--space-2); }
-.cur-leak-group, .cur-dup-group { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
+.cur-leak-group, .cur-dup-group { display: grid; align-content: start; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
 .cur-leak-group:last-child, .cur-dup-group:last-child { border-bottom: 1px solid var(--border-subtle); }
 .cur-group-head { margin: 0; font-weight: var(--weight-medium); }
 .cur-group-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
