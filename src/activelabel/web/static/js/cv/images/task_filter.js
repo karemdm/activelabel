@@ -57,16 +57,20 @@ export function searchFromUrl(search) {
 
 /**
  * The text of the chip of a list of images: the worst images of a model, a list another step named, a search by
- * text ("Search "dog": 20 images", #3984) or the images of a link.
- * @param {{list: string[], model?: *, text?: string, search?: string}} ids The list.
+ * text ("Search "dog": 20 images", #3984) or the images of a link. A list read from the address counts the images
+ * the project still shows, and says how many of the list are gone (#4590).
+ * @param {{list: string[], model?: *, text?: string, search?: string, found?: number|null}} ids The list; `found`
+ *   is how many of its images the gallery finds, once counted.
  * @returns {string} The text.
  */
 export function idsChipText(ids) {
-  const n = ids.list.length;
-  if (ids.search) return tn('images.search_chip', n, { n: num(n), query: ids.search });
+  const n = ids.found ?? ids.list.length;
+  const gone = ids.list.length - n;
+  const missing = gone > 0 ? ` · ${tn('images.ids_missing', gone, { n: num(gone) })}` : '';
+  if (ids.search) return tn('images.search_chip', n, { n: num(n), query: ids.search }) + missing;
   if (ids.text) return ids.text;
   if (ids.model != null) return t('md.eval_worst_chip', { n: ids.model, count: n });
-  return tn('images.ids_chip', n, { n: num(n) });
+  return tn('images.ids_chip', n, { n: num(n) }) + missing;
 }
 
 /**

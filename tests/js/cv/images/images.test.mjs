@@ -542,6 +542,38 @@ test('a list of ids named by its own text (a round of the next images, #149) sho
   }
 });
 
+test('#4590: a link with ids counts the images the gallery finds, and the chip says how many are gone', async () => {
+  setMessages({ 'images.ids_chip_one': '{n} image from a link', 'images.ids_chip_other': '{n} images from a link', 'images.ids_missing_one': '{n} is gone', 'images.ids_missing_other': '{n} are gone' }, 'en');
+  const { page } = makePage(true);
+  page.tabsView = (id, label, tabs) => {
+    const node = document.createElement('div');
+    for (const tab of tabs) node.append(...tab.nodes);
+    return { node, remembered: true, select: () => {}, setCount: () => {}, current: () => 'gallery' };
+  };
+  const panel = imagesPanel(page);
+  document.body.appendChild(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    asked.push(asGet(url, init));
+    let body = { total: 2, items: [] };
+    if (url.includes('/tasks')) body = { tasks: [] };
+    else if (url.includes('ids_only=true')) body = { total: 2, ids: ['a', 'b'] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    window.history.replaceState(null, '', '/projects/2?ids=a,b,x#images/gallery');
+    panel.mount();
+    await settle();
+    assert.ok(asked.some((u) => u.includes('ids_only=true') && u.includes('ids=a%2Cb%2Cx')), 'the list is counted once');
+    assert.equal(document.getElementById('filter-ids-chip').textContent, '2 images from a link · 1 is gone');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+    window.history.replaceState(null, '', '/projects/2#images/gallery');
+  }
+});
+
 test('#3984: the best matches of a search of Curation show with the chip of the search, kept in the address', async () => {
   const { page, selected } = makePage(true);
   page.tabsView = (id, label, tabs) => {

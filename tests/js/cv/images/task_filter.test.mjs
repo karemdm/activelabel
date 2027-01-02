@@ -11,7 +11,7 @@ globalThis.history = window.history; globalThis.location = window.location;
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { drawFilter, filterFromUrl, filterToUrl, idsChipText, searchFromUrl, searchToUrl, setFilter, taskById } = await import('../../../../src/activelabel/web/static/js/cv/images/task_filter.js');
 
-setMessages({ 'images.search_chip_one': 'Search "{query}": {n} image', 'images.search_chip_other': 'Search "{query}": {n} images', 'images.ids_chip_other': '{n} images from a link', 'md.eval_worst_chip': 'Worst of m{n} · {count}', 'tasks.filter_all_tasks': 'All tasks', 'tasks.job_name': 'Job {n}', 'tasks.job_option': 'Job {n} · {range}' }, 'en');
+setMessages({ 'images.search_chip_one': 'Search "{query}": {n} image', 'images.search_chip_other': 'Search "{query}": {n} images', 'images.ids_chip_one': '{n} image from a link', 'images.ids_chip_other': '{n} images from a link', 'images.ids_missing_one': '{n} is gone', 'images.ids_missing_other': '{n} are gone', 'md.eval_worst_chip': 'Worst of m{n} · {count}', 'tasks.filter_all_tasks': 'All tasks', 'tasks.job_name': 'Job {n}', 'tasks.job_option': 'Job {n} · {range}' }, 'en');
 
 /** A step with two tasks (the first with two jobs) and the grid reloads counted. */
 function makeStep() {
@@ -115,6 +115,14 @@ test('#3984: the chip names the search, a list another step named, the worst ima
   assert.equal(idsChipText({ list: ['a', 'b'], model: null, text: 'Round 2' }), 'Round 2');
   assert.equal(idsChipText({ list: ['a', 'b'], model: 3, text: '' }), 'Worst of m3 · 2');
   assert.equal(idsChipText({ list: ['a', 'b'], model: null, text: '' }), '2 images from a link');
+});
+
+test('#4590: a list read from the address counts the images found and says how many are gone', () => {
+  assert.equal(idsChipText({ list: ['a', 'b', 'x'], model: null, text: '', found: 2 }), '2 images from a link · 1 is gone');
+  assert.equal(idsChipText({ list: ['a', 'x', 'y'], model: null, text: '', found: 1 }), '1 image from a link · 2 are gone');
+  assert.equal(idsChipText({ list: ['a', 'b', 'x'], model: null, search: 'dog', found: 2 }), 'Search "dog": 2 images · 1 is gone');
+  assert.equal(idsChipText({ list: ['a', 'b'], model: null, text: '', found: 2 }), '2 images from a link', 'nothing gone: no second part');
+  assert.equal(idsChipText({ list: ['a', 'b', 'x'], model: null, text: '', found: null }), '3 images from a link', 'not counted yet: the list');
 });
 
 test('choosing a task in the step writes it in the address', () => {

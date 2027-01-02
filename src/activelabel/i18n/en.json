@@ -5446,6 +5446,8 @@
   "images.search_chip_other": "Search “{query}”: {n} images",
   "images.ids_chip_one": "{n} image from a link",
   "images.ids_chip_other": "{n} images from a link",
+  "images.ids_missing_one": "{n} is no longer in the grid",
+  "images.ids_missing_other": "{n} are no longer in the grid",
   "similar.title": "Similar images",
   "similar.intro": "Groups of images that are alike on the similarity map but are not copies: each group has a central image and only the images close to it. Copies that are almost the same are in Curation › Near duplicates.",
   "similar.cutoff": "Largest distance to the central image",
