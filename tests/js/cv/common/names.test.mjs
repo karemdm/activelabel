@@ -117,3 +117,13 @@ test('metricName: the metric text, else the column text, else the key spaced; st
 test('FOLD_COLOURS: the folds cycle through six series colours', () => {
   assert.equal(FOLD_COLOURS, 6);
 });
+
+test('#4592: nameParts splits a name after its last "/", "_" or "-": the end keeps the number and the extension', () => {
+  assert.deepEqual(names.nameParts('carnation/train_00068.jpg'), { head: 'carnation/train_', tail: '00068.jpg' });
+  assert.deepEqual(names.nameParts('cd79343c2b716645_frame_000045.jpg'), { head: 'cd79343c2b716645_frame_', tail: '000045.jpg' });
+  assert.deepEqual(names.nameParts('clip/a-b.png'), { head: 'clip/a-', tail: 'b.png' });
+  assert.deepEqual(names.nameParts('photo.jpg'), { head: '', tail: 'photo.jpg' });
+  assert.deepEqual(names.nameParts('_x.jpg'), { head: '', tail: '_x.jpg' }, 'a separator at the start splits nothing');
+  assert.deepEqual(names.nameParts('dir/'), { head: '', tail: 'dir/' }, 'nor one at the end');
+  assert.deepEqual(names.nameParts(null), { head: '', tail: '' });
+});
