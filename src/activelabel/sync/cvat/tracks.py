@@ -8,6 +8,7 @@ from dataclasses import replace
 from typing import Any
 
 from activelabel.labels.model import Label
+from activelabel.labels.provenance import person_boxes_win
 from activelabel.sync.cvat.attributes import AttributeMap
 from activelabel.sync.cvat.shapes import bounding_box, labels_to_cvat, moved_shape, shape_to_label
 
@@ -473,6 +474,9 @@ def write_tracks(
       track per part, all in one CVAT ``group`` (:func:`track_groups`). Each part is written into its track
       (:func:`_split_parts`); a part added here starts a new track of the group (the object's track joins a
       fresh group when it had none), and a part removed here hides its track on that frame.
+    * A frame where a track has a box of a person and an interpolated box keeps the box of the person as the
+      track's box there, as a version does (:func:`~activelabel.labels.provenance.person_boxes_win`, #4607):
+      the interpolated one is not sent.
     """
     count = len(frames)
     names = {v: k for k, v in ids.items()}
@@ -484,6 +488,7 @@ def write_tracks(
     made: dict[tuple[int, str], dict[int, tuple[Label, dict[str, Any]]]] = {}  # (track, class) -> boxes
     filled: dict[Any, dict[int, dict[str, Any]]] = {}  # the interpolated boxes of each track of the task
     for frame, labels in per.items():
+        labels = person_boxes_win(labels)  # a filled box of a track that a person also boxed there (#4607)
         w, h = int(frames[frame]["width"]), int(frames[frame]["height"])
         attached: set[Any] = set()
         rest: list[Label] = []
@@ -537,13 +542,34 @@ def write_tracks(
                 edits[tid][frame] = None
     _add_local_tracks(tracks, plain, made, count, attrs)
     _write_edits(info, edits, filled, jobs, count)
+    _add_parts(tracks, info, born, first_group, count, attrs)
+    return plain
+
+
+def _add_parts(
+    tracks: list[dict[str, Any]],
+    info: dict[Any, tuple[dict[str, Any], str, dict[int, tuple[dict[str, Any], bool]]]],
+    born: dict[tuple[Any, int], dict[int, dict[str, Any]]],
+    first_group: int,
+    count: int,
+    attrs: AttributeMap | None,
+) -> None:
+    """Append a new track for each part added here to a tracked object (#649), in the object's group.
+
+    Args:
+        tracks: The CVAT tracks of the task, the new ones appended.
+        info: The tracks of the task this module writes (from :func:`_writable`).
+        born: The keyframes of each new part, by ``(object's track, part)``.
+        first_group: A CVAT ``group`` nothing of the task uses, for an object's track that has none yet.
+        count: Number of frames of the task.
+        attrs: The project attributes on the CVAT labels, or None when the project has none.
+    """
     for (tid, _), keys in born.items():
         head = info[tid][0]
         if not int(head.get("group") or 0):
             head["group"] = first_group
             first_group += 1
         tracks.append(_new_track(head, keys, count, attrs))
-    return plain
 
 
 def _keyframe(

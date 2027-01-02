@@ -297,3 +297,37 @@ def test_4482_a_pull_and_the_import_of_the_cvat_video_export_mark_the_same_frame
         if result.labels.get(rec.id)
     }
     assert pulled == imported == {2: None, 3: True, 4: True, 5: None, 6: True, 7: True, 8: True}
+
+
+def test_4607_the_box_of_a_person_is_the_keyframe_of_a_track_made_here_over_a_filled_box() -> None:
+    person = Label("cat", bbox=[0.5, 0.5, 0.2, 0.2], track=7)
+    per = {1: [_box(0.1)], 2: [_box(0.2, interpolated=True), person], 3: [_box(0.3)]}
+    made: list[dict] = []
+    assert tracks.write_tracks(made, per, {"cat": 4}, FRAMES) == {1: [], 2: [], 3: []}
+    (track,) = made
+    assert [s["frame"] for s in track["shapes"] if not s["outside"]] == [1, 2, 3]
+    assert tracks.track_frames(track, 6)[2][0]["points"] == pytest.approx([50, 50, 70, 70])
+
+
+def test_4607_the_box_of_a_person_is_the_keyframe_of_a_cvat_track_over_a_filled_box() -> None:
+    track = {"id": 42, "label_id": 4, "frame": 0, "shapes": [kf(0, [0, 0, 20, 20]), kf(4, [40, 0, 60, 20])]}
+    filled = Label("cat", bbox=[0.2, 0.0, 0.2, 0.2], track=42, interpolated=True)
+    person = Label("cat", bbox=[0.5, 0.5, 0.2, 0.2], track=42)
+    assert tracks.write_tracks([track], {2: [filled, person]}, {"cat": 4}, FRAMES) == {2: []}
+    shown = tracks.track_frames(track, 6)
+    assert shown[2][0]["points"] == pytest.approx([50, 50, 70, 70]) and shown[2][1], "a keyframe"
+
+
+def test_4607_a_person_box_and_a_filled_box_of_one_track_come_back_as_one_tracked_box(cvat: FakeCvat) -> None:
+    pid, tid = tracked(cvat, [kf(0, [0, 0, 10, 10])], nframes=4)
+    person = Label("cat", bbox=[0.5, 0.5, 0.2, 0.2], track=43)
+    updates = {
+        f"{tid}:1": [_box(0.1, track=43)],
+        f"{tid}:2": [_box(0.2, track=43, interpolated=True), person],
+        f"{tid}:3": [_box(0.3, track=43)],
+    }
+    CvatRemote().write(SETTINGS, str(pid), project(), updates)
+    assert cvat.tasks[tid]["ann"]["shapes"] == []  # nothing loose
+    seen = CvatRemote().items(SETTINGS, str(pid), project().task)
+    (box,) = [lb for lb in seen[2].labels if lb.track != 42]
+    assert box.bbox == pytest.approx([0.5, 0.5, 0.2, 0.2]) and box.track is not None and not box.interpolated
