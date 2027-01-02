@@ -3,9 +3,11 @@
  * (components/shapes/polygon-dom.js `buildPolygonOptions`, css/label-shapes.css): with Polygon or Hole, "New shape |
  * Cut a hole (M)" and "Snap to edges" (kept in the browser). A tool with no options leaves the strip empty. Snap to
  * edges is a toggle button, not a checkbox, so the keys of the tools still work after a click on it. With Brush or
- * Eraser, the options of the brush (brush_tool.js: size, Smooth strokes, Fill holes). With any other tool, as the strip
- * of Continuous Learning (polygon-dom.js, mask-actions.js, #4469): Split (Shift + J) while a polygon in several pieces is
- * selected, and Clean up… while the image has a polygon. */
+ * Eraser, the options of the brush (brush_tool.js: size, Smooth strokes, Fill holes). With any other tool, the actions on
+ * the polygons side by side, as the strip of Continuous Learning (polygon-dom.js `buildPolygonOptions`: poly-merge,
+ * poly-split, poly-clean; #4469, #4489): Merge (J) while two polygons or more are selected, Split (Shift + J) while a
+ * polygon in several pieces is selected, Fill holes (Shift + F) while the selected polygon has a hole, and Clean up…
+ * while the image has a polygon. */
 import { el } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { readItem, writeItem } from '../../../shell/storage.js';
@@ -16,8 +18,18 @@ export const SNAP_EDGES_KEY = 'activelabel.snap_edges';
 const POLYGON_TOOLS = ['polygon', 'hole'];
 /** The tools whose options are those of the brush. */
 const BRUSH_TOOLS = ['brush', 'eraser'];
-/** The tools whose options take the strip: Split and Clean up stay away while they are in use (#4469). */
+/** The tools whose options take the strip: the actions on the polygons stay away while they are in use (#4469). */
 const OWN_OPTIONS = [...BRUSH_TOOLS, 'sam'];
+/** The actions on the polygons, in the order of the strip: the key of the name, of the tooltip, the key shown beside the
+ * name (none: only in the tooltip) and the shortcut told to assistive technology. */
+const PIECES = /** @type {const} */ ([
+  ['merge', 'shapes.merge', 'shapes.merge_named', 'J', 'J'],
+  ['split', 'shapes.split', 'shapes.split_named', null, 'Shift+J'],
+  ['holes', 'shapes.holes_fill', 'shapes.holes_named', null, 'Shift+F'],
+  ['clean', 'shapes.clean', 'shapes.clean_hint', null, null],
+]);
+/** No action on the polygons can act. */
+const NO_PIECES = { merge: false, split: false, holes: false, clean: false };
 
 /**
  * One button of "New shape | Cut a hole": the tool it picks, pressed while that tool is in use.
@@ -34,17 +46,30 @@ function modeButton(id, text, hint, pick, key) {
 }
 
 /**
+ * The buttons of the actions on the polygons that the screen gives, hidden until they can act.
+ * @param {Partial<Record<'merge'|'split'|'holes'|'clean', () => void>>} pieces What each does (none: no such button).
+ * @returns {Array<[string, HTMLButtonElement]>} Each action and its button, in the order of the strip.
+ */
+function pieceButtons(pieces) {
+  return PIECES.filter(([id]) => pieces[id]).map(([id, text, hint, kbd, keys]) => [id, /** @type {HTMLButtonElement} */ (el('button', {
+    type: 'button', class: `btn btn-sm tool-${id}`, hidden: true, title: t(hint), 'aria-keyshortcuts': keys, onclick: pieces[id],
+  }, t(text), kbd ? el('kbd', { 'aria-hidden': 'true' }, kbd) : null))]);
+}
+
+/**
  * Makes the options of the tools.
  * @param {object} o What they work with.
  * @param {(id: string) => void} o.pick Picks a tool (as its key does).
  * @param {{setSnapEdges?: (on: boolean) => void}|null} [o.shapes] The polygon editor ("Snap to edges").
  * @param {{panel: HTMLElement}|null} [o.brush] The brush, whose options show with Brush and Eraser (it shows and hides them).
- * @param {{split?: () => void, clean: () => void}|null} [o.pieces] Split and Clean up of the polygons (#4469): no
- *   such buttons without it, no Split without `split` (a semantic region is one per class).
+ * @param {{merge?: () => void, split?: () => void, holes?: () => void, clean: () => void}|null} [o.pieces] The actions
+ *   on the polygons (#4469, #4489): no such buttons without it, no Merge nor Split without `merge` and `split` (a semantic
+ *   region is one per class), no Fill holes without `holes`.
  * @param {import('../../../shell/storage.js').Store} [o.store] Where the choices are kept (default: localStorage).
  * @returns {{element: HTMLElement, setTool: (id: string) => void, snapEdges: () => boolean,
- *   setPieces: (on: {split: boolean, clean: boolean}) => void}} The strip, what follows the tool picked, whether Snap to
- *   edges is on, and which of Split and Clean up can act now (they show with a tool that has no options of its own).
+ *   setPieces: (on: {merge?: boolean, split: boolean, holes?: boolean, clean: boolean}) => void}} The strip, what follows
+ *   the tool picked, whether Snap to edges is on, and which actions on the polygons can act now (they show with a tool
+ *   that has no options of its own).
  */
 export function createToolOptions({ pick, shapes = null, brush = null, pieces = null, store = undefined }) {
   const add = modeButton('polygon', 'shapes.mode_add', 'shapes.mode_add_hint', pick, null);
@@ -60,18 +85,17 @@ export function createToolOptions({ pick, shapes = null, brush = null, pieces = 
   });
   const polygon = el('div', { class: 'tool-options-group', hidden: true },
     el('div', { class: 'tool-modes', role: 'group', 'aria-label': t('shapes.tool_polygon') }, add, cut), snap);
-  const split = pieces?.split ? el('button', { type: 'button', class: 'btn btn-sm tool-split', hidden: true, title: t('shapes.split_named'), 'aria-keyshortcuts': 'Shift+J', onclick: pieces.split }, t('shapes.split')) : null;
-  const clean = pieces ? el('button', { type: 'button', class: 'btn btn-sm tool-clean', hidden: true, title: t('shapes.clean_hint'), onclick: pieces.clean }, t('shapes.clean')) : null;
-  const actions = pieces ? el('div', { class: 'tool-options-group tool-pieces', hidden: true }, split, clean) : null;
+  const buttons = pieces ? pieceButtons(pieces) : [];
+  const actions = pieces ? el('div', { class: 'tool-options-group tool-pieces', hidden: true }, ...buttons.map(([, button]) => button)) : null;
   const element = el('div', { class: 'tool-options', role: 'group', 'aria-label': t('shapes.tool_options'), hidden: true }, polygon, brush?.panel ?? null, actions);
   let toolShown = false;
   let tool = '';
-  let wanted = { split: false, clean: false };
+  /** @type {Partial<Record<string, boolean>>} */
+  let wanted = NO_PIECES;
   const show = () => {
-    const on = actions && !OWN_OPTIONS.includes(tool) ? wanted : { split: false, clean: false };
-    if (split) split.hidden = !on.split;
-    if (clean) clean.hidden = !on.clean;
-    if (actions) actions.hidden = !on.split && !on.clean;
+    const on = actions && !OWN_OPTIONS.includes(tool) ? wanted : NO_PIECES;
+    for (const [id, button] of buttons) button.hidden = !on[id];
+    if (actions) actions.hidden = buttons.every(([, button]) => button.hidden);
     element.hidden = !toolShown && (!actions || actions.hidden);
   };
   return {

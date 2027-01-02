@@ -165,7 +165,8 @@
 .tool-mode + .tool-mode { border-inline-start: 1px solid var(--border-default); }
 .tool-mode:hover { background: var(--bg-surface-2); }
 .tool-mode[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
-.tool-mode kbd { font-family: var(--font-mono); font-size: var(--text-xs); opacity: 0.7; }
+.tool-mode kbd, .tool-pieces kbd { font-family: var(--font-mono); font-size: var(--text-xs); opacity: 0.7; }
+.tool-pieces .btn { gap: var(--space-1); white-space: nowrap; }   /* Merge, Split, Fill holes and Clean up… side by side (#4489) */
 .tool-option { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 28px; padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); font: inherit; white-space: nowrap; cursor: pointer; }
 .tool-option::before { content: ""; display: inline-grid; place-items: center; width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--border-strong, var(--border-default)); border-radius: 3px; font-size: 11px; line-height: 1; }   /* reads as the checkbox of Continuous Learning */
 .tool-option[aria-pressed="true"]::before { content: "\2713"; border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }

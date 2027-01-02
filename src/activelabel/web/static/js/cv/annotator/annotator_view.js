@@ -5,7 +5,6 @@
  * functions; the page (pages/annotator.js) wires them. */
 import { openModal } from '../../shell/dialogs.js';
 import { el, fill, icon } from '../../shell/dom.js';
-import { setUnavailable, whenOn } from '../../shell/unavailable.js';
 import { fullName } from '../../shell/explained.js';
 import { createPanelTabs } from './panel_tabs.js';
 import { createPositionField } from './position_field.js';
@@ -333,21 +332,20 @@ export const realPixels = (zoom, max) => (Number.isFinite(max) && max > 1 ? Math
  * always at hand.
  * @param {{go: (where: 'first'|'prev'|'next'|'last') => void, zoom: (direction: number) => void, fit: () => void,
  *   undo: () => void, redo: () => void, onQueue?: () => void, goTo?: (at: number) => void, rail?: HTMLElement|null, copy?: HTMLElement|null,
- *   edit?: {duplicate: () => void, remove: () => void, whole?: 'pose'|'polygon', merge?: () => void}, clear?: () => void,
+ *   edit?: {duplicate: () => void, remove: () => void, whole?: 'pose'|'polygon'}, clear?: () => void,
  *   fill?: () => void}} o What the buttons do (`onQueue`: show or hide the queue, no
  *   queue button without it; `goTo`: the image of a position typed in the bar; `rail`: the tool column, where the
  *   queue button goes on top as in Continuous Learning, leaving the row its room; `edit`: copy and delete the
- *   selected shape, no such buttons without it; `whole`: what delete takes whole (`pose` or `polygon`), not one point or vertex; `merge`: merge
- *   the polygons selected, #3337; `clear`: in classification, the trash that takes the class off the image, #3418;
+ *   selected shape, no such buttons without it; `whole`: what delete takes whole (`pose` or `polygon`), not one point or vertex
+ *   (Merge sits with Split and Clean up in the strip over the image, #4489); `clear`: in classification, the trash that takes the class off the image, #3418;
  *   `fill`: the next step of the fill of the shapes, no Fill button without it, #4082; `copy`: Copy previous and its
  *   arrow, after redo as in Continuous Learning, #4080).
  * @returns {{element: HTMLElement, full: HTMLElement, setPosition: (at: number, total: number) => void, setZoom: (zoom: number, max?: number) => void,
  *   setUndo: (canUndo: boolean, canRedo: boolean) => void, setQueueOpen: (open: boolean) => void,
- *   setSelection: (on: boolean) => void, setMerge: (on: boolean) => void, setFill: (value: number) => void,
+ *   setSelection: (on: boolean) => void, setFill: (value: number) => void,
  *   setNextReady: (on: boolean) => void}} The bar, its full screen button (wired by
  *   fullscreen.js) and its updates (`setSelection`: whether a shape is selected and can change, for copy and delete, or
- *   in classification whether the image has a class to remove;
- *   `setMerge`: whether two polygons or more are selected; `setFill`: the step of the fill, in percent;
+ *   in classification whether the image has a class to remove; `setFill`: the step of the fill, in percent;
  *   `setNextReady`: "Next image ready" beside the position, while Segment by click has the next image prepared, #4089).
  */
 export function floatBar(o) {
@@ -399,7 +397,6 @@ export function floatBar(o) {
     setZoom,
     setUndo(canUndo, canRedo) { undo.disabled = !canUndo; redo.disabled = !canRedo; },
     setSelection: edit.set,
-    setMerge: edit.setMerge,
     setFill: (value) => layers?.set(value),
     setNextReady(on) {
       nextReady.hidden = !on;
@@ -432,8 +429,7 @@ function fillButton(step) {
  * The trash of a classification image (#3418), after undo and redo as in Continuous Learning: it takes the class off
  * the image (Delete does the same); off while the image has no class.
  * @param {() => void} clear What it does.
- * @returns {{parts: HTMLElement[], set: (on: boolean) => void, setMerge: (on: boolean) => void}} The button
- *   and its switch (`setMerge` does nothing: there is no merge).
+ * @returns {{parts: HTMLElement[], set: (on: boolean) => void}} The button and its switch.
  */
 function clearButton(clear) {
   const remove = tool('icon-btn small annot-clear', t('annotator.clear_class'), clear, icon('trash'));
@@ -441,19 +437,17 @@ function clearButton(clear) {
   remove.setAttribute('aria-keyshortcuts', 'Delete');
   const set = (/** @type {boolean} */ on) => { remove.disabled = !on; };
   set(false);
-  return { parts: [remove], set, setMerge: () => {} };
+  return { parts: [remove], set };
 }
 
 /**
  * Copy and delete of the selected shape, after undo and redo as in Continuous Learning; off until a shape is selected.
- * @param {{duplicate: () => void, remove: () => void, whole?: 'pose'|'polygon', merge?: () => void}|undefined} edit What they
- *   do (`whole`: `pose` or `polygon`, what delete takes whole; `merge`: a third button merges the polygons selected, #3337);
- *   none without it.
- * @returns {{parts: HTMLElement[], set: (on: boolean) => void, setMerge: (on: boolean) => void}} The button
- *   the buttons, and their switches.
+ * @param {{duplicate: () => void, remove: () => void, whole?: 'pose'|'polygon'}|undefined} edit What they do (`whole`:
+ *   `pose` or `polygon`, what delete takes whole); none without it.
+ * @returns {{parts: HTMLElement[], set: (on: boolean) => void}} The buttons and their switch.
  */
 function editButtons(edit) {
-  if (!edit) return { parts: [], set: () => {}, setMerge: () => {} };
+  if (!edit) return { parts: [], set: () => {} };
   const copy = tool('icon-btn small annot-duplicate', t('shapes.key_duplicate'), edit.duplicate, icon('duplicate'));
   const remove = tool('icon-btn small annot-delete', t(edit.whole ? `shapes.key_delete_whole_${edit.whole}` : 'shapes.key_delete'), edit.remove, icon('trash'));
   copy.title = t('annotator.duplicate_named');   // the shortcut shows on hover, like undo
@@ -461,10 +455,7 @@ function editButtons(edit) {
   if (!edit.whole) { remove.title = t('annotator.delete_named'); remove.setAttribute('aria-keyshortcuts', 'Delete'); }   // in keypoints Delete takes one point
   const set = (/** @type {boolean} */ on) => { copy.disabled = !on; remove.disabled = !on; };
   set(false);
-  const merge = edit.merge ? tool('icon-btn small annot-merge', t('shapes.merge'), whenOn(edit.merge), icon('mix')) : null;
-  if (merge) { merge.title = t('shapes.merge_named'); merge.setAttribute('aria-keyshortcuts', 'J'); setUnavailable(merge, true, t('shapes.merge_need')); }
-  const setMerge = (/** @type {boolean} */ on) => { if (merge) setUnavailable(merge, !on, t('shapes.merge_need')); };
-  return { parts: [copy, remove, ...(merge ? [merge] : [])], set, setMerge };
+  return { parts: [copy, remove], set };
 }
 
 /**

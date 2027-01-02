@@ -7,7 +7,7 @@ import { t } from '../../shell/i18n.js';
 import { isPrediction } from '../common/labels.js';
 import { segModeOf } from '../common/seg_mode.js';
 import { saveShapes } from './annotator_complete.js';
-import { cleanNow, currentClass, drawShapes, selectBox, splitNow } from './annotator_shapes.js';
+import { cleanNow, currentClass, drawShapes, mergeNow, selectBox, splitNow } from './annotator_shapes.js';
 import { createImageTune } from './image_tune.js';
 import { createBrushTool } from './shapes/brush_tool.js';
 import { createPointEditor } from './shapes/point_editor.js';
@@ -55,7 +55,10 @@ export function addPolygons(a) {
     labels: () => a.shapes.labels(), selected: () => a.shapes.selected(), editable: () => a.shapes.editable(), currentClass: () => currentClass(a),
     commit: (labels, last) => { a.shapes.add(labels); a.shapes.select(last); },
   });
-  a.pieces = { split: a.canMerge ? () => { splitNow(a); } : undefined, clean: () => { cleanNow(a); } };   // Split and Clean up in the strip over the image (#4469)
+  a.pieces = {   // the actions on the polygons side by side in the strip over the image (#4469, #4489)
+    merge: a.canMerge ? () => { mergeNow(a); } : undefined, split: a.canMerge ? () => { splitNow(a); } : undefined,
+    holes: () => { a.brush.fillHoles(); }, clean: () => { cleanNow(a); },
+  };
   window.addEventListener('pagehide', () => { a.sam.close(); leave(a); });
   window.addEventListener('beforeunload', (event) => { if (a.session.unsaved()) event.preventDefault(); });
   addTools(a);

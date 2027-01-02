@@ -106,18 +106,30 @@ test('#4469: Split shows for one polygon in pieces selected, Clean up while the 
   const one = { label: 'cat', polygons: [ring(0, 0, 0.3)] };
   const a = segScreen([two, one], [0]);
   s.drawShapes(a);
-  assert.deepEqual(a.got.pieces.at(-1), { split: true, clean: true });
+  assert.deepEqual(a.got.pieces.at(-1), { merge: false, split: true, holes: false, clean: true });
   a.shapes.select(1);
   s.drawShapes(a);
-  assert.deepEqual(a.got.pieces.at(-1), { split: false, clean: true });
+  assert.deepEqual(a.got.pieces.at(-1), { merge: false, split: false, holes: false, clean: true });
   const boxes = segScreen([{ label: 'cat', bbox: [0, 0, 0.1, 0.1] }], []);
-  assert.deepEqual(s.piecesShown(boxes), { split: false, clean: false });
+  assert.deepEqual(s.piecesShown(boxes), { merge: false, split: false, holes: false, clean: false });
   const semantic = segScreen([two], [0]);
   semantic.pieces = { clean: () => {} };
-  assert.deepEqual(s.piecesShown(semantic), { split: false, clean: true });
+  assert.deepEqual(s.piecesShown(semantic), { merge: false, split: false, holes: false, clean: true });
   const locked = segScreen([two], [0]);
   locked.shapes.editable = () => false;
-  assert.deepEqual(s.piecesShown(locked), { split: false, clean: false });
+  assert.deepEqual(s.piecesShown(locked), { merge: false, split: false, holes: false, clean: false });
+});
+
+test('#4489: Merge shows while two polygons or more are selected, Fill holes while the one selected has a hole', () => {
+  const holed = { label: 'cat', polygons: [ring(0, 0, 0.5)], holes: [ring(0.1, 0.1, 0.1)] };
+  const plain = { label: 'dog', polygons: [ring(0.6, 0.6, 0.2)] };
+  const a = segScreen([holed, plain], [0]);
+  a.pieces = { merge: () => {}, split: () => {}, holes: () => {}, clean: () => {} };
+  assert.deepEqual(s.piecesShown(a), { merge: false, split: false, holes: true, clean: true });
+  a.shapes.selection = () => [0, 1];
+  assert.deepEqual(s.piecesShown(a), { merge: true, split: false, holes: false, clean: true }, 'two selected: Merge, no Fill holes');
+  a.pieces = { clean: () => {} };
+  assert.deepEqual(s.piecesShown(a), { merge: false, split: false, holes: false, clean: true }, 'semantic: no Merge');
 });
 
 test('#4469: Split is one change that keeps the largest part selected; a polygon in one piece is not split', () => {
