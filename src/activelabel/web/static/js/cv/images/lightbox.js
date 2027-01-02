@@ -32,6 +32,8 @@ let lightbox = null;  // one lightbox dialog, reused
  * @property {boolean} annotate Whether "Open in annotator" is offered.
  * @property {((offset: number) => Promise<{items: object[], total: number}>)|null} fetchPage Reads a page of the filter.
  * @property {number} size The images of one page of `fetchPage`.
+ * @property {string|null} listStatus The status of the images the filter lists (`active`, `excluded`, `all`), or null.
+ * @property {number} left The images of `items` that left the filter in the window (excluded from a list of active images).
  * @property {((shown: {position: number, id: string, tagged?: boolean}) => void)|null} onClose Told the image shown
  *   last, and whether the window changed tags.
  * @property {boolean} tagged Whether a tag was added, taken off or renamed in the window.
@@ -94,6 +96,8 @@ const lightboxPositionText = (offset, index, count, total) => {
  * @param {(offset: number) => Promise<{items: object[], total: number}>} [options.fetchPage] Answers a page of the
  *   filter the grid had when it opened; with it the window goes on past the page, `size` images at a time (#851).
  * @param {number} [options.size] The images of one page of `fetchPage`.
+ * @param {string|null} [options.listStatus] The status of the images the filter lists: an image the window moves out of
+ *   it leaves the filter, so the next page starts that much earlier (#4531).
  * @param {boolean} [options.gallery] Opened from the Images gallery (#2516): the image shown is in the address (Back
  *   closes the window, F5 reopens the image) and an image not analyzed links to Curation.
  * @param {number|null} [options.evaluation] The model whose worst images these are (#2545): the window draws what its
@@ -102,16 +106,17 @@ const lightboxPositionText = (offset, index, count, total) => {
  *   of the image shown last, and whether tags changed; given by a grid, the window also edits the tags of the image.
  * @returns {void}
  */
-export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, annotate = false, fetchPage = null, size = 0, onClose = null, gallery = false, evaluation = null, targets = null, onValue = null } = {}) {
+export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, annotate = false, fetchPage = null, size = 0, listStatus = null, onClose = null, gallery = false, evaluation = null, targets = null, onValue = null } = {}) {
   /** @type {LightboxState} */
   const state = {
-    projectId, edit, similar, changed, annotate, fetchPage, size, onClose, gallery, evaluation, targets, onValue,
+    projectId, edit, similar, changed, annotate, fetchPage, size, listStatus, onClose, gallery, evaluation, targets, onValue,
     added: false, // the window put a history entry in the address (Back closes it)
     tagged: false, // a tag changed in the window: the grid reads its page again when it closes
     items: pageItems.slice(), // the grid redraws its own list when the filter changes: the window keeps this page
     start: offset, // where `items` begin among the `count` images of the filter
     count: total ?? pageItems.length,
     turning: false, // a neighbor page is being read
+    left: 0, // images of this page that left the filter: the server's next page starts that much earlier (#4531)
     i: index,
     reading: null, // the request for the labels of the image shown: one per image opened
     zoom: null, // the zoom of the image shown: the buttons and the keys use it
@@ -200,7 +205,7 @@ function go(state, step) {
  */
 async function turn(state, step) {
   const pageSize = state.size || state.items.length;
-  const from = step > 0 ? state.start + state.items.length : Math.max(0, state.start - pageSize);
+  const from = step > 0 ? state.start + state.items.length - state.left : Math.max(0, state.start - pageSize);
   state.turning = true;
   try {
     const page = await state.fetchPage(from);
@@ -209,6 +214,7 @@ async function turn(state, step) {
     state.items = page.items;
     state.count = page.total;
     state.start = from;
+    state.left = 0;
     state.i = step > 0 ? 0 : before - from - 1;   // the first page back may be shorter than the others
     draw(state, step < 0 ? 'prev' : 'next');
   } catch (err) { toastError(err); } finally { state.turning = false; }
@@ -224,6 +230,7 @@ async function toggleExclusion(state, img) {
     await api('POST', `/projects/${state.projectId}/images/${out ? 'exclude' : 'restore'}`, { json: out ? { ids: [img.id], reason: 'manual' } : { ids: [img.id] } });
     img.status = out ? 'excluded' : 'active';
     img.excluded_reason = out ? 'manual' : '';
+    if (state.listStatus && state.listStatus !== 'all') state.left += img.status === state.listStatus ? -1 : 1;   // #4531
     draw(state, 'exclusion');
     state.changed();
   } catch (err) { toastError(err); }

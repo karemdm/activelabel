@@ -428,3 +428,28 @@ test('#4120: a window not opened from a grid lists the tags without editing them
     assert.equal(box.open, false);
   } finally { globalThis.fetch = real; }
 });
+
+test('#4531: after Exclude in the window, the next page starts one image earlier, so no image is skipped', async () => {
+  setMessages({ 'lightbox.exclude': 'Exclude', 'lightbox.include': 'Include again' }, 'en');
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ changed: 1, labels: [], classes: [], revision: 'r', tags: [] }) });
+  const fetchPage = async (offset) => { asked.push(offset); return { items: images(2), total: 5 }; };
+  try {
+    openLightbox(3, images(2), 1, { changed: () => {}, fetchPage, size: 2, offset: 0, total: 6, listStatus: 'active' });
+    const box = document.querySelector('dialog.lightbox');
+    box.querySelector('[data-action="exclusion"]').click();
+    await tick(); await tick();
+    box.querySelector('[data-nav="next"]').click();
+    await tick(); await tick();
+    assert.deepEqual(asked, [1], 'the image after the excluded one is now at offset 1, not 2');
+    box.close();
+    openLightbox(3, images(2), 1, { changed: () => {}, fetchPage, size: 2, offset: 0, total: 6, listStatus: 'all' });
+    box.querySelector('[data-action="exclusion"]').click();
+    await tick(); await tick();
+    box.querySelector('[data-nav="next"]').click();
+    await tick(); await tick();
+    assert.deepEqual(asked, [1, 2], 'a list of every status keeps the excluded image: no shift');
+    box.close();
+  } finally { globalThis.fetch = real; }
+});

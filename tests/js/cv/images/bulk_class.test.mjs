@@ -72,8 +72,8 @@ test('the refusal lists every image with its problem and how many more the serve
   assert.equal(problemText('labels_changed'), 'edited since');
 });
 
-/** A bar on a grid of three images, with the calls of the API recorded and answered by `answer`. */
-function makeBar(answer) {
+/** A bar on a grid of three images, with the calls of the API recorded and answered by `answer`; `more` adds to the grid. */
+function makeBar(answer, more = () => ({})) {
   const selected = new Set(['a', 'b']);
   const events = [];
   const grid = {
@@ -81,6 +81,7 @@ function makeBar(answer) {
     items: () => [{ id: 'a', name: 'a.jpg', classes: ['cat'], labels: 1 }, { id: 'b', name: 'b.jpg', classes: ['dog'], labels: 1 }],
     reload: () => events.push('reload'),
     setSelected: (ids) => { selected.clear(); ids.forEach((i) => selected.add(i)); events.push('selected'); },
+    ...more(events),
   };
   const bar = bulkClassBar({ projectId: 3, project: () => ({ task: 'classification', capabilities: CAPABILITIES.classification, classes: ['cat', 'dog'] }), grid, changed: () => events.push('changed') });
   document.body.append(bar.node, bar.notice);
@@ -110,9 +111,8 @@ test('Apply waits for a class, previews, sends the ids and offers Undo in the to
   const posts = calls.filter((c) => c.body);
   assert.equal(posts[0].url, '/api/projects/3/labels/bulk');
   assert.deepEqual(posts[0].body, { ids: ['a', 'b'], label: 'cat', mode: 'replace', origin: 'grid' });
-  assert.equal(selected.size, 0);
   assert.equal(pick.querySelector('.ipk-value').textContent, 'Class...');  // the choice goes back to the start (#1681)
-  assert.deepEqual(events, ['selected', 'reload', 'changed']);
+  assert.deepEqual(events, ['reload', 'changed']);
   const toast = document.querySelector('#toasts .toast');
   assert.match(toast.textContent, /Done 2/);
   toast.querySelector('#bulk-undo').click();
@@ -120,7 +120,7 @@ test('Apply waits for a class, previews, sends the ids and offers Undo in the to
   const undone = calls.filter((c) => c.body)[1];
   assert.equal(undone.url, '/api/projects/3/labels/bulk/undo');
   assert.deepEqual(undone.body, { token: 'tok' });
-  assert.deepEqual(events.slice(3), ['reload', 'changed']);
+  assert.deepEqual(events.slice(2), ['reload', 'changed']);
 });
 
 test('a refusal changes nothing and lists the images; the selection stays', async () => {
@@ -170,4 +170,12 @@ test('the preview and the refusal are drawn again when the language changes (the
   assert.match(bar.notice.textContent, /editada desde então.*e mais 2/s);
   bar.node.remove();
   bar.notice.remove();
+});
+
+test('#4531: on the grid of the gallery a change keeps the page and the selection it still shows (refresh, not reload)', async () => {
+  const { bar, events } = makeBar(() => [200, { changed: 1 }], (list) => ({ refresh: () => list.push('refresh') }));
+  await choose(bar.node, 'cat');
+  bar.node.querySelector('#bulk-apply').click();
+  await flush();
+  assert.deepEqual(events, ['refresh', 'changed']);
 });

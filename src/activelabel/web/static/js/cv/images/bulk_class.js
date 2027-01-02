@@ -100,7 +100,7 @@ export function conflictNotice(err, nameOf, close) {
  * @param {object} o What the bar needs of the page.
  * @param {number} o.projectId The project.
  * @param {() => {task: string, classes: string[]}|null} o.project The project now (its type and classes).
- * @param {{selected: Set<string>, items: () => object[], reload: () => void, setSelected: (ids: string[]) => void}} o.grid
+ * @param {{selected: Set<string>, items: () => object[], reload: () => void, refresh?: () => unknown, setSelected: (ids: string[]) => void}} o.grid
  *   The grid of the gallery.
  * @param {string} [o.origin] Where the images come from (`grid`, `selection`, `cluster` or `group`); the server keeps it
  *   with the undo.
@@ -231,8 +231,7 @@ async function applyClass(bar) {
     toast(undoToast(bar, r), 'success', UNDO_MS);
     bar.pick.setValue(null);  // back to the start: the next change is a new choice
     bar.known.clear();
-    bar.o.grid.setSelected([]);
-    bar.o.grid.reload();
+    reread(bar.o.grid);   // the same page, the images that still match stay selected (#4531)
     bar.o.changed();
   } catch (err) {
     if (err && err.code === BULK_CONFLICTS) showConflicts(bar, err); else toastError(err);
@@ -240,6 +239,15 @@ async function applyClass(bar) {
   } finally {
     bar.apply.textContent = t('bulk.apply');
   }
+}
+
+/**
+ * Reads the images again after a change: the grid of the gallery keeps its page and the selection it still shows
+ * (#4531); another grid reads its images again.
+ * @param {{reload: () => void, refresh?: () => unknown}} grid The grid of the selection.
+ */
+function reread(grid) {
+  if (grid.refresh) grid.refresh(); else grid.reload();
 }
 
 /**
@@ -268,7 +276,7 @@ async function undo(bar, token, button) {
     closeToast(button);   // its Undo is spent
     toast(tn('bulk.undone', r.restored), 'success', UNDO_MS);
     bar.known.clear();
-    bar.o.grid.reload();
+    reread(bar.o.grid);
     bar.o.changed();
   } catch (err) {
     button.disabled = false;

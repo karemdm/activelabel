@@ -560,8 +560,8 @@ function valueSaved(step) {
  */
 function lightboxOptions(step, where) {
   const ids = step.filter.ids;
-  return { ...where, gallery: true, targets: targetsOf(step.ctx.project), onValue: () => { valueSaved(step); step.grid.reload(); }, evaluation: ids && ids.evaluation ? ids.model : null, edit: step.canEditInApp() ? step.editImage : null, annotate: step.canAnnotate(),
-    changed: () => { step.refreshCounts(); step.grid.reload(); } };
+  return { ...where, gallery: true, targets: targetsOf(step.ctx.project), onValue: () => { valueSaved(step); step.grid.refresh(); }, evaluation: ids && ids.evaluation ? ids.model : null, edit: step.canEditInApp() ? step.editImage : null, annotate: step.canAnnotate(),
+    changed: () => { step.refreshCounts(); step.grid.refresh(); } };   // the grid keeps its page and selection (#4531)
 }
 /** The link of "Editar no ActiveLabel" in the FiftyOne App (#807): `?image=<id>&edit=points` opens that image with
  *  the annotator on it (#1483); without `edit` the image opens in the lightbox, which keeps `image` in the address
