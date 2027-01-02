@@ -98,7 +98,8 @@ export function partResults(part, selection = '') {
 
 /**
  * The mean of each metric over the seeds of replicas (#965), with its 95 % interval, deviation and value per seed.
- * @param {object|null|undefined} rep The `replicas` of the run's results: `seeds`, and `val` and `test` by metric.
+ * @param {object|null|undefined} rep The `replicas` of the run's results: `seeds`, `incomplete` (the seeds left out
+ *   of the mean: a fold of theirs did not finish), and `val` and `test` by metric.
  * @returns {HTMLElement|null} The section, or null when the run has no replicas summary.
  */
 export function replicasTable(rep) {
@@ -109,6 +110,9 @@ export function replicasTable(rep) {
   return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-replicas', 'data-testid': 'tr-replicas' },
     el('h3', { id: 'trd-replicas', class: 'section-title' }, t('tr.replicas_title')),
     el('p', { class: 'muted tr-note' }, t('tr.replicas_help', { seeds: rep.seeds.join(', ') })),
+    (rep.incomplete || []).length   // a seed that lost a fold is out of the mean (#4525): said, so no seed goes missing unseen (#4615)
+      ? el('p', { class: 'tr-note', 'data-testid': 'tr-replicas-incomplete' }, tn('tr.replicas_incomplete', rep.incomplete.length, { seeds: rep.incomplete.join(', ') }))
+      : null,
     el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table' },
       el('caption', { class: 'sr-only' }, t('tr.replicas_title')),
       el('thead', null, el('tr', null, ...cols.map((k) => el('th', { scope: 'col' }, t(k))))),
