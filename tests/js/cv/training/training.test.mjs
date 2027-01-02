@@ -820,6 +820,39 @@ test('#1106: the detail of a finished run has "Save as model" and "Repeat", or t
   }
 });
 
+test('#4624: a running and a paused run have the same Repeat ▾ as a finished one; the seeds say why they are off; a paused run can be deleted from its detail', async () => {
+  setMessages({ 'tr.reproduce': 'Repeat run', 'tr.repeat_menu': 'Repeat', 'tr.replicas_repeat_one': 'Repeat with {n} seed', 'tr.replicas_repeat_other': 'Repeat with {n} seeds', 'tr.replicas_repeat_off': 'Only for a finished single run.', 'tr.delete': 'Delete run' }, 'en');
+  const run = (number, extra = {}) => ({ number, model: 'frcnn', mode: 'single', warnings: [], config: { model: 'frcnn', dataset: 1 }, ...extra });
+  ANSWERS['/api/projects/5/runs'] = { runs: [run(1, { status: 'running', epoch: 2, epochs: 9 }), run(2, { status: 'cancelled', paused: true, checkpoint_epoch: 2 })] };
+  ANSWERS['/api/projects/5/runs/1'] = run(1, { status: 'running', epoch: 2, epochs: 9 });
+  ANSWERS['/api/projects/5/runs/2'] = run(2, { status: 'cancelled', paused: true, checkpoint_epoch: 2 });
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  try {
+    await withApi(async () => {
+      panel.mount();
+      await settle();
+      for (const n of ['1', '2']) {
+        panel.node.querySelector(`tr[data-key="${n}"] [data-act="detail"]`).click();
+        await settle();
+        const detail = panel.node.querySelector('.tr-run-detail');
+        const menu = detail.querySelector('.tr-detail-actions .tr-repeat-menu');
+        assert.ok(menu, `run ${n}: Repeat ▾, as a finished run`);
+        menu.click();
+        const seeds = [...detail.querySelectorAll('[role="menuitem"]')].find((x) => /seeds/.test(x.textContent));
+        assert.equal(seeds.getAttribute('aria-disabled') === 'true' || seeds.disabled === true, true, 'the seeds need a finished single run');
+        assert.equal(detail.querySelector('[data-act="delete"]') != null, n === '2', 'Delete run only once it stopped');
+        closeRunDetail();
+      }
+    });
+  } finally {
+    delete ANSWERS['/api/projects/5/runs/1'];
+    delete ANSWERS['/api/projects/5/runs/2'];
+    ANSWERS['/api/projects/5/runs'] = { runs: [] };
+    panel.node.remove();
+  }
+});
+
 test('#1110: in a grid the number fields say how to separate the values, and "two values" is under the field', async () => {
   setMessages({ 'tr.grid_need': 'Give two values.', 'tr.grid_field_help': 'Separate with commas, e.g. {example}.' }, 'en');
   const saved = ANSWERS['/api/training/catalog'];

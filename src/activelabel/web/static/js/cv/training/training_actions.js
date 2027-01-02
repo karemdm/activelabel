@@ -14,18 +14,14 @@ import { discardRun } from './run_detail.js';
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
 
 /**
- * Asks, then goes on with a failed or canceled run from its checkpoint.
+ * Goes on with a paused, failed or canceled run from its checkpoint, at once as Pause (#4624, as the CL's Resume in
+ * run-list.js): nothing is lost, so there is no question first; the toast and the button's tooltip say where it goes on from.
  *
  * @param {TrainingState} state The panel's state.
  * @param {object} r The run.
  * @param {() => void} [onDone] Called after the answer (the detail dialog reads the run again).
  */
 export async function resumeRun(state, r, onDone = null) {
-  const ok = await confirmDialog({
-    title: t('tr.resume_title', { n: r.number }), text: resumeText(r),
-    confirmLabel: t('tr.resume'), danger: false, cancelLabel: t('tr.keep_back'),
-  });
-  if (!ok) return;
   try {
     await api('POST', `/projects/${state.projectId}/runs/${r.number}/resume`);
     toast(r.checkpoint_epoch ? t('tr.resumed', { n: r.number, epoch: num(r.checkpoint_epoch) }) : t('tr.resumed_start', { n: r.number }), 'success', 4000);
@@ -93,7 +89,7 @@ export function pauseButton(state, r, onDone) {
 }
 
 /**
- * "Resume" in the detail dialog of a failed or canceled run that has a checkpoint: the same question as in the row's menu.
+ * "Resume" in the detail of a paused, failed or canceled run that has a checkpoint: it goes on at once, as in the row's menu.
  *
  * @param {TrainingState} state The panel's state.
  * @param {object} r The run.
@@ -263,6 +259,19 @@ export async function removeRun(state, r) {
   toast(t('tr.deleted', { n: r.number }), 'success', 3000);   // the row is already gone from the list
   state.lastText.delete(r.number);
   state.announcer.textContent = t('tr.deleted', { n: r.number });
+}
+
+/**
+ * "Delete run" in the detail of a paused, canceled or failed run (#4624, as the head of a run card of the CL,
+ * run-list.js): a stopped run can be let go from where it is read, with the same question as the row's menu.
+ *
+ * @param {TrainingState} state The panel's state.
+ * @param {any} r The run.
+ * @returns {HTMLElement|null} The button; null for a run that is active or finished.
+ */
+export function removeButton(state, r) {
+  if (!isStoppedJob(r)) return null;
+  return el('button', { type: 'button', class: 'btn small danger-outline', 'data-act': 'delete', onclick: () => removeRun(state, r) }, icon('trash', 14), t('tr.delete'));
 }
 
 /**

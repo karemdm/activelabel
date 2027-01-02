@@ -52,19 +52,6 @@ async function recording(fn) {
   try { await fn(); } finally { globalThis.fetch = real; }
   return calls;
 }
-test('#1772: Resume asks first, and Back leaves the run as it is', async () => {
-  const calls = await recording(async () => {
-    const pending = resumeRun(state, { number: 3, checkpoint_epoch: 7 });
-    const dlg = document.querySelector('dialog[open]');
-    assert.equal(dlg.querySelector('h2').textContent, 'Resume run #3?');
-    assert.match(dlg.textContent, /epoch 7/);
-    assert.deepEqual([...dlg.querySelectorAll('.form-actions button')].map((b) => b.textContent), ['Back', 'Resume']);
-    dlg.querySelector('.form-actions button').click();
-    await pending;
-  });
-  assert.deepEqual(calls, []);
-});
-
 test('#1772: the detail dialog cancels a run with the same question, which says the checkpoint is kept', async () => {
   let done = 0;
   const calls = await recording(async () => {
@@ -107,15 +94,12 @@ test('#2106: saving a run that was deleted elsewhere closes the dialog and reads
   assert.equal(document.querySelector('dialog[open]'), null);
 });
 
-test('Resume, once confirmed, calls the resume route of that run and reads the runs again (#560)', async () => {
+test('#4624: Resume goes on at once, as Pause: no question, the resume route of that run, then the runs read again', async () => {
   let loaded = 0;
   const calls = await recording(async () => {
-    const pending = resumeRun({ ...state, load: async () => { loaded += 1; } }, { number: 3, checkpoint_epoch: 7 });
-    const dlg = document.querySelector('dialog[open]');
-    dlg.returnValue = 'ok';
-    dlg.close('ok');
-    await pending;
+    await resumeRun({ ...state, load: async () => { loaded += 1; } }, { number: 3, checkpoint_epoch: 7 });
   });
+  assert.equal(document.querySelector('dialog[open]'), null);
   assert.deepEqual(calls, ['POST /api/projects/5/runs/3/resume']);
   assert.equal(loaded, 1);
 });
