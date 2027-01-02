@@ -279,6 +279,11 @@ def test_a_stopped_run_continues_with_the_same_number_on_the_images_left(pre):
     ).json()["runs"][0]
     again = client.post(f"/api/projects/1/preannotations/{n}/resume")
     assert again.status_code == 409 and again.json()["code"] == "preannotation_not_resumable"
+    # #4523: it died after its last chunk, before it said done: continued, it ends done with the same counts
+    store.update(n, status="failed", error="interrupted", error_code="server_restarted")
+    assert client.post(f"/api/projects/1/preannotations/{n}/resume").status_code == 200
+    last = wait_for(lambda: (r := store.get(n))["status"] in ("done", "failed") and r)
+    assert (last["status"], last["error_code"], last["counts"]) == ("done", "", run["counts"])
 
 
 def test_a_paused_run_says_paused_and_continues_from_the_activity(pre):

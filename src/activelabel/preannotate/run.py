@@ -515,6 +515,7 @@ def apply_predictions(
     predictions: dict[str, list[Label]],
     scope: str,
     keep: Iterable[str] | None = None,
+    settled: dict[str, bool] | None = None,
 ) -> dict[str, int]:
     """Write a model's labels, never over a person's labels.
 
@@ -533,6 +534,8 @@ def apply_predictions(
         predictions: image id -> the model's labels (each with a ``score``).
         scope: ``unlabeled`` or ``unreviewed``: what the run was allowed to fill.
         keep: the classes chosen for the run (``None``: every class of the project).
+        settled: filled, when given, with image id -> whether a suggestion waits on the image after the
+            write, for every image of ``predictions``: what the write really left, after the filters (#4523).
 
     Returns:
         ``{"images": written, "objects": labels written, "skipped": images left as they were,
@@ -601,6 +604,8 @@ def apply_predictions(
                 else:
                     annotations.images.pop(image_id, None)  # an old pre-annotation goes, nothing replaces it
                 counts["empty"] += 1
+        if settled is not None:
+            settled.update({i: has_pending(annotations.images.get(i, [])) for i in predictions})
         active = (record for record in manifest.values() if record.status == ACTIVE)
         if videos:
             link_suggestions(annotations.images, active, project.task, videos)

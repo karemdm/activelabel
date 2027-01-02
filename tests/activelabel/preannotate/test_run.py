@@ -546,3 +546,14 @@ def test_4479_a_chunk_links_only_the_videos_of_the_frames_it_wrote(tmp_path):
     preannotate.apply_predictions(tmp_path, project(Task.DETECTION), predictions, "unlabeled")
     images = load_annotations(tmp_path).images
     assert images["f1"][0].track == 2**31 and images["g1"] == [untouched]
+
+
+def test_4523_settled_says_what_the_write_left_after_the_filters(project_dir):
+    predictions = {
+        "p2": [Label("a", score=0.9, model="m2")],  # reviewed: skipped
+        "p3": [Label("zebra", score=0.9, model="m2")],  # a class the project does not have: dropped
+        "p4": [Label("a", score=0.9, model="m2")],
+    }
+    settled: dict[str, bool] = {}
+    preannotate.apply_predictions(project_dir, project(), predictions, "unlabeled", settled=settled)
+    assert settled == {"p2": False, "p3": False, "p4": True}

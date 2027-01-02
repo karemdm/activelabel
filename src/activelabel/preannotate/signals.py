@@ -1,7 +1,8 @@
 """The confidence summary of each image of a pre-annotation run (read by the active learning ranking).
 
-Kept in ``<project>/preannotations/p<number>.signals.json``, next to the run's log, when the run ends or
-stops::
+Kept in ``<project>/preannotations/p<number>.signals.json``, next to the run's log, with each chunk of
+labels the run writes (:mod:`activelabel.preannotate.chunks`), so a run that dies keeps those of the chunks it
+wrote (#4523)::
 
     {"kind": "classification", "threshold": 0.5,
      "images": {"<image id>": {"p1": 0.61, "p2": 0.3, "entropy": 0.7}}}

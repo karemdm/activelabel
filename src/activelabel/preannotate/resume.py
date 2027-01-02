@@ -5,6 +5,8 @@ it finished (:mod:`activelabel.preannotate.chunks`) and marked those images
 (:mod:`activelabel.preannotate.marks`).
 :func:`requeue` puts the same run back in the queue: the marks skip the images it already looked at, and the
 counts it had go on adding up (:func:`earlier_counts`), so the run ends with the totals of the whole choice.
+The counts start from those kept with the marks of the last chunk when they are further on than the run's
+record: a crash between a chunk and the record loses no count (#4523).
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from typing import Any
 from activelabel.core.constants import CANCELLED, FAILED, QUEUED
 from activelabel.core.errors import ConflictError
 from activelabel.core.storage import now
+from activelabel.preannotate import marks
 from activelabel.preannotate.run import PreannotationStore
 
 #: The statuses a run can be continued from.
@@ -62,6 +65,21 @@ def earlier_counts(run: dict[str, Any]) -> dict[str, int]:
     return {k: int(v) for k, v in counts.items() if k not in NOT_SUMMED and isinstance(v, int)}
 
 
+def caught_up(run: dict[str, Any], marked: dict[str, int] | None) -> dict[str, Any] | None:
+    """The counts of a run once those kept with the marks of its last chunk are taken in.
+
+    Args:
+        run: the stored run.
+        marked: the counts kept with the marks (:func:`activelabel.preannotate.marks.run_counts`).
+
+    Returns:
+        The run's counts with the marked ones over them, or None when the record is already as far on.
+    """
+    if marked is None or written({"counts": marked}) <= written(run):
+        return None
+    return {**(run.get("counts") or {}), **marked}
+
+
 def ensure_resumable(run: dict[str, Any]) -> None:
     """Refuse a run that is not stopped.
 
@@ -86,7 +104,8 @@ def requeue(runs: PreannotationStore, number: int, auto: bool = False) -> dict[s
         auto: whether a restart of the server resumed it by itself (#3436), said in its ``resumes``.
 
     Returns:
-        The run, queued, with ``resumes`` (``{at, from}``: the time and the images already written).
+        The run, queued, with ``resumes`` (``{at, from}``: the time and the images already written) and its
+        counts caught up with the marks (:func:`caught_up`).
 
     Raises:
         RunNotFound: unknown run.
@@ -94,6 +113,9 @@ def requeue(runs: PreannotationStore, number: int, auto: bool = False) -> dict[s
     """
     run = runs.get(number)
     ensure_resumable(run)
+    counts = caught_up(run, marks.run_counts(runs.file.parent, number))
+    if counts is not None:
+        run["counts"] = counts
     entry: dict[str, Any] = {"at": now(), "from": written(run), **({"auto": True} if auto else {})}
     resumes = [*(run.get("resumes") or []), entry]
     return runs.update(
@@ -106,4 +128,5 @@ def requeue(runs: PreannotationStore, number: int, auto: bool = False) -> dict[s
         error_params={},
         finished=None,
         phase="",
+        **({"counts": counts} if counts is not None else {}),
     )

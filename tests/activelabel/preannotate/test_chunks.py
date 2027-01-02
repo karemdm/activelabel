@@ -3,7 +3,7 @@ import pytest
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
-from activelabel.preannotate import marks
+from activelabel.preannotate import chunks, marks
 from activelabel.preannotate.chunks import CHUNK_SECONDS, ChunkWriter
 from activelabel.workspace.projects import Project
 
@@ -91,3 +91,84 @@ def test_a_continued_run_adds_its_counts_to_the_earlier_ones(project_dir):
 def test_a_crash_loses_at_most_a_few_seconds_of_predictions():
     """#3560: a slow model on a CPU writes its predictions often, not every two minutes."""
     assert CHUNK_SECONDS <= 15
+
+
+SIG = marks.signature(1, {}, None, None)
+
+
+class Died(BaseException):
+    """The process dies at this step (not an error the run could catch)."""
+
+
+def die(*_args, **_kwargs):
+    raise Died
+
+
+def marked_writer(project_dir, summaries=None, **kwargs):
+    return ChunkWriter(
+        project_dir,
+        lambda: PROJECT,
+        "unlabeled",
+        chunk=2,
+        seconds=3600,
+        mark=SIG,
+        run=7,
+        summaries=summaries,
+        **kwargs,
+    )
+
+
+def test_4523_a_chunk_keeps_the_summaries_then_the_marks_with_the_counts(project_dir):
+    kept = {}
+    writer = marked_writer(project_dir, kept.update)
+    writer.add("i0", guess(), {"p1": 0.9})
+    writer.add("i1", [], {"p1": 0.2})
+    assert kept == {"i0": {"p1": 0.9}, "i1": {"p1": 0.2}} and writer.pending_summaries == {}
+    images = load_annotations(project_dir).images
+    assert marks.remaining(project_dir, ["i0", "i1"], SIG, images) == []
+    assert marks.run_counts(project_dir, 7) == writer.counts and writer.counts["images"] == 1
+
+
+@pytest.mark.parametrize("step", ["summaries", "marks"])
+def test_4523_a_death_before_the_marks_leaves_the_images_to_predict_again(project_dir, monkeypatch, step):
+    """Dying before the marks: the images are predicted again on the next attempt, with their summaries."""
+    kept = {}
+    if step == "marks":
+        monkeypatch.setattr(chunks.marks, "record", die)
+    writer = marked_writer(project_dir, die if step == "summaries" else kept.update, earlier={"images": 4})
+    writer.add("i0", [], {"p1": 0.5})
+    with pytest.raises(Died):
+        writer.add("i1", [], {"p1": 0.5})
+    assert marks.remaining(project_dir, ["i0", "i1"], SIG, {}) == ["i0", "i1"]
+    assert marks.run_counts(project_dir, 7) is None  # the next attempt starts from the run's own counts
+
+
+def test_4523_a_death_after_the_marks_keeps_counts_that_match_the_images_skipped(project_dir):
+    writer = marked_writer(project_dir, earlier={"images": 4, "empty": 1})
+    writer.add("i0", guess())
+    writer.add("i1", [])  # written and marked; the run's record is never updated
+    images = load_annotations(project_dir).images
+    assert marks.remaining(project_dir, ["i0", "i1", "i2"], SIG, images) == ["i2"]
+    counts = marks.run_counts(project_dir, 7)
+    assert (counts["images"], counts["empty"]) == (5, 2)
+
+
+def test_4523_an_image_whose_labels_were_all_filtered_out_is_not_predicted_again(project_dir):
+    writer = marked_writer(project_dir, keep=["a"])
+    writer.add("i0", guess("b"))  # a class not chosen: nothing written
+    writer.add("i1", guess("zebra"))  # a class the project does not have
+    images = load_annotations(project_dir).images
+    assert "i0" not in images and "i1" not in images
+    assert marks.remaining(project_dir, ["i0", "i1"], SIG, images) == []
+
+
+def full_disk(_summaries):
+    raise OSError("disk full")
+
+
+def test_4523_summaries_that_cannot_be_kept_do_not_stop_the_chunk(project_dir, caplog):
+    writer = marked_writer(project_dir, full_disk)
+    writer.add("i0", [], {"p1": 0.5})
+    writer.add("i1", [], {"p1": 0.5})
+    assert marks.remaining(project_dir, ["i0", "i1"], SIG, {}) == []
+    assert "were not kept" in caplog.text
