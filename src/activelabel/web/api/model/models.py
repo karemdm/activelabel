@@ -662,9 +662,8 @@ def export_model(project_id: int, number: int, body: ExportModel, state: AppStat
     Returns:
         The queued export.
     """
-    _store(state, project_id)
     try:
-        with state.starting(project_id):
+        with state.starting(project_id):  # the lock answers 404 for a gone project
             return state.runner.enqueue_export(project_id, number, body.format)
     except ModelError as error:
         raise bad_request(error) from None
