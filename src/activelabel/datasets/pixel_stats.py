@@ -61,7 +61,9 @@ def fill_window(
 ) -> tuple[int, int, Any]:
     """The pixels whose center lies inside some ring and in no hole, inside the window of the rings.
 
-    The same pixels as ``fill_rings`` of the training workers, computed only where the rings are.
+    The same pixels as ``fill_rings`` of the training workers, computed only where the rings are. A ring whose
+    pixels all lie in one hole is an island in that hole (painted there with the Brush, #4488): the holes are
+    not cut out of it, as the annotator draws it (``polygon_holes.js`` ``isIsland``).
 
     Args:
         rings: Rings of relative ``[x, y]`` points (rings under 3 points fill nothing).
@@ -76,11 +78,16 @@ def fill_window(
     if not rings:
         return 0, 0, numpy.zeros((0, 0), dtype=bool)
     window = ring_window(rings, width, height)
-    mask = _window_mask(rings, width, height, window)
-    cut = [r for r in holes or [] if len(r) >= 3]
-    if cut:
-        mask &= ~_window_mask(cut, width, height, window)
-    return window[0], window[1], mask
+    cut = [_window_mask([r], width, height, window) for r in holes or [] if len(r) >= 3]
+    if not cut:
+        return window[0], window[1], _window_mask(rings, width, height, window)
+    mask = numpy.zeros((window[3] - window[1], window[2] - window[0]), dtype=bool)
+    islands = mask.copy()
+    for ring in rings:
+        part = _window_mask([ring], width, height, window)
+        held = part.any() and any(not (part & ~hole).any() for hole in cut)
+        (islands if held else mask)[part] = True
+    return window[0], window[1], (mask & ~numpy.logical_or.reduce(cut)) | islands
 
 
 def _window_mask(

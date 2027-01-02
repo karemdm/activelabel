@@ -11,6 +11,7 @@ from activelabel.exporting.masks import (
     run_lengths,
 )
 from activelabel.labels.model import Label
+from activelabel.training.workers.rings import merge_shape
 
 
 def test_run_lengths_start_with_the_false_run():
@@ -60,3 +61,23 @@ def test_masks_that_do_not_fill_their_box_or_have_no_pixel_are_refused():
     assert not cvat_mask_fits([4, 0, 0, 1, 1])  # no pixel
     assert not cvat_mask_fits([1, 2, 3])
     assert cvat_mask_rings([4, 0, 0, 1, 1], 5, 5) == ([], [])
+
+
+def _square(a: float, b: float) -> list[list[float]]:
+    """A square ring from ``(a, a)`` to ``(b, b)``."""
+    return [[a, a], [b, a], [b, b], [a, b]]
+
+
+def test_an_island_in_a_hole_fills_the_same_pixels_in_the_cvat_mask_the_coco_mask_and_the_yolo_ring():
+    """#4488: an island painted with the Brush in a hole reaches every output, as in YOLO-seg."""
+    outer, hole, island = (_square(a / 20, b / 20) for a, b in ((2, 18), (6, 14), (8, 12)))
+    label = Label("cat", polygons=[outer, island], holes=[hole])
+    expected = numpy.zeros((20, 20), dtype=bool)
+    expected[2:18, 2:18] = True
+    expected[6:14, 6:14] = False
+    expected[8:12, 8:12] = True
+    assert (label_mask(label, 20, 20) == expected).all()
+    polygons, holes = cvat_mask_rings(cvat_mask_points(label, 20, 20), 20, 20)
+    assert (label_mask(Label("cat", polygons=polygons, holes=holes), 20, 20) == expected).all()
+    yolo = label_mask(Label("cat", polygons=[merge_shape(label.polygons, label.holes)]), 20, 20)
+    assert (yolo == expected).all()

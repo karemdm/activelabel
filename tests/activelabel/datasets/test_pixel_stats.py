@@ -171,3 +171,18 @@ def test_object_pixels_take_the_holes_out_like_the_training():
         ].sum()
         == plain[2].sum()
     )
+
+
+def _square(a: float, b: float) -> list[list[float]]:
+    """A square ring from ``(a, a)`` to ``(b, b)``."""
+    return [[a, a], [b, a], [b, b], [a, b]]
+
+
+def test_an_island_painted_in_a_hole_stays_filled():
+    """#4488: a ring inside a hole (as the Brush saves it) is not cut by the hole."""
+    outer, hole, island = (_square(a / 10, b / 10) for a, b in ((1, 9), (3, 7), (4, 6)))
+    x0, y0, mask = fill_window([outer, island], 10, 10, [hole])
+    assert (x0, y0, int(mask.sum())) == (1, 1, 64 - 16 + 4)
+    assert mask[3:5, 3:5].all()  # the island (pixels 4-5 of the image) is full
+    assert not mask[2, 2] and mask[0, 0]  # the hole around it stays empty, the ring around the hole full
+    assert int(fill_window([outer], 10, 10, [hole])[2].sum()) == 48  # no island: the hole alone

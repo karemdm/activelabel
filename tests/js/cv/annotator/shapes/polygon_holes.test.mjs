@@ -71,3 +71,18 @@ test('#3326: Fill holes takes the holes of one polygon away and keeps its outlin
   const labels = [other];
   assert.equal(h.withoutHoles(labels, 0), labels, 'no hole: the same list, nothing to undo');
 });
+
+test('#4488: an outer ring inside a hole is an island, and Fill holes takes it with the hole', () => {
+  const island = [[0.35, 0.35], [0.45, 0.35], [0.45, 0.45], [0.35, 0.45]];
+  const painted = { label: 'a', polygons: [SQUARE, island], holes: [HOLE] };
+  assert.equal(h.isIsland(painted, island), true, 'inside the hole');
+  assert.equal(h.isIsland(painted, SQUARE), false, 'the ring around the hole');
+  assert.equal(h.isIsland({ polygons: [SQUARE, island] }, island), false, 'no hole: no island');
+  assert.equal(h.isIsland(painted, SMALL), false, 'beside the hole');
+  const [filled] = h.withoutHoles([painted], 0);
+  assert.deepEqual([filled.polygons, 'holes' in filled], [[SQUARE], false], 'no ring left inside the first one');
+  const apart = { label: 'a', polygons: [SQUARE, [[1.1, 1.1], [1.3, 1.1], [1.3, 1.3]]], holes: [HOLE] };
+  assert.equal(h.withoutHoles([apart], 0)[0].polygons.length, 2, 'a ring apart from the others stays');
+  const twice = { label: 'a', polygons: [SQUARE, SQUARE], holes: [HOLE] };
+  assert.equal(h.withoutHoles([twice], 0)[0].polygons.length, 2, 'a ring drawn twice is not inside its copy');
+});

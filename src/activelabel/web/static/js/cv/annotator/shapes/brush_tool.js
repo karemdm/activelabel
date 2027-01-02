@@ -18,7 +18,7 @@ import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { readItem, writeItem } from '../../../shell/storage.js';
 import { toast, toastError } from '../../../shell/toast.js';
-import { withoutHoles } from './polygon_holes.js';
+import { isIsland, withoutHoles } from './polygon_holes.js';
 import { pointOnImage } from './shape_draw.js';
 import { clampSize, clampSmooth, fitSize, gridOf, maskRuns, SIZE_KEY, SIZE_MAX, SIZE_MIN, SMOOTH_KEY, SMOOTH_MAX, smoothPoint, stepSize, strokeBox, strokeTargets, withStroke } from './brush_mask.js';
 import { listenWhileConnected } from './window_listeners.js';
@@ -74,7 +74,8 @@ function paint(s) {
 }
 
 /**
- * A grid with a shape painted on it (its rings, its holes taken out), or empty for a new shape.
+ * A grid with a shape painted on it (its rings, its holes taken out, then its islands in a hole, #4488), or empty for a
+ * new shape.
  * @param {{width: number, height: number}} grid The grid.
  * @param {any} label The shape, or null.
  * @returns {HTMLCanvasElement} The grid.
@@ -84,10 +85,12 @@ export function shapeGrid(grid, label) {
   const ctx = canvas.getContext?.('2d');
   if (!ctx || !label) return canvas;
   ctx.fillStyle = PAINT;
-  for (const [rings, cut] of [[label.polygons || [], false], [label.holes || [], true]]) {
+  const rings = label.polygons || [];
+  const islands = rings.filter((/** @type {number[][]} */ ring) => isIsland(label, ring));
+  for (const [drawn, cut] of [[rings.filter((/** @type {number[][]} */ ring) => !islands.includes(ring)), false], [label.holes || [], true], [islands, false]]) {
     ctx.globalCompositeOperation = cut ? 'destination-out' : 'source-over';
     ctx.beginPath();
-    for (const ring of rings) {
+    for (const ring of drawn) {
       ring.forEach((/** @type {number[]} */ p, /** @type {number} */ i) => (i ? ctx.lineTo(p[0] * grid.width, p[1] * grid.height) : ctx.moveTo(p[0] * grid.width, p[1] * grid.height)));
       ctx.closePath();
     }

@@ -3,7 +3,7 @@
  * the training masks, the pixel statistics and the exports take them out. A label without holes has no `holes` key,
  * so it is stored as before. The editor works on all the rings of a label at once: its outer rings first, then its
  * holes, so a ring number past the last outer ring is a hole. A hole must lie inside one outer ring of its label and
- * apart from its other holes. */
+ * apart from its other holes. An outer ring inside a hole is an island the holes are not cut out of (#4488, `isIsland`). */
 import { insertVertex, isRing, paintOrder, removeVertex, ringsBox } from './polygon_geometry.js';
 import { insidePolygon } from '../../../shell/geometry.js';
 import { unit } from '../../../shell/numbers.js';
@@ -49,13 +49,30 @@ export function withAllRings(labels, place, rings, outer) {
 }
 
 /**
- * The labels with the holes of one label filled (Fill holes, #3326): its outer rings stay, its holes go.
+ * The labels with the holes of one label filled (Fill holes, #3326): its holes go, and so do the outer rings left
+ * inside another of its rings (an island painted in a hole, #4488), which add nothing once the hole is filled.
  * @template {{polygons?: Ring[]|null, holes?: Ring[]|null, bbox?: number[]|null}} L
  * @param {L[]} labels The labels of the image.
  * @param {number} place The place of the label.
  * @returns {L[]} The new list (the same one when the label has no hole).
  */
-export const withoutHoles = (labels, place) => (labels[place]?.holes?.length ? withAllRings(labels, place, labels[place].polygons ?? []) : labels);
+export function withoutHoles(labels, place) {
+  if (!labels[place]?.holes?.length) return labels;
+  const rings = labels[place].polygons ?? [];
+  const kept = rings.filter((ring, i) => !isRing(ring) || !rings.some((other, k) => k !== i && isRing(other) && ringInside(ring, other)));
+  return withAllRings(labels, place, kept);
+}
+
+/**
+ * Whether an outer ring of a label is an island: it lies inside one of the label's holes (painted there with the Brush,
+ * #4488), so the holes are not cut out of it. The pixel masks of the server follow the same rule (a ring whose pixels
+ * all lie in one hole, `datasets/pixel_stats.py` `fill_window`, `training/workers/common.py` `fill_rings`); the
+ * Continuous Learning keeps each hole with its own outer ring (`shapes/polygon-geometry.js`), which has the same effect.
+ * @param {{holes?: Ring[]|null}} label The label.
+ * @param {Ring} ring One of its outer rings.
+ * @returns {boolean} True for an island.
+ */
+export const isIsland = (label, ring) => isRing(ring) && (label.holes ?? []).some((hole) => isRing(hole) && ring.every((p) => insideRing(hole, p)));
 
 /**
  * Whether a point lies inside a ring (even-odd rule).

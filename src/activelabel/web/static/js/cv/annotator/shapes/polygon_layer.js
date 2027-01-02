@@ -1,14 +1,14 @@
 // @ts-check
 /* How the polygon layer of the annotator looks (polygon_editor.js holds what it does): the polygons of the image in
  * the color of their class (a prediction dashed, dimmed under the review threshold), their holes cut out of them and
- * outlined (#1663), the handles of the selected one (its vertices and a dot on each edge, holes included) and the
+ * outlined (#1663; not out of an island painted in a hole, #4488), the handles of the selected one (its vertices and a dot on each edge, holes included) and the
  * status line. */
 import { el, fill, setAttrs, SVG_NS } from '../../../shell/dom.js';
 import { t, tn } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
 import { isPrediction } from '../../common/labels.js';
 import { edgeMiddle, hasRings, isRing, paintOrder } from './polygon_geometry.js';
-import { allRings, cutPath } from './polygon_holes.js';
+import { allRings, cutPath, isIsland } from './polygon_holes.js';
 
 /** @typedef {import('./polygon_editor.js').PolygonEditorState} PolygonEditorState */
 
@@ -35,7 +35,7 @@ export function render(s) {
     const clip = holesOf(s, svg, lb, place);
     lb.polygons.forEach((ring, index) => {
       if (!isRing(ring)) return;
-      const attrs = { class: `shape-poly${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}`, style: `--c:${color}`, points: pointsOf(ring), 'data-place': String(place), 'data-ring': String(index), ...(clip ? { 'clip-path': clip } : {}) };
+      const attrs = { class: `shape-poly${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}`, style: `--c:${color}`, points: pointsOf(ring), 'data-place': String(place), 'data-ring': String(index), ...(clip && !isIsland(lb, ring) ? { 'clip-path': clip } : {}) };
       if (s.editable) Object.assign(attrs, { tabindex: '0', role: 'button', 'aria-label': t(s.semantic ? 'shapes.region' : 'shapes.polygon', { label: lb.label, n: place + 1 }) });
       const node = document.createElementNS(SVG_NS, 'polygon');
       setAttrs(node, attrs);
@@ -61,7 +61,8 @@ export function render(s) {
 }
 
 /**
- * Adds the clip path that cuts the holes of a label out of its fill and outline.
+ * Adds the clip path that cuts the holes of a label out of the fill and outline of its rings (an island in a hole
+ * is drawn without it, #4488).
  * @param {PolygonEditorState} s The state.
  * @param {SVGElement} svg The drawing.
  * @param {any} lb The label.

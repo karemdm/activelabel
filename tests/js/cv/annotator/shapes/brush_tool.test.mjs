@@ -241,3 +241,11 @@ test('#4369: picking the Brush again while painting keeps the stroke', () => {
   tool.setTool('eraser');
   assert.equal(tool.state.stroke, null, 'another tool lets it go');
 });
+
+test('#4488: a shape painted on a grid keeps an island in its hole: rings, holes cut out, then the island', async () => {
+  const { shapeGrid } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/brush_tool.js');
+  const label = { label: 'dog', polygons: [ring(0.1, 0.1, 0.8, 0.8), ring(0.4, 0.4, 0.2, 0.2)], holes: [ring(0.3, 0.3, 0.4, 0.4)] };
+  const canvas = shapeGrid({ width: 100, height: 100 }, label);
+  const steps = drawn.filter(([c, prop]) => c === canvas && (prop === 'moveTo' || prop === 'fill')).map(([, prop, args]) => (prop === 'fill' ? 'fill' : args.join(',')));
+  assert.deepEqual(steps, ['10,10', 'fill', '30,30', 'fill', '40,40', 'fill'], 'the island is painted after the holes are cut');
+});
