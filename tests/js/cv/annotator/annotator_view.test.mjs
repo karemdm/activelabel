@@ -387,6 +387,11 @@ test('#2961: a shortcut with alternatives gets one key cap each, the comma betwe
   assert.equal(dt.textContent, 'Ctrl+Shift+Z, Ctrl+Y');
 });
 
+test('#4497: a comma that is itself a key stays in its cap', () => {
+  const dialog = v.helpDialog([{ label: ', / .', description: 'Frame' }, { label: 'Shift + , / .', description: 'Follow' }], { isEnabled: () => true, setEnabled() {} });
+  assert.deepEqual([...dialog.querySelectorAll('.annot-keys dt')].map((dt) => [...dt.querySelectorAll('kbd')].map((k) => k.textContent)), [[', / .'], ['Shift + , / .']]);
+});
+
 test('#2061: the save state is not a live region; only a failure or a conflict is said, in an alert', () => {
   setMessages({ 'annotator.save_failed': 'Not saved' }, 'en');
   const bar = v.topBar({ compare: '/', project: 'Cats', projectId: 1, scope: { task: null, job: null }, scopeName: () => 'All', onScope() {}, onQueue() {}, onHelp() {}, onRetry() {} });

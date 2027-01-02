@@ -163,6 +163,19 @@ export function fillReport(done) {
 }
 
 /**
+ * What a follow did, in one sentence or two.
+ * @param {{filled: number, skipped: number, lost: boolean}} done The answer of the server.
+ * @returns {string} The sentence of the toast.
+ */
+export function followReport(done) {
+  if (!done.filled && !done.skipped) return t(done.lost ? 'tracks.follow_lost_here' : 'tracks.follow_nothing');
+  const parts = [tn('tracks.followed', done.filled)];
+  if (done.lost) parts.push(t('tracks.follow_lost'));
+  if (done.skipped > 0) parts.push(tn('tracks.skipped', done.skipped));
+  return parts.join(' ');
+}
+
+/**
  * The name of a track in a list ("ID 3 · cat", "new 1 · cat").
  * @param {{track: number, label: string}} item The track.
  * @returns {string} The name.

@@ -7,8 +7,12 @@
  * queue; the toast says what it did and its Undo, or Ctrl+Z, puts those frames back in one step (bulk_steps.js). A
  * filled box is drawn with a dashed line inside its outline; it is an annotation of the track that teaches and goes
  * into versions and exports (a box of a person of the same track on that frame wins), and becomes a keyframe once a
- * person moves, resizes, reclassifies or confirms it (Confirm here, one change Ctrl+Z takes back). The keyframes of the track of the selected box are raised on the frame
- * ruler (frame_ruler.js), as on the timeline of CVAT. Nothing shows for an image that is not a frame of a video. The
+ * person moves, resizes, reclassifies or confirms it (Confirm here, one change Ctrl+Z takes back). On a keyframe,
+ * "Follow back" and "Follow ahead" (Shift + , and Shift + .) follow its box through the previous or the next frames,
+ * up to the next keyframe of the track or where the object is lost (POST .../tracks/{track}/follow,
+ * annotations/follow.py, as box-track-follow.js of Continuous Learning); the boxes it puts are filled boxes of the
+ * track, and its toast has the same Undo as a fill (one step of Ctrl+Z). The keyframes of the track of the selected
+ * box are raised on the frame ruler (frame_ruler.js), as on the timeline of CVAT. Nothing shows for an image that is not a frame of a video. The
  * tracks are read again on each frame of the video and once a track given here is saved, so the list, the number of
  * "New track" and the keyframes follow what was saved; a track made here counts until the server has it (#4432), and
  * leaves the list once no box of the frame it was made on holds it (#4501). */
@@ -19,10 +23,19 @@ import { t } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { isPrediction } from '../common/labels.js';
 import { listPath } from './annotator_queue.js';
-import { confirmedAt, fillReport, isFilled, keyframesOn, newTrack, trackChoices, trackedAt, trackOption, trackRef } from './box_tracks.js';
+import { confirmedAt, fillReport, followReport, isFilled, keyframesOn, newTrack, trackChoices, trackedAt, trackOption, trackRef } from './box_tracks.js';
 
 /** The value of the option that gives the box a new track. */
 const NEW_TRACK = 'new';
+
+/** A follow toward the next frames of the video. */
+const FORWARD = 'forward';
+
+/** A follow toward the previous frames of the video. */
+const BACKWARD = 'backward';
+
+/** The keys of the follows, as the list of shortcuts shows them. */
+const FOLLOW_KEYS = 'Shift + , / .';
 
 /** How long the toast with Undo stays, in ms (as the class given to many images, bulk_class.js). */
 const UNDO_MS = 8000;
@@ -80,9 +93,9 @@ export async function waitSaves(busy, pause = 100, most = 100) {
 /**
  * Makes the Track group of the Shapes tab.
  * @param {TrackOptions} o How it works.
- * @returns {{element: HTMLElement, show: () => void, reload: () => Promise<void>}} The group: `show()` paints it for
- *   the selected box (and reads the tracks when another frame, video or queue is on screen); `reload()` reads the
- *   tracks again (a fill was undone).
+ * @returns {{element: HTMLElement, show: () => void, reload: () => Promise<void>, bindings: object[]}} The group:
+ *   `show()` paints it for the selected box (and reads the tracks when another frame, video or queue is on screen);
+ *   `reload()` reads the tracks again (a fill was undone); `bindings` are the keys of the follows.
  */
 export function createTrackPanel(o) {
   const s = /** @type {any} */ ({ ...o, video: null, frame: null, known: [], server: [], made: new Map(), next: 1, busy: false, reading: 0 });
@@ -91,6 +104,8 @@ export function createTrackPanel(o) {
   s.select = el('select', { id: 'annot-track-select', class: 'annot-track-select', onchange: () => chosen(s) });
   s.confirm = el('button', { type: 'button', class: 'btn small annot-track-confirm', title: t('tracks.filled_note'), onclick: () => confirmBox(s) }, t('tracks.confirm'));
   s.fill = el('button', { type: 'button', class: 'btn small annot-track-fill', title: t('tracks.fill_hint'), onclick: () => { void fillTrack(s); } }, t('tracks.fill'));
+  s.back = el('button', { type: 'button', class: 'btn small annot-track-follow', 'data-direction': BACKWARD, title: t('tracks.follow_hint'), 'aria-keyshortcuts': 'Shift+Comma', onclick: () => { void followTrack(s, BACKWARD); } }, t('tracks.follow_back'));
+  s.ahead = el('button', { type: 'button', class: 'btn small annot-track-follow', 'data-direction': FORWARD, title: t('tracks.follow_hint'), 'aria-keyshortcuts': 'Shift+Period', onclick: () => { void followTrack(s, FORWARD); } }, t('tracks.follow_ahead'));
   const legend = el('p', { class: 'annot-track-legend muted' },
     el('span', { class: 'annot-track-key' }, el('span', { class: 'annot-track-swatch', 'aria-hidden': 'true' }), t('tracks.legend_key')),
     el('span', { class: 'annot-track-key' }, el('span', { class: 'annot-track-swatch is-filled', 'aria-hidden': 'true' }), t('tracks.legend_filled')));
@@ -98,8 +113,8 @@ export function createTrackPanel(o) {
     el('legend', { class: 'annot-track-title' }, s.title, s.note),
     el('div', { class: 'annot-track-row' }, el('label', { for: 'annot-track-select' }, t('tracks.object')), s.select),
     legend,
-    el('div', { class: 'annot-track-actions' }, s.confirm, s.fill));
-  return { element: s.element, show: () => show(s), reload: () => (s.video ? load(s) : Promise.resolve()) };
+    el('div', { class: 'annot-track-actions' }, s.confirm, s.fill, s.back, s.ahead));
+  return { element: s.element, show: () => show(s), reload: () => (s.video ? load(s) : Promise.resolve()), bindings: followBindings(s) };
 }
 
 /**
@@ -227,6 +242,10 @@ function paint(s) {
   s.select.disabled = off;
   s.confirm.disabled = off;
   s.fill.disabled = off;
+  for (const button of [s.back, s.ahead]) {
+    button.hidden = !box.label.track || filled;   // a keyframe only: a box a person drew or confirmed
+    button.disabled = off;
+  }
 }
 
 /**
@@ -304,7 +323,7 @@ async function fillTrack(s) {
     const done = await api('POST', tracksPath(s, /** @type {string} */ (box.item.video), `/${track}/interpolate`), { json: { task, job } });
     if (done.ids?.length) await s.onChanged(done.ids);
     s.steps.add(done.undo ?? '', done.ids ?? []);
-    toast(fillToast(s, done), 'success', UNDO_MS);
+    toast(stepToast(s, fillReport(done), done.undo), 'success', UNDO_MS);
     await load(s);
   } catch (err) {
     toastError(err);
@@ -314,13 +333,56 @@ async function fillTrack(s) {
 }
 
 /**
- * The toast after a fill: what it did, and Undo when it changed frames (the same step as Ctrl+Z, bulk_steps.js).
+ * The toast after a fill or a follow: what it did, and Undo when it changed frames (the same step as Ctrl+Z,
+ * bulk_steps.js).
  * @param {any} s The state of the group.
- * @param {{filled: number, frames: number, skipped: number, undo?: string}} done The answer of the server.
+ * @param {string} text What it did.
+ * @param {string} [undo] The token of its Undo; empty or missing when nothing changed.
  * @returns {string|HTMLElement} The text, with Undo.
  */
-function fillToast(s, done) {
-  const text = fillReport(done);
-  if (!done.undo) return text;
-  return el('span', { class: 'annot-track-toast' }, text, ' ', s.steps.button(done.undo, 'annot-track-undo'));
+function stepToast(s, text, undo) {
+  if (!undo) return text;
+  return el('span', { class: 'annot-track-toast' }, text, ' ', s.steps.button(undo, 'annot-track-undo'));
+}
+
+/**
+ * The keys of the follows: Shift + , follows back and Shift + . follows ahead, as , and . open the previous and the
+ * next frame; they work while the buttons show (a keyframe of a track is selected).
+ * @param {any} s The state of the group.
+ * @returns {object[]} The bindings.
+ */
+function followBindings(s) {
+  return [{
+    id: 'tracks.follow', codes: ['Comma', 'Period'], shift: true, label: FOLLOW_KEYS, listLabel: () => (s.current()?.video ? FOLLOW_KEYS : ''),
+    when: () => !s.element.hidden && !s.ahead.hidden && !s.ahead.disabled, description: () => t('tracks.key_follow'),
+    handler: (/** @type {KeyboardEvent} */ event) => { void followTrack(s, event.code === 'Period' ? FORWARD : BACKWARD); },
+  }];
+}
+
+/**
+ * Follows the box of the selected keyframe through the previous or the next frames of the queue, saving first; the
+ * toast says what it did, with Undo.
+ * @param {any} s The state of the group.
+ * @param {string} direction `forward` or `backward`.
+ * @returns {Promise<void>} Once followed (or refused).
+ */
+async function followTrack(s, direction) {
+  const box = selectedBox(s);
+  const track = box?.label.track;
+  if (!box || !track || isFilled(box.label) || s.busy || !s.editable()) return;
+  setBusy(s, true);
+  try {
+    await s.beforeFill();
+    const { task = null, job = null } = s.scope();
+    const body = { image_id: box.item.id, direction, task, job };
+    const done = await api('POST', tracksPath(s, /** @type {string} */ (box.item.video), `/${track}/follow`), { json: body });
+    if (done.ids?.length) await s.onChanged(done.ids);
+    s.steps.add(done.undo ?? '', done.ids ?? []);
+    toast(stepToast(s, followReport(done), done.undo), done.filled ? 'success' : 'info', UNDO_MS);
+    await load(s);
+  } catch (err) {
+    toastError(err);
+  } finally {
+    setBusy(s, false);
+  }
 }

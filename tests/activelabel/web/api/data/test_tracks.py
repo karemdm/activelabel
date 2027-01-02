@@ -165,6 +165,8 @@ def test_4497_a_track_is_followed_forward_from_a_keyframe_and_undone_in_one_step
     assert followed["bbox"] == pytest.approx(at(44)) and followed["interpolated"] is True
     assert boxes(client, frames[2])[0] == {"label": "dog", "bbox": A}, "the other boxes of a frame stay"
     assert client.get(TRACKS).json()["tracks"][0]["filled"] == 4
+    again = client.post(f"{TRACKS}/1/follow", json={"image_id": frames[0]}).json()
+    assert (again["filled"], again["frames"], again["undo"]) == (4, 0, ""), "the same boxes: nothing to undo"
     undone = client.post("/api/projects/1/labels/bulk/undo", json={"token": done["undo"]})
     assert (undone.status_code, undone.json()["restored"]) == (200, 4)
     assert [boxes(client, image_id) for image_id in frames[1:]] == [[], [{"label": "dog", "bbox": A}], [], []]

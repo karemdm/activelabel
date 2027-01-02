@@ -7,6 +7,8 @@ setMessages({
   'tracks.mark': 'ID {track}', 'tracks.named': 'track {track}', 'tracks.local': 'new {n}', 'tracks.option': '{track} · {name}', 'tracks.filled': 'filled between keyframes',
   'tracks.done_one': '{n} box filled between keyframes.', 'tracks.done_other': '{n} boxes filled between keyframes.',
   'tracks.nothing': 'Nothing to fill.', 'tracks.skipped_one': '{n} frame left out.', 'tracks.skipped_other': '{n} frames left out.',
+  'tracks.followed_one': '{n} box followed.', 'tracks.followed_other': '{n} boxes followed.', 'tracks.follow_lost': 'Lost there.',
+  'tracks.follow_lost_here': 'Not found on the next frame.', 'tracks.follow_nothing': 'Nothing to follow.',
 }, 'en');
 
 test('#4362: a box says its track in short and in words, a filled one says so too', () => {
@@ -74,4 +76,12 @@ test('#4435: a track made here and not pushed yet is named "new 1", "new 2", not
   assert.equal(tracks.trackText({ label: 'cat', track: base + 1, interpolated: true }), 'track new 2, filled between keyframes');
   assert.equal(tracks.trackOption({ track: base, label: 'cat' }), 'new 1 · cat');
   assert.equal(tracks.trackOption({ track: 4, label: 'cat' }), 'ID 4 · cat');
+});
+
+test('#4497: a follow says the boxes it put, where the object was lost and the frames left out', () => {
+  assert.equal(tracks.followReport({ filled: 3, skipped: 0, lost: false }), '3 boxes followed.');
+  assert.equal(tracks.followReport({ filled: 1, skipped: 2, lost: true }), '1 box followed. Lost there. 2 frames left out.');
+  assert.equal(tracks.followReport({ filled: 0, skipped: 1, lost: false }), '0 boxes followed. 1 frame left out.');
+  assert.equal(tracks.followReport({ filled: 0, skipped: 0, lost: true }), 'Not found on the next frame.');
+  assert.equal(tracks.followReport({ filled: 0, skipped: 0, lost: false }), 'Nothing to follow.');
 });
