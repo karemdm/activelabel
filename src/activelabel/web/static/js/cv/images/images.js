@@ -209,6 +209,7 @@ function buildGallery(step) {
       task: step.filter.task,
       job: step.filter.job,
       dataset: step.filter.dataset,
+      partsOf: shownVersion(step) ? shownVersion(step).version : null,   // the parts of the version shown are counted (#4583)
       ids: step.filter.ids ? step.filter.ids.list : null,
       ...step.side.query(),
       sort: step.sort,
@@ -218,7 +219,7 @@ function buildGallery(step) {
     onOpen: (items, i, where) => openLightbox(step.projectId, items, i, lightboxOptions(step, where)),
     targets: () => targetsOf(step.ctx.project),
     onValue: () => valueSaved(step),
-    onLoad: (total, facets) => { step.facets = facets; galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page(), split: step.filter.dataset }); step.saved.sync(); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; drawSelection(step); },
+    onLoad: (total, facets) => { step.facets = facets; countParts(step); galleryToUrl({ filters: step.side.state(), sort: step.sort, page: step.grid.page(), split: step.filter.dataset }); step.saved.sync(); syncSort(step); step.loadedCounts = countsKey(step); drawExcludedNote(step); step.side.setFacets(facets, total); step.galleryTotal = total; drawSelection(step); },
     decorate: step.thumbs.decorate,
     classes: () => (step.ctx.project ? step.ctx.project.classes : []),
     colors: () => (step.ctx.project ? step.ctx.project.class_colors : {}),
@@ -242,7 +243,7 @@ function buildGallery(step) {
     saved: step.saved.node,
     /* the parts of the newest dataset version (or of the one step 4 sent), as one more group (#863) */
     split: {
-      version: () => (step.filter.dataset && step.versions.find((v) => v.version === step.filter.dataset.n)) || step.versions[0] || null,
+      version: () => shownVersion(step),
       current: () => step.filter.dataset,
       choose: (part) => { step.filter = { ...step.filter, dataset: part }; drawFilter(step); step.grid.reload(); },
     },
@@ -257,6 +258,20 @@ function buildGallery(step) {
     step.grid.node.classList.toggle('no-labels', !on);
   });
   step.sortSelect.addEventListener('change', () => { step.sort = step.sortSelect.value; step.grid.reload(); });
+}
+
+/** The dataset version whose parts the filters offer: the one of the part in use, else the newest (#863).
+ *  @param {ImagesStep} step
+ *  @returns {*} The version, or null without one. */
+function shownVersion(step) {
+  return (step.filter.dataset && step.versions.find((v) => v.version === step.filter.dataset.n)) || step.versions[0] || null;
+}
+
+/** Counts the parts of the version again when the last counts came before the versions were read (#4583).
+ *  @param {ImagesStep} step */
+function countParts(step) {
+  if (!step.facets || step.facets.split || !shownVersion(step)) return;
+  step.grid.facets().then((facets) => { if (facets && facets.split) { step.facets = facets; step.side.setFacets(facets, step.galleryTotal); } });
 }
 
 /** Puts a saved filter on the gallery: the side filters and the part of a dataset version it kept (#4394).
@@ -528,6 +543,7 @@ async function readVersions(step) {
     step.versionsKnown = false;   // not read: a part of a version is not left out on a guess
   }
   step.side.redraw();
+  countParts(step);
 }
 /** Reads the clusters of the similarity map (#1288): the Cluster group of the filters, while the project has a map.
  *  @param {ImagesStep} step */

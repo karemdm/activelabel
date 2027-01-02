@@ -51,6 +51,7 @@ function filterParams(q, offset, limit) {
     params.set('dataset', String(q.dataset.n));
     if (q.dataset.fold != null) params.set('fold', String(q.dataset.fold)); else if (q.dataset.part) params.set('part', q.dataset.part);
   }
+  if (q.partsOf != null) params.set('parts_of', String(q.partsOf));   // the images per part of this version, with the facets (#4583)
   if (q.sort) params.set('sort', q.sort);                          // uniqueness_desc | uniqueness_asc (#667)
   if (q.uniqueBelow != null) params.set('unique_below', String(q.uniqueBelow));
   if (q.group != null) params.set('group', String(q.group));       // a group of the similarity map; -1: no group

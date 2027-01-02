@@ -70,7 +70,7 @@ export const jobSizeProblem = (raw, badInput = false) => {
  * @param {string} p The part: `train`, `val` or `test`.
  * @returns {string} The name (the part itself for another one).
  */
-export const partName = (p) => (p === 'train' ? t('ds.part_train') : p === 'val' ? t('ds.part_val') : p === 'test' ? t('ds.part_test') : String(p || ''));
+export const partName = (p) => (p === 'train' ? t('ds.part_train') : p === 'val' ? t('ds.part_val') : p === 'test' ? t('ds.part_test') : p === 'none' ? t('ds.part_none') : String(p || ''));
 
 /** An image name that may break after "_", "-", "." and "/" (a `<wbr>` there), so a long name wraps between its
  *  words ("cd79343c2b716645_frame_" / "000045.jpg") and not in the middle of the number that tells names apart (#338).

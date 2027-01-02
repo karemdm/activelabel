@@ -1681,6 +1681,7 @@
   "ds.part_train": "Train",
   "ds.part_val": "Validation",
   "ds.part_test": "Test",
+  "ds.part_none": "Outside the split",
   "ds.fold": "Fold {n}",
   "ds.kfold_short": "{k} folds + test",
   "ds.kfold_only": "{k} folds",

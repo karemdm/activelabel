@@ -1681,6 +1681,7 @@
   "ds.part_train": "Treinamento",
   "ds.part_val": "Validação",
   "ds.part_test": "Teste",
+  "ds.part_none": "Fora da divisão",
   "ds.fold": "Fold {n}",
   "ds.kfold_short": "{k} folds + teste",
   "ds.kfold_only": "{k} folds",

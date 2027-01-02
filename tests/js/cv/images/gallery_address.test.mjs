@@ -64,5 +64,6 @@ test('#4394: the part of a dataset version goes into the address and comes back,
   assert.deepEqual(galleryFromSearch(withGallery('', state({}, '', 2, fold))), state({}, '', 2, fold));
   assert.equal(withGallery('?split=3%3Atrain', state()), '', 'no part: the parameter is taken out');
   assert.deepEqual(['3:val', '3:test'].map((k) => splitOf(k).part), ['val', 'test']);
+  assert.deepEqual(splitOf(splitKey({ n: 3, part: 'none', fold: null })), { n: 3, part: 'none', fold: null }, '#4600: outside the version');
   for (const bad of ['', 'train', '3:', '3:other', 'x:train', '3:fold0', null]) assert.equal(splitOf(bad), null, String(bad));
 });

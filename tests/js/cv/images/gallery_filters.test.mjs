@@ -16,7 +16,7 @@ setMessages({
   'gal.objects_2_3': '2 to 3 objects', 'dist.area.tiny': 'Tiny', 'gal.results_one': '{n} image', 'gal.results_other': '{n} images',
   'gal.remove': 'Remove the filter {name}', 'gal.filters': 'Filters',
   'scope.label': 'Cluster', 'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'gal.clear_group': 'Clear',
-  'gal.split': 'Split v{n}', 'gal.split_any': 'Every part', 'ds.fold': 'Fold {n}', 'ds.part_train': 'Train', 'ds.part_test': 'Test',
+  'gal.split': 'Split v{n}', 'gal.split_any': 'Every part', 'ds.fold': 'Fold {n}', 'ds.part_train': 'Train', 'ds.part_test': 'Test', 'ds.part_none': 'Outside the split',
 }, 'en');
 
 test('#863: no filter adds nothing to the query; several status values keep an image in any of them (#3671)', () => {
@@ -105,7 +105,7 @@ test('#863: the panel offers the parts of the version; a pick goes to the galler
   const panel = filters.panel;
   assert.equal(panel.querySelector('#gf-h-split').textContent, 'Split v3');
   assert.ok(panel.querySelector('#gf-split-any').checked);
-  assert.deepEqual([...panel.querySelectorAll('[name="gf-split"]')].map((i) => i.id), ['gf-split-any', 'gf-split-train', 'gf-split-val', 'gf-split-test']);
+  assert.deepEqual([...panel.querySelectorAll('[name="gf-split"]')].map((i) => i.id), ['gf-split-any', 'gf-split-train', 'gf-split-val', 'gf-split-test', 'gf-split-none']);
   const test = panel.querySelector('#gf-split-test');
   test.checked = true;
   test.dispatchEvent(new window.Event('change'));
@@ -115,6 +115,38 @@ test('#863: the panel offers the parts of the version; a pick goes to the galler
   current = { n: 3, part: 'train' };   // sent by step 4 without a fold
   filters.redraw();
   assert.ok(panel.querySelector('#gf-split-train').checked);
+});
+
+test('#4600: the images outside the version are one more part, with the count of the server', () => {
+  let current = null;
+  const picked = [];
+  const filters = galleryFilters({
+    project: () => projectOf('detection'), classes: () => [], onChange: () => {},
+    split: { version: () => ({ version: 3, sizes: { train: 8, val: 1, test: 2 } }), current: () => current, choose: (p) => { picked.push(p); current = p; } },
+  });
+  const none = () => filters.panel.querySelector('#gf-split-none');
+  assert.equal(none().closest('label').querySelector('.gf-label').textContent, 'Outside the split');
+  assert.equal(none().closest('label').querySelector('.gf-count'), null, 'no count until the server says');
+  filters.setFacets({ split: { train: 8, val: 1, test: 2, none: 4 } }, 15);
+  assert.equal(none().closest('label').querySelector('.gf-count').textContent, '4');
+  none().checked = true;
+  none().dispatchEvent(new window.Event('change'));
+  assert.deepEqual(picked, [{ n: 3, part: 'none', fold: null }]);
+  filters.redraw();
+  assert.ok(none().checked);
+});
+
+test('#4583: the parts count the images the other filters keep, as Status and Classes do', () => {
+  const filters = galleryFilters({
+    project: () => projectOf('detection'), classes: () => [], onChange: () => {},
+    split: { version: () => ({ version: 3, sizes: { train: 8, val: 1, test: 2 } }), current: () => null, choose: () => {} },
+  });
+  const count = (id) => { const c = filters.panel.querySelector(`#${id}`).closest('label').querySelector('.gf-count'); return c ? c.textContent : null; };
+  assert.equal(count('gf-split-train'), '8', 'no filter and no count yet: the size of the part in the version');
+  filters.restore({ ...noFilters(), tags: ['a'] });
+  assert.equal(count('gf-split-train'), null, 'another filter in use: no size of the whole version');
+  filters.setFacets({ split: { train: 0, val: 0, test: 0, none: 0 } }, 0);
+  assert.deepEqual(['gf-split-train', 'gf-split-val', 'gf-split-test', 'gf-split-none'].map(count), ['0', '0', '0', '0']);
 });
 
 test('#863: no version, no group of parts', () => {

@@ -20,7 +20,7 @@ export function splitExists(split, versions) {
   if (!split) return true;
   const version = versions.find((v) => v.version === split.n);
   if (!version) return false;
-  if (split.fold == null && !split.part) return true;
+  if (split.fold == null && (!split.part || split.part === 'none')) return true;   // every version has images outside it (#4600)
   return splitParts(version).some((p) => (split.fold != null ? p.pick.fold === split.fold : p.pick.part === split.part));
 }
 
