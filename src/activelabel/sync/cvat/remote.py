@@ -332,7 +332,7 @@ class CvatRemote(CvatMedia, CvatUpload):
         """Every frame of every task of the project (or of ``task_ids``) with its shapes/tags converted.
 
         Tracks give one label per frame where the object is visible (see :func:`track_frames`); a box CVAT
-        fills between two keyframes is ``interpolated`` (:func:`filled_frames`), so it does not teach until
+        fills (not a keyframe) is ``interpolated`` (:func:`filled_frames`), so it does not teach until
         a person touches it; the polygon tracks of one group are one object (see :func:`track_groups`). What
         cannot be converted is counted per item in ``not_converted`` (see :func:`not_converted_reason`; tracks
         that are not read count once, on their first frame).
@@ -390,8 +390,9 @@ class CvatRemote(CvatMedia, CvatUpload):
                     f = int(tr.get("frame") or 0)
                     skipped.setdefault(f, {})["tracks"] = skipped.get(f, {}).get("tracks", 0) + 1
                     continue
-                filled = filled_frames(tr)
-                for f, (s, _) in sorted(track_frames(tr, job_end(tr, jobs, len(frames))).items()):
+                shown = track_frames(tr, job_end(tr, jobs, len(frames)))
+                filled = filled_frames(shown)
+                for f, (s, _) in sorted(shown.items()):
                     size = int(frames[f]["width"]), int(frames[f]["height"])
                     both = {**s, "attributes": [*(tr.get("attributes") or []), *(s.get("attributes") or [])]}
                     label = shape_to_label(both, name, *size, specs.get(tr.get("label_id")), None, attr_names)

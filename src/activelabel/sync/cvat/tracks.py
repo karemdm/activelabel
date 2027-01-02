@@ -97,26 +97,20 @@ def track_frames(track: dict[str, Any], count: int) -> dict[int, tuple[dict[str,
     return out
 
 
-def filled_frames(track: dict[str, Any]) -> set[int]:
-    """The frames CVAT fills between two keyframes of a box track: they are ``interpolated`` here (#4448).
+def filled_frames(shown: dict[int, tuple[dict[str, Any], bool]]) -> set[int]:
+    """The frames CVAT fills in a box track: they are ``interpolated`` here (#4448, #4482).
 
-    Only the frames strictly between two consecutive rectangle keyframes that are not ``outside`` count;
-    a frame after the last keyframe, or held before an ``outside`` one, shows a keyframe as it is.
+    A frame of a rectangle track that is not a keyframe is filled by CVAT: between two keyframes, and the
+    frames that hold a keyframe after the last one or before an ``outside`` one. CVAT's own export of a
+    video writes them with ``keyframe="0"``, which the import of CVAT for video 1.1 reads the same way.
 
     Args:
-        track: A CVAT track (``shapes`` are its keyframes).
+        shown: What the track shows, from :func:`track_frames`.
 
     Returns:
-        The task frames whose box CVAT interpolates between keyframes.
+        The task frames whose box is not a keyframe.
     """
-    by_frame = {int(s["frame"]): s for s in track.get("shapes") or [] if int(s.get("frame", -1)) >= 0}
-    keys = [by_frame[f] for f in sorted(by_frame)]
-    out: set[int] = set()
-    for a, b in zip(keys, keys[1:], strict=False):
-        if a.get("outside") or b.get("outside") or {a.get("type"), b.get("type")} != {"rectangle"}:
-            continue
-        out.update(range(int(a["frame"]) + 1, int(b["frame"])))
-    return out
+    return {f for f, (shape, key) in shown.items() if not key and shape.get("type") == "rectangle"}
 
 
 def job_end(track: dict[str, Any], jobs: Sequence[tuple[int, int]], count: int) -> int:

@@ -1,5 +1,7 @@
 """tracks"""
 
+from pathlib import Path
+
 import pytest
 from cvat_remote_cases import (
     SETTINGS,
@@ -10,6 +12,8 @@ from cvat_remote_cases import (
     tracked,
 )
 
+from activelabel.annotations import VideoTarget, parse
+from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import Label
 from activelabel.sync.cvat import tracks
 from activelabel.sync.cvat.remote import CvatRemote
@@ -178,11 +182,57 @@ def test_4424_a_track_ends_with_the_job_of_its_last_keyframe() -> None:
     assert tracks.job_end({"shapes": []}, jobs, 6) == 6
 
 
-def test_4448_filled_frames_are_the_frames_between_two_visible_box_keyframes() -> None:
-    track = {"shapes": [kf(2, [0, 0, 10, 10]), kf(5, [30, 0, 40, 10]), kf(6, [30, 0, 40, 10], outside=True)]}
-    assert tracks.filled_frames(track) == {3, 4}
+def test_4482_filled_frames_are_the_box_frames_that_are_not_keyframes() -> None:
+    track = {"shapes": [kf(2, [0, 0, 10, 10]), kf(5, [30, 0, 40, 10]), kf(9, [30, 0, 40, 10], outside=True)]}
+    assert tracks.filled_frames(tracks.track_frames(track, 12)) == {3, 4, 6, 7, 8}, "held until the outside"
     hidden = {"shapes": [kf(0, [0, 0, 10, 10], outside=True), kf(3, [0, 0, 10, 10]), kf(5, [0, 0, 10, 10])]}
-    assert tracks.filled_frames(hidden) == {4}, "nothing filled after an outside keyframe"
+    assert tracks.filled_frames(tracks.track_frames(hidden, 7)) == {4, 6}, "held after the last keyframe"
     poly = {"shapes": [kf(0, [0, 0, 5, 0, 5, 5], "polygon"), kf(3, [0, 0, 6, 0, 6, 6], "polygon")]}
-    assert tracks.filled_frames(poly) == set(), "a polygon keeps the points of its keyframe"
-    assert tracks.filled_frames({"shapes": []}) == set()
+    assert tracks.filled_frames(tracks.track_frames(poly, 5)) == set(), "a polygon keeps its keyframe"
+    assert tracks.filled_frames({}) == set()
+
+
+CVAT_VIDEO = """<annotations><version>1.1</version>
+<meta><task><mode>interpolation</mode><start_frame>0</start_frame><stop_frame>11</stop_frame>
+<original_size><width>100</width><height>100</height></original_size>
+<labels><label><name>cat</name></label></labels></task></meta>
+<track id="42" label="cat">{boxes}</track></annotations>"""
+
+
+def _cvat_video_box(frame: int, x: float, keyframe: int, outside: int = 0) -> str:
+    """One ``<box>`` of a track as CVAT's export of a video writes it."""
+    return (
+        f'<box frame="{frame}" outside="{outside}" occluded="0" keyframe="{keyframe}" '
+        f'xtl="{x}" ytl="0" xbr="{x + 10}" ybr="10"/>'
+    )
+
+
+def _video_target() -> VideoTarget:
+    """A video task of 12 frames of 100x100 that takes every frame."""
+    frames = {
+        f: ImageRecord(f"id{f}", f"clip/{f}.jpg", f"images/{f}.jpg", 100, 100, 1, "t", video="v", frame=f)
+        for f in range(12)
+    }
+    return VideoTarget(1, "v", "clip.mp4", 100, 100, 0, 11, 1, frames)
+
+
+def test_4482_a_pull_and_the_import_of_the_cvat_video_export_mark_the_same_frames_interpolated(
+    cvat: FakeCvat, tmp_path: Path
+) -> None:
+    shapes = [kf(2, [0, 0, 10, 10]), kf(5, [30, 0, 40, 10]), kf(9, [30, 0, 40, 10], outside=True)]
+    pid, _ = tracked(cvat, shapes, nframes=12)
+    items = CvatRemote().items(SETTINGS, str(pid), project().task)
+    pulled = {f: item.labels[0].interpolated for f, item in enumerate(items) if item.labels}
+    boxes = [_cvat_video_box(f, 10 * (f - 2), 1 if f == 2 else 0) for f in range(2, 5)]
+    boxes += [_cvat_video_box(f, 30, 1 if f == 5 else 0) for f in range(5, 9)]
+    boxes.append(_cvat_video_box(9, 30, 1, outside=1))
+    xml = tmp_path / "annotations.xml"
+    xml.write_text(CVAT_VIDEO.format(boxes="".join(boxes)), encoding="utf-8")
+    target = _video_target()
+    result = parse([xml], "cvatvideo", target.images(), target)
+    imported = {
+        f: result.labels[rec.id][0].interpolated
+        for f, rec in target.frames.items()
+        if result.labels.get(rec.id)
+    }
+    assert pulled == imported == {2: None, 3: True, 4: True, 5: None, 6: True, 7: True, 8: True}
