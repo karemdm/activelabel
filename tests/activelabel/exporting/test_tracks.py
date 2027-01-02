@@ -2,13 +2,17 @@
 
 import xml.etree.ElementTree as ET
 
+import pytest
+
 from activelabel.core.storage import write_json
 from activelabel.exporting.tracks import (
     CVAT_VIDEO,
     MOT,
     TrackFrame,
     TrackVideo,
+    _folder_name,
     boxes_of,
+    common_extension,
     cvat_video_text,
     frame_file,
     mot_files,
@@ -181,3 +185,41 @@ def test_two_videos_with_the_same_stem_get_two_folders(tmp_path):
     )
     videos = track_videos(tmp_path, [_record(0, "v1"), _record(0, "v2")], {}, CLASSES)
     assert [v.folder for v in videos] == ["clip", "clip_v2"]
+
+
+def test_a_frame_with_no_number_counts_as_frame_0_and_is_written_first(tmp_path):
+    loose = ImageRecord("nf", "nf.jpg", "images/nf.jpg", 200, 100, 1, "t", video="v1", frame=None)
+    videos = track_videos(tmp_path, [_record(3), loose, _record(1)], {}, CLASSES)
+    assert [(f.record.id, f.number) for f in videos[0].frames] == [("nf", 0), ("v1-1", 1), ("v1-3", 3)]
+
+
+def test_a_frame_with_no_number_beside_frame_0_is_written_once_in_the_order_of_the_frames(tmp_path):
+    loose = ImageRecord("a-first", "n.jpg", "images/n.jpg", 200, 100, 1, "t", video="v1", frame=None)
+    videos = track_videos(tmp_path, [_record(0), loose], {}, CLASSES)
+    assert [f.record.id for f in videos[0].frames] == ["a-first"]
+
+
+def test_seqinfo_takes_the_extension_most_frames_have():
+    records = [_record(n) for n in range(3)]
+    records[0] = ImageRecord("v1-0", "f0.png", "images/v1-0.png", 200, 100, 1, "t", video="v1", frame=0)
+    video = TrackVideo("v1", "clip", "clip.mp4", 200, 100, 25.0, [TrackFrame(r, []) for r in records])
+    assert common_extension(video) == ".jpg"
+    assert "imExt=.jpg" in mot_files(video, CLASSES, common_extension(video))["seqinfo.ini"]
+    assert common_extension(TrackVideo("v1", "c", "c.mp4", 1, 1, 0.0, [])) == ".jpg"
+
+
+@pytest.mark.parametrize(
+    ("name", "folder"),
+    [
+        ("CON.mp4", "CON_"),
+        ("nul.mp4", "nul_"),
+        ("Com1.mp4", "Com1_"),
+        ("LPT9.mp4", "LPT9_"),
+        ("clip...mp4", "clip__"),
+        ("clip .mp4", "clip"),
+        ("console.mp4", "console"),
+        ("COM0.mp4", "COM0"),
+    ],
+)
+def test_the_folder_of_a_video_avoids_windows_reserved_names_and_trailing_dots(name, folder):
+    assert _folder_name(name, "abcdef123456", set()) == folder
