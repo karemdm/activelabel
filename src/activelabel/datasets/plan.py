@@ -69,6 +69,7 @@ class Plan:
     keypoints: dict[str, Any] | None = None
     attributes: list[dict[str, Any]] = field(default_factory=list)
     inherit: dict[str, Any] | None = None
+    excluded: list[str] | None = None  # the images excluded when the plan was made (#4534); None: not known
     _hash: str = field(default="", init=False, repr=False, compare=False)
 
     def empty_parts(self) -> list[str]:

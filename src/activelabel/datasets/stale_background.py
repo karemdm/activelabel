@@ -82,7 +82,7 @@ def _read_saved(path: Path) -> dict[str, Any] | None:
 def _count_and_save(project_dir: Path, files: dict[int, Path]) -> None:
     """Count some versions again and save each with what it was made from (the body of the worker).
 
-    A version deleted meanwhile is not written to.
+    A version deleted meanwhile is not written to, nor left with saved counts (#4534).
 
     Args:
         project_dir: folder of the project.
@@ -93,6 +93,8 @@ def _count_and_save(project_dir: Path, files: dict[int, Path]) -> None:
     for number, path in files.items():
         if number in counts and path.is_file():
             write_json(saved_path(path), {"stamps": stamps[number], "counts": counts[number]}, indent=None)
+            if not path.is_file():  # deleted between the check and the write: no orphan left (#4534)
+                saved_path(path).unlink(missing_ok=True)
 
 
 class _Worker:

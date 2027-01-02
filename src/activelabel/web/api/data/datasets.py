@@ -392,7 +392,7 @@ def delete_dataset(
 def _delete_checked(
     state: AppState, store: DatasetStore, project_id: int, number: int, confirm_runs: bool
 ) -> None:
-    """Refuse the deletion of a version used by runs (unless confirmed), then delete it.
+    """Refuse the deletion of a version used by runs (unless confirmed) or being exported, then delete it.
 
     Args:
         state: The shared state of the application.
@@ -402,9 +402,20 @@ def _delete_checked(
         confirm_runs: Whether the finished runs that used the version are acknowledged.
 
     Raises:
-        ApiError: 409 ``dataset_in_use`` or ``dataset_used_by_runs``; 404 ``dataset_not_found``.
+        ApiError: 409 ``dataset_in_use``, ``dataset_exporting`` or ``dataset_used_by_runs``; 404
+            ``dataset_not_found``.
     """
     active, finished = runs_using(state, project_id, number)
+    exporting = [
+        j for j in state.jobs.active(project_id) if j.kind == EXPORT_KIND and j.params.get("number") == number
+    ]
+    if exporting:  # it would fail half written with dataset_not_found (#4534)
+        raise ApiError(
+            409,
+            "dataset_exporting",
+            "An export of this version is queued or running: wait for it or cancel it first.",
+            count=len(exporting),
+        )
     if active:
         raise ApiError(
             409,

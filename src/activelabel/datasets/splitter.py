@@ -98,11 +98,12 @@ def _quality(attempt: _Attempt, classes_of: dict[str, set[str]], total: int) -> 
 def _unmeasured(
     pinned: dict[str, list[Group]], free: list[Group], unchecked: set[str]
 ) -> tuple[dict[str, list[Group]], list[Group], list[Group]]:
-    """Take out of the draw for the test part the groups with a label accepted in a batch and not checked.
+    """Take out of the draw for the measured parts the groups with a label accepted in a batch, not checked.
 
     Such a label is a model's own guess (``accepted_batch``, #4162): it may teach when the project allows it,
     but a model is never measured against it, so its group never goes to the test part (nor, without K-fold,
-    to validation: it goes to training).
+    to validation: it goes to training). A group a previous version put in test, validation or a fold leaves
+    that part too (#4534): with K-fold it is drawn into the folds again.
 
     Args:
         pinned: part name -> groups a previous version already put there.
@@ -110,16 +111,18 @@ def _unmeasured(
         unchecked: the images with a label accepted in a batch and not checked.
 
     Returns:
-        The pinned groups without those in the test part, the free groups without the unchecked ones, and the
-        unchecked groups (to train, or to the folds with K-fold).
+        The pinned groups without the unchecked ones outside training, the free groups without the unchecked
+        ones, and the unchecked groups (to train, or to the folds with K-fold).
     """
     if not unchecked:
         return pinned, free, []
-    held = pinned.get("test", [])
+    held = [g for part, groups in pinned.items() if part != "train" for g in groups]
     taken = [g for g in [*free, *held] if unchecked.intersection(g.images)]
     out = {id(g) for g in taken}
-    if "test" in pinned:
-        pinned = {**pinned, "test": [g for g in held if id(g) not in out]}
+    pinned = {
+        part: groups if part == "train" else [g for g in groups if id(g) not in out]
+        for part, groups in pinned.items()
+    }
     return pinned, [g for g in free if id(g) not in out], taken
 
 
@@ -418,6 +421,7 @@ def plan_split(
         keypoints=project.keypoint_schema() if project.task is Task.KEYPOINTS else None,
         attributes=[dict(a) for a in project.attributes],
         inherit=inherit,
+        excluded=sorted(i for i, record in manifest.items() if record.status != ACTIVE),  # as planned (#4534)
     )
     if base is not None and base.fingerprint == plan.fingerprint():  # nothing new: the same version again
         plan.warnings.append({"code": "inherit_identical", "version": base.version})

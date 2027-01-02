@@ -16,9 +16,10 @@ from activelabel.core.errors import CodedError
 from activelabel.datasets import splitter
 from activelabel.datasets.options import MAX_KFOLD, parse_options
 from activelabel.datasets.splitter import SplitStopped, plan_split
+from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.labels.in_progress import write_in_progress
-from activelabel.labels.model import Label
+from activelabel.labels.model import Label, load_annotations, save_annotations
 from activelabel.workspace.projects import ProjectStore
 
 
@@ -344,3 +345,19 @@ def test_4174_images_accepted_in_a_batch_are_counted_apart_from_the_suggestions_
     pdir, project = build_with(tmp_path, "detection", spec)
     found = codes(plan(pdir, project))
     assert found["unreviewed_left_out"]["images"] == 1 and found["batch_left_out"]["images"] == 2
+
+
+def test_4534_an_inherited_validation_image_accepted_in_a_batch_goes_to_training(tmp_path):
+    pdir, project = build(tmp_path, balanced(60), tasks=None)
+    DatasetStore(pdir).create(plan(pdir, project))
+    v1 = DatasetStore(pdir).read(1)
+    moved = v1["parts"]["val"][:2]
+    annotations = load_annotations(pdir)
+    for image_id in moved:
+        annotations.images[image_id] = [Label("a", bbox=[0, 0, 0.5, 0.5], source="accepted_batch")]
+    save_annotations(pdir, annotations)
+    project.batch_teaches = True
+    p = plan(pdir, project, base_version=1)
+    assert set(moved) <= set(p.parts["train"]), "a model is never measured against a batch guess"
+    kept = set(v1["parts"]["val"]) - set(moved)
+    assert kept <= set(p.parts["val"])
