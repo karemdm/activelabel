@@ -91,6 +91,9 @@ class _Progress:
     def update(self, **_fields):
         return None
 
+    def tag(self, **_params):
+        return None
+
 
 def test_an_epoch_that_names_its_selection_keeps_that_value_as_the_best(tmp_path):
     """#2598: a regression of two targets is shown by its normalized error, not the mean of mixed units."""

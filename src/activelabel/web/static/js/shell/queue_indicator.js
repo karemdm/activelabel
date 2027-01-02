@@ -37,14 +37,18 @@ export function rowsFromQueue(snapshot) {
 }
 
 /**
- * The fields the panel shows
+ * The fields the panel shows. A resumed training counts the epochs it kept in its progress (#4616), as the detail of
+ * the training does, and says when the training began, not this job; the time left stays the queue's, over the
+ * epochs this job trains.
  * @param {any} j The job of the scheduler.
  * @returns {object} The row.
  */
 function pick(j) {
+  const params = j.params || {};
+  const kept = Number(params.kept_epochs) || 0;
   return {
-    id: j.id, project_id: j.project_id, kind: j.kind, status: j.status, done: j.done || 0, total: j.total || 0, message: j.message || '',
-    device: j.device || '', created: j.created || '', started: j.started || '', eta_seconds: j.eta_seconds ?? null, wait_seconds: j.wait_seconds ?? null,
+    id: j.id, project_id: j.project_id, kind: j.kind, status: j.status, done: (j.done || 0) + (j.total ? kept : 0), total: j.total ? j.total + kept : 0, message: j.message || '',
+    device: j.device || '', created: j.created || '', started: params.run_started || j.started || '', eta_seconds: j.eta_seconds ?? null, wait_seconds: j.wait_seconds ?? null,
     number: (j.params && j.params.number) ?? null, version: (j.params && j.params.version) ?? null,   // a training's number and data version
   };
 }

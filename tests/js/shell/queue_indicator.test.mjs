@@ -243,3 +243,12 @@ test('the jobs ended count adds the projects: a change says a job ended, even on
   assert.equal(endedTotal(undefined), 0);
   assert.notEqual(endedTotal({ 1: 2 }), endedTotal({ 1: 3 }));
 });
+
+test('#4616: a resumed training counts the epochs it kept and says when the training began', () => {
+  const [row] = rowsFromQueue({ items: [{ id: 't', project_id: 1, kind: 'training', status: 'running', done: 9, total: 33, started: '2026-01-01T12:11:00Z', params: { number: 3, kept_epochs: 7, run_started: '2026-01-01T12:06:00Z' } }] });
+  assert.deepEqual([row.done, row.total, row.started], [16, 40, '2026-01-01T12:06:00Z']);
+  const [fresh] = rowsFromQueue({ items: [{ id: 'f', project_id: 1, kind: 'training', status: 'running', done: 2, total: 10, started: '2026-01-01T12:00:00Z', params: {} }] });
+  assert.deepEqual([fresh.done, fresh.total, fresh.started], [2, 10, '2026-01-01T12:00:00Z']);
+  const [counting] = rowsFromQueue({ items: [{ id: 'c', project_id: 1, kind: 'training', status: 'running', done: 0, total: 0, params: { kept_epochs: 7 } }] });
+  assert.deepEqual([counting.done, counting.total], [0, 0], 'no total yet: the bar stays indeterminate');
+});

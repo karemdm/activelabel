@@ -115,6 +115,7 @@ def queue_resume(
         paused=False,
         resumes=[*(run.get("resumes") or []), entry],
         trained_before_ms=duration_ms(run) or 0,  # the part trained so far stays in its duration (#3643)
+        first_started=run.get("first_started") or run.get("started"),  # when the training began (#4616)
         error="",
         error_code="",
         error_params={},

@@ -251,9 +251,13 @@ def record_progress(monkeypatch):
 class Reports:
     def __init__(self):
         self.seen = []
+        self.params = {}
 
     def update(self, done=None, total=None, message=None):
         self.seen.append((done, total))
+
+    def tag(self, **params):
+        self.params.update(params)
 
 
 def child_weights(store, n):
