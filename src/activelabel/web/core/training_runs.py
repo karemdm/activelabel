@@ -365,4 +365,4 @@ def queue_run(state: AppState, project: Project, config: RunConfig, device: str 
         checked = checked_config(state, project, config)
         run = store.create(checked, device)
         start_run(state, project.id, run["number"])
-    return run_summary(store, store.get(run["number"]))
+        return run_summary(store, store.get(run["number"]))  # a delete cannot move the folder meanwhile
