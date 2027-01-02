@@ -524,8 +524,8 @@ def apply_predictions(
     with the shape its task needs are kept, and only of the classes chosen for the run; the others are
     counted, not written. The labels a person typed or accepted stay as they are and the old pre-annotations
     are replaced; a new label that repeats a reviewed one is not written (see :func:`covered`). The suggested
-    boxes of the frames of each video are then linked into tracks in the same write
-    (:func:`activelabel.annotations.suggestion_tracks.link_suggestions`).
+    boxes of the videos of the frames written are then linked into tracks in the same write
+    (:func:`activelabel.annotations.suggestion_tracks.link_suggestions`); the other videos stay as they are.
 
     Args:
         project_dir: folder of the project.
@@ -561,11 +561,14 @@ def apply_predictions(
             "replaced": 0,
         }
         order = {name: i for i, name in enumerate(project.classes)}
+        videos: set[str] = set()  # the videos of the frames written: only those are linked (#4479)
         for image_id, labels in predictions.items():
             gone = image_id not in manifest or manifest[image_id].status != ACTIVE
             if gone or not fillable(annotations.images, image_id, scope):
                 counts["skipped"] += 1
                 continue
+            if manifest[image_id].video:
+                videos.add(manifest[image_id].video)
             # an image waiting for review can hold labels a person already accepted: they stay
             before = annotations.images.get(image_id, [])
             reviewed = [lb for lb in before if not is_preannotation(lb)]
@@ -599,7 +602,8 @@ def apply_predictions(
                     annotations.images.pop(image_id, None)  # an old pre-annotation goes, nothing replaces it
                 counts["empty"] += 1
         active = (record for record in manifest.values() if record.status == ACTIVE)
-        link_suggestions(annotations.images, active, project.task)
+        if videos:
+            link_suggestions(annotations.images, active, project.task, videos)
         save_annotations(project_dir, annotations)
     return counts
 

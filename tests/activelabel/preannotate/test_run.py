@@ -529,3 +529,20 @@ def test_4467_the_suggested_boxes_of_a_video_are_linked_into_tracks_in_the_same_
     images = load_annotations(tmp_path).images
     first = 2**31
     assert [images[i][0].track for i in ("f1", "f2", "f3")] == [first, first, first + 1]
+
+
+def test_4479_a_chunk_links_only_the_videos_of_the_frames_it_wrote(tmp_path):
+    ids = ["f1", "g1"]
+    for image_id in ids:
+        make_image(tmp_path / "images" / f"{image_id}.png", seed=1)
+    records = [
+        ImageRecord(i, f"{i}.png", f"images/{i}.png", 64, 48, 1, "2026-01-01", video=i[0], frame=1)
+        for i in ids
+    ]
+    Manifest(tmp_path).add(records)
+    untouched = Label("a", bbox=[0.1, 0.1, 0.2, 0.2], score=0.9, model="m0")  # of video g, with no track
+    save_annotations(tmp_path, AnnotationSet(Task.DETECTION, ["a", "b"], {"g1": [untouched]}, {}))
+    predictions = {"f1": [Label("a", bbox=[0.1, 0.1, 0.2, 0.2], score=0.9, model="m1")]}
+    preannotate.apply_predictions(tmp_path, project(Task.DETECTION), predictions, "unlabeled")
+    images = load_annotations(tmp_path).images
+    assert images["f1"][0].track == 2**31 and images["g1"] == [untouched]

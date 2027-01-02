@@ -82,6 +82,38 @@ def test_linking_follows_the_frame_order_of_each_video_and_never_takes_a_cvat_id
     assert summaries(["a", "b"], images, {"a": 1, "b": 2}) == []  # a suggestion is no keyframe
 
 
+def test_4479_only_the_videos_asked_for_are_linked_and_the_others_stay_as_they_are() -> None:
+    images = {"a": [guess(0.10)], "b": [guess(0.12)], "x": [guess(0.10, track=NEW + 9)], "y": [guess(0.1)]}
+    records = [frame("a", 1), frame("b", 2), frame("x", 1, "v2"), frame("y", 2, "v2")]
+    assert sorted(link_suggestions(images, records, Task.DETECTION, {"v1"})) == ["a", "b"]
+    assert images["a"][0].track == images["b"][0].track == NEW + 10  # after the track of the other video
+    assert images["x"][0].track == NEW + 9 and images["y"][0].track is None  # not linked
+
+
+def test_4479_a_pending_suggestion_keeps_its_track_from_one_chunk_to_the_next() -> None:
+    records = [frame("a", 1), frame("b", 2), frame("c", 3), frame("d", 4)]
+    images = {"c": [guess(0.5)], "d": [guess(0.52)]}  # the first chunk wrote frames 3 and 4
+    link_suggestions(images, records, Task.DETECTION, {"v1"})
+    assert images["c"][0].track == images["d"][0].track == NEW
+    images["a"] = [guess(0.1)]  # the next chunk writes frame 1, earlier in the video
+    assert link_suggestions(images, records, Task.DETECTION, {"v1"}) == ["a"]
+    assert images["c"][0].track == images["d"][0].track == NEW  # the same number as before
+    assert images["a"][0].track == NEW + 1
+
+
+def test_a_left_over_suggestion_gives_up_a_track_another_box_holds() -> None:
+    person = Label("cat", bbox=[0.5, 0.5, 0.1, 0.1], track=NEW)
+    images = {
+        "a": [guess(0.1, track=NEW), guess(0.7, track=NEW + 3)],
+        "b": [person],
+        "c": [guess(0.4, track=NEW + 3)],  # overlaps nothing of frame 1
+    }
+    records = [frame("a", 1), frame("b", 1, "v2"), frame("c", 3)]
+    link_suggestions(images, records, Task.DETECTION)
+    assert [lb.track for lb in images["a"]] == [NEW + 4, NEW + 3]  # a person holds NEW; NEW + 3 is kept
+    assert images["c"][0].track == NEW + 5  # not linked, and NEW + 3 is taken already
+
+
 def test_only_a_detection_is_linked() -> None:
     images = {"a": [guess(0.1)], "b": [guess(0.1)]}
     assert link_suggestions(images, [frame("a", 1), frame("b", 2)], Task.SEGMENTATION) == []
