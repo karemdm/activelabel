@@ -5453,6 +5453,8 @@
   "images.ids_chip_other": "{n} images from a link",
   "images.ids_missing_one": "{n} is no longer in the grid",
   "images.ids_missing_other": "{n} are no longer in the grid",
+  "images.ids_more_one": "{n} did not fit in the link (at most {max})",
+  "images.ids_more_other": "{n} did not fit in the link (at most {max})",
   "similar.title": "Similar images",
   "similar.intro": "Groups of images that are alike on the similarity map but are not copies: each group has a central image and only the images close to it. Copies that are almost the same are in Curation › Near duplicates.",
   "similar.cutoff": "Largest distance to the central image",

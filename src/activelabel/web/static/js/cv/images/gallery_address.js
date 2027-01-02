@@ -76,8 +76,9 @@ export function withGallery(search, state) {
 }
 
 /** What only the gallery reads from the address besides its filters: the task and job, the list of images of a link or a
- *  search and its text (task_filter.js), the saved filter (saved_filters.js) and the image open in the window. */
-const GALLERY_ONLY = ['task', 'job', 'ids', 'text', 'view', 'image'];
+ *  search, its text and how many of it the address left out (task_filter.js), the saved filter (saved_filters.js) and
+ *  the image open in the window. */
+const GALLERY_ONLY = ['task', 'job', 'ids', 'text', 'more', 'view', 'image'];
 
 /**
  * The query string without what only the gallery reads, for a step opened from it: View excluded opens Curation

@@ -5453,6 +5453,8 @@
   "images.ids_chip_other": "{n} imagens de um link",
   "images.ids_missing_one": "{n} não está mais no grid",
   "images.ids_missing_other": "{n} não estão mais no grid",
+  "images.ids_more_one": "{n} não coube no link (máximo de {max})",
+  "images.ids_more_other": "{n} não couberam no link (máximo de {max})",
   "similar.title": "Imagens parecidas",
   "similar.intro": "Grupos de imagens parecidas no mapa de semelhança, mas que não são cópias: cada grupo tem uma imagem central e só as imagens próximas dela. As cópias quase iguais ficam em Curadoria › Quase duplicatas.",
   "similar.cutoff": "Distância máxima até a imagem central",

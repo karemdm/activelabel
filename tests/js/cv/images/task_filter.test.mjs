@@ -9,9 +9,9 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 globalThis.history = window.history; globalThis.location = window.location;
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { drawFilter, filterFromUrl, filterToUrl, idsChipText, searchFromUrl, searchToUrl, setFilter, taskById } = await import('../../../../src/activelabel/web/static/js/cv/images/task_filter.js');
+const { IDS_MAX, drawFilter, filterFromUrl, filterToUrl, idsChipText, searchFromUrl, searchToUrl, setFilter, taskById } = await import('../../../../src/activelabel/web/static/js/cv/images/task_filter.js');
 
-setMessages({ 'images.search_chip_one': 'Search "{query}": {n} image', 'images.search_chip_other': 'Search "{query}": {n} images', 'images.ids_chip_one': '{n} image from a link', 'images.ids_chip_other': '{n} images from a link', 'images.ids_missing_one': '{n} is gone', 'images.ids_missing_other': '{n} are gone', 'md.eval_worst_chip': 'Worst of m{n} · {count}', 'tasks.filter_all_tasks': 'All tasks', 'tasks.job_name': 'Job {n}', 'tasks.job_option': 'Job {n} · {range}' }, 'en');
+setMessages({ 'images.search_chip_one': 'Search "{query}": {n} image', 'images.search_chip_other': 'Search "{query}": {n} images', 'images.ids_chip_one': '{n} image from a link', 'images.ids_chip_other': '{n} images from a link', 'images.ids_missing_one': '{n} is gone', 'images.ids_missing_other': '{n} are gone', 'images.ids_more_one': '{n} left out of {max}', 'images.ids_more_other': '{n} left out of {max}', 'md.eval_worst_chip': 'Worst of m{n} · {count}', 'tasks.filter_all_tasks': 'All tasks', 'tasks.job_name': 'Job {n}', 'tasks.job_option': 'Job {n} · {range}' }, 'en');
 
 /** A step with two tasks (the first with two jobs) and the grid reloads counted. */
 function makeStep() {
@@ -102,8 +102,8 @@ test('#3984: the images of a search by text live in the address (`?ids=&text=`);
   searchToUrl(['b', 'a'], 'red flower');
   assert.equal(window.location.search, '?tq=x&ids=b%2Ca&text=red+flower');
   assert.equal(window.location.hash, '#images/gallery');
-  assert.deepEqual(searchFromUrl(window.location.search), { list: ['b', 'a'], text: 'red flower' });
-  assert.deepEqual(searchFromUrl('?ids=a,,b,a'), { list: ['a', 'b'], text: '' }, 'blanks and repeats go; a link has no text');
+  assert.deepEqual(searchFromUrl(window.location.search), { list: ['b', 'a'], text: 'red flower', more: 0 });
+  assert.deepEqual(searchFromUrl('?ids=a,,b,a'), { list: ['a', 'b'], text: '', more: 0 }, 'blanks and repeats go; a link has no text');
   assert.equal(searchFromUrl('?ids=&text=dog'), null);
   filterToUrl(2, null);
   assert.equal(window.location.search, '?tq=x&task=2');
@@ -123,6 +123,26 @@ test('#4590: a list read from the address counts the images found and says how m
   assert.equal(idsChipText({ list: ['a', 'b', 'x'], model: null, search: 'dog', found: 2 }), 'Search "dog": 2 images · 1 is gone');
   assert.equal(idsChipText({ list: ['a', 'b'], model: null, text: '', found: 2 }), '2 images from a link', 'nothing gone: no second part');
   assert.equal(idsChipText({ list: ['a', 'b', 'x'], model: null, text: '', found: null }), '3 images from a link', 'not counted yet: the list');
+});
+
+test('#4591: a list longer than the address keeps its first IDS_MAX and says, in `more`, how many were left out', () => {
+  window.history.replaceState(null, '', '/projects/2#images/gallery');
+  const ids = Array.from({ length: IDS_MAX + 7 }, (_, i) => `i${i}`);
+  assert.equal(searchToUrl(ids, 'dog'), 7);
+  const params = new URLSearchParams(window.location.search);
+  assert.equal(params.get('ids').split(',').length, IDS_MAX);
+  assert.equal(params.get('more'), '7');
+  const back = searchFromUrl(window.location.search);   // F5: the list is cut, and the chip says so
+  assert.equal(back.list.length, IDS_MAX);
+  assert.equal(back.more, 7);
+  assert.equal(idsChipText({ ...back, model: null, search: 'dog' }), 'Search "dog": 500 images · 7 left out of 500');
+  assert.equal(searchFromUrl(`?ids=${ids.join(',')}`).more, 7, 'a link written by hand past IDS_MAX says it too');
+  assert.equal(searchFromUrl('?ids=a&more=x').more, 0, 'a bad count is no count');
+  assert.equal(searchToUrl(['a'], 'dog'), 0);
+  assert.equal(new URLSearchParams(window.location.search).get('more'), null, 'a short list: no count');
+  searchToUrl(ids, 'dog');
+  filterToUrl(2, null);
+  assert.equal(window.location.search, '?task=2', 'a task takes the count out with the list');
 });
 
 test('choosing a task in the step writes it in the address', () => {
