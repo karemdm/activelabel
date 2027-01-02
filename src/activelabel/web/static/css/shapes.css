@@ -159,7 +159,7 @@
 .annot-stage-head:has(.tool-options:not([hidden])) { flex-wrap: wrap; }   /* a narrow stage puts the options under the name, never cutting it */
 .tool-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; font-size: var(--text-sm); }
 .tool-options[hidden], .tool-options-group[hidden] { display: none; }
-.tool-options.is-kept { flex: 1 0 100%; min-height: 34px; }   /* segmentation: a row of its own, as tall as a button, with every tool, so the image never moves (#4491) */
+.tool-options.is-kept { flex: 1 0 100%; min-height: var(--control-h); }   /* segmentation: a row of its own, as tall as a button, with every tool, so the image never moves (#4491) */
 .tool-options.is-empty { visibility: hidden; }
 .tool-options-group { display: contents; }
 .tool-modes { display: inline-flex; border: 1px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; }
