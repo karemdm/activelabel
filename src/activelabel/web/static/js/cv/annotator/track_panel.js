@@ -4,9 +4,9 @@
  * of its video: the person gives the same track to the box of that object on a few frames (the keyframes), then
  * "Fill between keyframes" asks and puts a box on every frame between two keyframes of the same class
  * (POST /projects/{id}/videos/{video}/tracks/{track}/interpolate, web/api/data/tracks.py), in the task or job of the
- * queue; the toast says what it did and its Undo puts those frames back in one step (POST .../labels/bulk/undo). A
+ * queue; the toast says what it did and its Undo, or Ctrl+Z, puts those frames back in one step (bulk_steps.js). A
  * filled box is drawn with a dashed line inside its outline and does not teach until a person moves, resizes,
- * reclassifies or confirms it (Confirm here). The keyframes of the track of the selected box are raised on the frame
+ * reclassifies or confirms it (Confirm here, one change Ctrl+Z takes back). The keyframes of the track of the selected box are raised on the frame
  * ruler (frame_ruler.js), as on the timeline of CVAT. Nothing shows for an image that is not a frame of a video. The
  * tracks are read again on each frame of the video and once a track given here is saved, so the list, the number of
  * "New track" and the keyframes follow what was saved; a track made here counts until the server has it (#4432), and
@@ -14,8 +14,8 @@
 import { api } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
-import { t, tn } from '../../shell/i18n.js';
-import { closeToast, toast, toastError } from '../../shell/toast.js';
+import { t } from '../../shell/i18n.js';
+import { toast, toastError } from '../../shell/toast.js';
 import { isPrediction } from '../common/labels.js';
 import { listPath } from './annotator_queue.js';
 import { confirmedAt, fillReport, isFilled, keyframesOn, newTrack, trackChoices, trackedAt, trackOption, trackRef } from './box_tracks.js';
@@ -42,7 +42,8 @@ const REFRESH_PAGE = 100;
  * @property {(labels: TrackLabel[]) => boolean} replace Hands over the labels with the box changed (one change).
  * @property {{keys: (frames: number[]) => void}} ruler The frame ruler.
  * @property {() => Promise<void>} beforeFill Saves what waits, before the server fills from the saved keyframes.
- * @property {(ids: string[]) => Promise<void>|void} onChanged Told the frames a fill or its undo changed.
+ * @property {(ids: string[]) => Promise<void>|void} onChanged Told the frames a fill changed.
+ * @property {import('./bulk_steps.js').BulkSteps} steps The changes of many frames Undo takes back (a fill is one).
  */
 
 /**
@@ -78,8 +79,9 @@ export async function waitSaves(busy, pause = 100, most = 100) {
 /**
  * Makes the Track group of the Shapes tab.
  * @param {TrackOptions} o How it works.
- * @returns {{element: HTMLElement, show: () => void}} The group: `show()` paints it for the selected box (and reads
- *   the tracks when another frame, video or queue is on screen).
+ * @returns {{element: HTMLElement, show: () => void, reload: () => Promise<void>}} The group: `show()` paints it for
+ *   the selected box (and reads the tracks when another frame, video or queue is on screen); `reload()` reads the
+ *   tracks again (a fill was undone).
  */
 export function createTrackPanel(o) {
   const s = /** @type {any} */ ({ ...o, video: null, frame: null, known: [], server: [], made: new Map(), next: 1, busy: false, reading: 0 });
@@ -96,7 +98,7 @@ export function createTrackPanel(o) {
     el('div', { class: 'annot-track-row' }, el('label', { for: 'annot-track-select' }, t('tracks.object')), s.select),
     legend,
     el('div', { class: 'annot-track-actions' }, s.confirm, s.fill));
-  return { element: s.element, show: () => show(s) };
+  return { element: s.element, show: () => show(s), reload: () => (s.video ? load(s) : Promise.resolve()) };
 }
 
 /**
@@ -269,7 +271,7 @@ function confirmBox(s) {
 }
 
 /**
- * Turns the controls off while a track fills or its fill is undone, and back on.
+ * Turns the controls off while a track fills, and back on.
  * @param {any} s The state of the group.
  * @param {boolean} on Whether it works.
  */
@@ -300,6 +302,7 @@ async function fillTrack(s) {
     const { task = null, job = null } = s.scope();
     const done = await api('POST', tracksPath(s, /** @type {string} */ (box.item.video), `/${track}/interpolate`), { json: { task, job } });
     if (done.ids?.length) await s.onChanged(done.ids);
+    s.steps.add(done.undo ?? '', done.ids ?? []);
     toast(fillToast(s, done), 'success', UNDO_MS);
     await load(s);
   } catch (err) {
@@ -310,7 +313,7 @@ async function fillTrack(s) {
 }
 
 /**
- * The toast after a fill: what it did, and Undo when it changed frames.
+ * The toast after a fill: what it did, and Undo when it changed frames (the same step as Ctrl+Z, bulk_steps.js).
  * @param {any} s The state of the group.
  * @param {{filled: number, frames: number, skipped: number, undo?: string}} done The answer of the server.
  * @returns {string|HTMLElement} The text, with Undo.
@@ -318,30 +321,5 @@ async function fillTrack(s) {
 function fillToast(s, done) {
   const text = fillReport(done);
   if (!done.undo) return text;
-  const button = el('button', { type: 'button', class: 'btn small annot-track-undo', onclick: () => { void undo(s, /** @type {string} */ (done.undo), button); } }, t('tracks.undo'));
-  return el('span', { class: 'annot-track-toast' }, text, ' ', button);
-}
-
-/**
- * Puts back the frames of the last fill in one step; a frame edited since refuses it (nothing is written).
- * @param {any} s The state of the group.
- * @param {string} token The token of the fill.
- * @param {HTMLButtonElement} button The Undo button.
- * @returns {Promise<void>} Once undone.
- */
-async function undo(s, token, button) {
-  button.disabled = true;
-  setBusy(s, true);
-  try {
-    const r = await api('POST', `/projects/${s.projectId}/labels/bulk/undo`, { json: { token } });
-    closeToast(button);   // its Undo is spent
-    await s.onChanged(Object.keys(r.revisions ?? {}));
-    toast(tn('tracks.undone', r.restored), 'success');
-    await load(s);
-  } catch (err) {
-    button.disabled = false;
-    toastError(err);
-  } finally {
-    setBusy(s, false);
-  }
+  return el('span', { class: 'annot-track-toast' }, text, ' ', s.steps.button(done.undo, 'annot-track-undo'));
 }

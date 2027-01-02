@@ -17,13 +17,14 @@ if (!proto.close) {
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { createFrameRange, rangeClass, rangeEnds, rangeReport } = await import('../../../../src/activelabel/web/static/js/cv/annotator/frame_range.js');
+const { createBulkSteps } = await import('../../../../src/activelabel/web/static/js/cv/annotator/bulk_steps.js');
 setMessages({
   'annotator.range_start': 'Start a range here', 'annotator.range_move': 'Move the start here', 'annotator.range_cancel': 'Cancel the range',
   'annotator.range_apply': 'Give {name} to frames {from}–{to}', 'annotator.range_title': 'Give {name} to a range of frames?',
   'annotator.range_body': 'Frames {from} to {to}.', 'annotator.range_action': 'Give {name}',
   'annotator.range_done_one': '{n} frame took {name}.', 'annotator.range_done_other': '{n} frames took {name}.',
   'annotator.range_kept_one': '{n} frame kept its label.', 'annotator.range_kept_other': '{n} frames kept their label.',
-  'common.cancel': 'Cancel',
+  'common.cancel': 'Cancel', 'annotator.undo': 'Undo', 'annotator.bulk_undone_one': '{n} frame put back.', 'annotator.bulk_undone_other': '{n} frames put back.',
 }, 'en');
 
 const tick = () => new Promise((resolve) => { setTimeout(resolve, 0); });
@@ -40,16 +41,18 @@ test('#4361: a range takes the only class of a frame, its ends in the order of t
 
 /** A ruler, a queue of frames and the calls sent to the server. */
 function screen() {
-  const s = { at: 0, marks: [], calls: [], given: [], items: [
+  const s = { at: 0, marks: [], calls: [], given: [], undone: [], items: [
     { id: 'a', video: 'v', frame: 2 }, { id: 'b', video: 'v', frame: 7, classes: ['cat'] }, { id: 'c', video: 'v', frame: 9 },
     { id: 'o', video: 'w', frame: 0, classes: ['cat'] }, { id: 'photo' },
   ] };
   s.ruler = { node: null, append(node) { this.node = node; }, mark: (id) => s.marks.push(id) };
   globalThis.fetch = async (url, init) => {
     s.calls.push([url, JSON.parse(init.body)]);
-    return { ok: true, status: 200, text: async () => JSON.stringify({ changed: 2, labelled: 1, ids: ['a', 'c'], undo: 'u' }) };
+    const answer = url.endsWith('/bulk/undo') ? { restored: 2, revisions: { a: 'r1', c: 'r2' } } : { changed: 2, labelled: 1, ids: ['a', 'c'], undo: 'u' };
+    return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
-  s.range = createFrameRange({ ruler: s.ruler, projectId: 4, scope: () => ({ task: 3, job: null }), current: () => s.items[s.at], onDone: (done, name) => s.given.push([done.ids, name]) });
+  s.steps = createBulkSteps({ projectId: 4, depth: () => 0, onUndone: (ids) => { s.undone.push(ids); } });
+  s.range = createFrameRange({ ruler: s.ruler, projectId: 4, scope: () => ({ task: 3, job: null }), current: () => s.items[s.at], onDone: (done, name) => s.given.push([done.ids, name]), steps: s.steps });
   return s;
 }
 
@@ -98,5 +101,15 @@ test('#4361: the range asks, then sends the video, both ends, the class and the 
   assert.deepEqual(s.calls, [['/api/projects/4/labels/frame-range', { video: 'v', first: 'a', last: 'b', label: 'cat', task: 3, job: null }]]);
   assert.deepEqual(s.given, [[['a', 'c'], 'cat']]);
   assert.deepEqual(s.marks, ['a', null], 'the start goes once the range is given');
-  assert.match(document.getElementById('toasts').textContent, /2 frames took cat\. 1 frame kept its label\./);
+  const toasts = document.getElementById('toasts');
+  assert.match(toasts.textContent, /2 frames took cat\. 1 frame kept its label\./);
+  assert.equal(s.steps.canUndo(), true, '#4496: the range is one step of Undo');
+  toasts.querySelector('.frame-range-undo').click();
+  for (let i = 0; i < 4; i += 1) await tick();
+  assert.deepEqual(s.calls.at(-1), ['/api/projects/4/labels/bulk/undo', { token: 'u' }]);
+  assert.deepEqual(s.undone, [['a', 'c']]);
+  assert.match(toasts.textContent, /2 frames put back\./);
+  assert.equal(toasts.querySelector('.frame-range-undo'), null, 'its Undo is spent');
+  assert.equal(s.steps.canUndo(), false, 'and Ctrl+Z has nothing of it left');
+  toasts.replaceChildren();
 });

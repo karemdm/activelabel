@@ -17,6 +17,7 @@ if (!proto.close) {
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { createTrackPanel, refreshItems, waitSaves } = await import('../../../../src/activelabel/web/static/js/cv/annotator/track_panel.js');
+const { createBulkSteps } = await import('../../../../src/activelabel/web/static/js/cv/annotator/bulk_steps.js');
 setMessages({
   'tracks.title': 'Track', 'tracks.object': 'Object', 'tracks.none': 'No track', 'tracks.option': '{track} · {name}', 'tracks.new': 'New track', 'tracks.local': 'new {n}',
   'tracks.mark': 'ID {track}', 'tracks.named': 'track {track}', 'tracks.filled': 'filled between keyframes', 'tracks.filled_note': 'It does not teach until you confirm it.',
@@ -24,8 +25,8 @@ setMessages({
   'tracks.fill': 'Fill between keyframes', 'tracks.fill_hint': 'Puts a box on every frame between two keyframes',
   'tracks.fill_title': 'Fill track {track} between keyframes?', 'tracks.fill_body': 'The frames between the keyframes of {name} ({track}) get a box.', 'tracks.fill_action': 'Fill',
   'tracks.done_one': '{n} box filled between keyframes.', 'tracks.done_other': '{n} boxes filled between keyframes.', 'tracks.nothing': 'Nothing to fill.',
-  'tracks.skipped_one': '{n} frame left out.', 'tracks.skipped_other': '{n} frames left out.', 'tracks.undo': 'Undo',
-  'tracks.undone_one': '{n} frame put back.', 'tracks.undone_other': '{n} frames put back.', 'common.cancel': 'Cancel', 'common.close': 'Close',
+  'tracks.skipped_one': '{n} frame left out.', 'tracks.skipped_other': '{n} frames left out.', 'annotator.undo': 'Undo',
+  'annotator.bulk_undone_one': '{n} frame put back.', 'annotator.bulk_undone_other': '{n} frames put back.', 'common.cancel': 'Cancel', 'common.close': 'Close',
 }, 'en');
 
 const tick = () => new Promise((resolve) => { setTimeout(resolve, 0); });
@@ -46,6 +47,7 @@ function screen(answers = {}) {
     projectId: 4, scope: () => ({ task: 3, job: null }), current: () => s.item, labels: () => s.labels, selected: () => s.selected, editable: () => s.editable,
     replace: (labels) => { s.replaced.push(labels); s.labels = labels; return true; }, ruler: { keys: (frames) => s.keys.push(frames) },
     beforeFill: async () => { s.calls.push(['flush']); }, onChanged: async (ids) => { s.changed.push(ids); },
+    steps: createBulkSteps({ projectId: 4, depth: () => 0, onUndone: (ids) => { s.changed.push(ids); } }),
   });
   document.body.append(s.panel.element);
   return s;
@@ -115,7 +117,7 @@ test('#4362: choosing a track, a new track or none changes the box; Confirm make
   s.panel.element.remove();
 });
 
-test('#4362: Fill asks, saves what waits, fills the track in the queue, says what it did and Undo puts the frames back', async () => {
+test('#4362: Fill asks, saves what waits, fills the track in the queue, says what it did and Undo puts the frames back (#4496: the step of Ctrl+Z)', async () => {
   const s = screen({ '/interpolate': { filled: 3, frames: 3, skipped: 1, ids: ['f10', 'f20', 'f30'], undo: 'tok' }, '/bulk/undo': { restored: 3, revisions: { f10: 'a', f20: 'b', f30: 'c' } } });
   s.panel.show();
   await tick();

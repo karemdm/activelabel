@@ -83,6 +83,9 @@ def test_a_moved_or_confirmed_box_loses_its_mark_and_becomes_a_keyframe(tmp_path
     assert boxes(client, frames[1])[0]["interpolated"] is True, "sent back as it is: still interpolated"
     assert save(client, frames[1], [{**kept[0], "interpolated": False}]).status_code == 200
     assert "interpolated" not in boxes(client, frames[1])[0], "confirmed"
+    assert save(client, frames[1], kept).status_code == 200
+    assert boxes(client, frames[1])[0]["interpolated"] is True, "the Undo of the confirmation (#4496)"
+    save(client, frames[1], [{**kept[0], "interpolated": False}])
     save(client, frames[3], [{**boxes(client, frames[3])[0], "bbox": A}])
     assert "interpolated" not in boxes(client, frames[3])[0], "moved"
     assert client.get(TRACKS).json()["tracks"][0]["keyframes"] == [0, 10, 30, 40]

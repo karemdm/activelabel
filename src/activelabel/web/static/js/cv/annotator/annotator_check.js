@@ -18,11 +18,12 @@ import { waitsCheck } from './annotator_queue.js';
 export const UNDO_MS = 6000;
 
 /**
- * Whether Undo of the annotator has something to take back: a change of the labels, or a check of them.
- * @param {any} a The state of the annotator (its session and its walk of Check labels).
+ * Whether Undo of the annotator has something to take back: a change of the labels, a check of them, or a change of
+ * many frames (#4496).
+ * @param {any} a The state of the annotator (its session, its walk of Check labels and its steps of many frames).
  * @returns {boolean} True when it has.
  */
-export const undoable = (a) => a.session.canUndo() || Boolean(a.check?.canUndo());
+export const undoable = (a) => a.session.canUndo() || Boolean(a.check?.canUndo()) || Boolean(a.bulk?.canUndo());
 
 /** The value of the choice "every annotated image" in the select of the bar. */
 const ALL = 'all';
