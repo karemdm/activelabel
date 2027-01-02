@@ -540,11 +540,12 @@ class DatasetStore:
         summary = with_current_leaks(summary, self.project_dir, self._file(number))
         return with_split_left_out(summary, self.project_dir, version_ids(data))
 
-    def leaks(self, number: int) -> dict[str, Any] | None:
+    def leaks(self, number: int, recheck: bool = True) -> dict[str, Any] | None:
         """The leak report a version shows now (checked again once the curation compares more, #2818).
 
         Args:
             number: the version number.
+            recheck: whether a report out of date queues a check in the background; False only reads it.
 
         Returns:
             The last report saved for it (shared: treat it as read-only; a new check runs in the background
@@ -552,7 +553,9 @@ class DatasetStore:
             (#609).
         """
         found = cached_read(self._file(number), _summary_in)
-        return current_leaks(self.project_dir, self._file(number), found[0]["leaks"])[0] if found else None
+        if not found:
+            return None
+        return current_leaks(self.project_dir, self._file(number), found[0]["leaks"], recheck)[0]
 
     def sizes(self, number: int) -> dict[str, Any]:
         """Median sizes of the images and objects of a version, for the size suggestions of training (#977).

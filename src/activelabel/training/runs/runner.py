@@ -462,13 +462,13 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         with self._lock:
             if key in self._waiting:
                 self._waiting.remove(key)
+            job_id = self._job_ids.get(key)  # this job's: a resume during its end queues another (#4525)
         try:
             waiting = store.get(number)["status"] == QUEUED
         except RunNotFound:
             waiting = False
         if not waiting:  # deleted, or canceled while waiting
-            with self._lock:
-                self._job_ids.pop(key, None)
+            self._forget_job(key, job_id)
             return
         store.update(number, status=RUNNING, started=now(), queue_position=None, phase="environment")
         try:
@@ -476,9 +476,10 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         except Cancelled:
             if self._closing:  # it stays running, as after a crash, for the next start (#3829)
                 raise  # its job ends canceled and stays out of the history (JobManager)
-            store.update(number, status=CANCELLED, finished=now(), phase="")
+            store.update(number, status=CANCELLED, phase="", **self._end_times(store, number))
         except Exception as exc:  # noqa: BLE001 - shown to the person
-            store.update(number, status=FAILED, finished=now(), phase="", **failure_fields(exc))
+            ended = self._end_times(store, number)
+            store.update(number, status=FAILED, phase="", **ended, **failure_fields(exc))
         else:
             alerts = quality_alerts(
                 store.results(number),
@@ -491,10 +492,36 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         finally:
             with self._lock:
                 self._procs.pop(key, None)
-                self._job_ids.pop(key, None)
                 tmp = self._tmp.pop(key, None)
+            self._forget_job(key, job_id)
             if tmp is not None:
                 self._record_downloads(lambda **f: store.update(number, **f), tmp)
+
+    def _forget_job(self, key: tuple[int, int], job_id: str | None) -> None:
+        """Stop following a run's job, unless a resume has queued another job for the run meanwhile.
+
+        Args:
+            key: ``(project_id, run number)``.
+            job_id: the job that ends.
+        """
+        with self._lock:
+            if self._job_ids.get(key) == job_id:
+                self._job_ids.pop(key, None)
+
+    @staticmethod
+    def _end_times(store: RunStore, number: int) -> dict[str, Any]:
+        """The times of a run that stops: a run still installing its environment did not train (#4525).
+
+        Args:
+            store: runs of the project.
+            number: number of the run.
+
+        Returns:
+            ``finished``, and ``started`` None when it stopped before training (its duration keeps only what
+            it trained before a resume).
+        """
+        stopped_early = store.get(number).get("phase") == "environment"
+        return {"finished": now(), **({"started": None} if stopped_early else {})}
 
     def _run(self, key: tuple[int, int], store: RunStore, progress: Progress) -> None:
         """Prepare the environment and the temporary folder, then train (one training or the children).

@@ -118,6 +118,7 @@ def queue_resume(
         error="",
         error_code="",
         error_params={},
+        started=None,  # set again when it trains: a wait in the queue or an install is not training (#4525)
         finished=None,
         phase="",
         current=None,

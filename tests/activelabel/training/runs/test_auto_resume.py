@@ -3,6 +3,9 @@
 import json
 
 from activelabel.training.runs import auto_resume
+from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.listing import duration_ms
+from activelabel.training.runs.store import RunStore
 
 
 def test_the_setting_keeps_the_other_settings_of_the_workspace(tmp_path):
@@ -38,3 +41,19 @@ def test_a_grid_reached_the_epochs_of_its_finished_trainings_and_the_checkpoints
     ]
     assert auto_resume.composite_reached({"children": children}) == 4
     assert auto_resume.composite_reached({}) == 0
+
+
+def test_a_queued_resume_has_no_start_until_it_trains_and_keeps_what_it_trained(tmp_path):
+    """#4525: a resume canceled in the queue counts the earlier training once, not the wait."""
+    store = RunStore(tmp_path)
+    n = store.create(RunConfig(dataset=1, model="resnet18"))["number"]
+    store.update(
+        n, status="failed", started="2026-01-01T10:00:00+00:00", finished="2026-01-01T10:01:00+00:00"
+    )
+    auto_resume.queue_resume(store, n, True)
+    queued = store.get(n)
+    assert queued["started"] is None and queued["trained_before_ms"] == 60000
+    cancelled = store.update(n, status="cancelled", finished="2026-01-05T10:00:00+00:00", phase="")
+    assert duration_ms(cancelled) == 60000
+    auto_resume.queue_resume(store, n, True)
+    assert store.get(n)["trained_before_ms"] == 60000  # the next resume does not add it again

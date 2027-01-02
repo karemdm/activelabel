@@ -9,6 +9,7 @@ from training_fakes import FAKE_WORKER, FakeEnv, finished, settled, tmp_dirs, wa
 
 from activelabel.datasets.store import DatasetStore
 from activelabel.training.catalog import types
+from activelabel.training.models import store as store_module
 from activelabel.training.models.own_models import new_card
 from activelabel.training.models.store import (
     ModelError,
@@ -604,3 +605,25 @@ def test_only_a_regression_of_two_targets_or_more_by_rmse_or_mae_is_changed():
     assert normalised_regression({**LEGACY_CARD, "metric": "rmse_norm"}, results) == {}
     assert normalised_regression({**LEGACY_CARD, "task_kind": "classification"}, results) == {}
     assert with_normalised_parts({"val": {"accuracy": 0.9}}) == {"val": {"accuracy": 0.9}}
+
+
+def test_a_save_cut_before_the_card_leaves_the_run_its_weights_to_save_again(models, monkeypatch):
+    """#4525: the weights leave the run only after the model's card is written."""
+    _, state, runner = models
+    run = finished_run(state, runner)
+    runs, store = RunStore(state.store.dir(1)), ModelStore(state.store.dir(1))
+    write_json = store_module.write_json
+    monkeypatch.setattr(store_module, "write_json", partial(_cut, write_json))
+    with pytest.raises(SystemExit):
+        store.save_run(run)
+    assert (runs.path(run) / "best.pt").exists() and store.list() == []
+    monkeypatch.setattr(store_module, "write_json", write_json)
+    card = store.save_run(run)
+    assert (store.path(card["number"]) / "best.pt").exists() and not (runs.path(run) / "best.pt").exists()
+
+
+def _cut(write_json, path, data, *args):
+    """A stop of the app just as the model's card is written (the other files are written)."""
+    if path.name == "model.json":
+        raise SystemExit(3)
+    write_json(path, data, *args)

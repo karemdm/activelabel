@@ -5,6 +5,7 @@ import os
 import stat
 import subprocess
 import sys
+from datetime import UTC, datetime
 
 from raisers import Raises
 from runner_cases import (  # noqa: F401  (pytest fixtures)
@@ -27,6 +28,7 @@ from activelabel.labels.model import load_annotations, save_annotations
 from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.environment import orphans
 from activelabel.training.models.store import ModelStore
+from activelabel.training.runs.recovery import last_written
 from activelabel.training.runs.store import RunStore
 
 
@@ -484,3 +486,19 @@ def test_with_auto_resume_a_preannotation_the_app_stopped_by_closing_goes_on(set
     again.enqueue_preannotation = Recorder(calls := [], "preannotate")
     again.recover({}, auto=True)
     assert calls == [("preannotate", 1, n)] and pre.get(n)["status"] == QUEUED
+
+
+def test_a_run_cut_by_a_stop_of_the_server_ends_when_it_last_wrote(setup):
+    """#4525: a server down for two days does not add two days to the run's duration."""
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state)
+    store.update(n, status="running", started="2026-01-01T10:00:00+00:00", phase="training")
+    folder = store.path(n)
+    (folder / "log.txt").write_text("epoch 1\n", encoding="utf-8")
+    cut = datetime(2026, 1, 1, 10, 30, tzinfo=UTC).timestamp()
+    for name in ("run.json", "log.txt"):
+        os.utime(folder / name, (cut, cut))
+    runner.recover()
+    assert store.get(n)["finished"] == "2026-01-01T10:30:00+00:00"
+    assert last_written(folder / "gone")[:4].isdigit()  # no file to read: now

@@ -3,7 +3,8 @@
 The spread between seeds says how much of a difference between two trainings is luck. Each metric of the
 validation and test results is summarized by its mean over the seeds, the sample standard deviation and the
 95 % confidence interval of the mean (Student's t, two-sided). With K-fold, a seed's value is the mean over
-its folds.
+its folds; a seed that lost a fold is left out (listed in ``incomplete``), so every value averages the same
+folds (#4525).
 """
 
 from __future__ import annotations
@@ -63,16 +64,22 @@ def summarize(entries: list[dict[str, Any]], results: dict[str, dict[str, Any] |
         results: ``results.json`` of each finished child by id (``None`` for a failed one).
 
     Returns:
-        ``{seeds, val, test}``: ``seeds`` the seeds with a finished training, in the run's order; ``val`` and
-        ``test`` map each metric every one of those seeds has to :func:`mean_ci` (``values`` in the order of
-        ``seeds``). A part no training has is an empty mapping.
+        ``{seeds, incomplete, val, test}``: ``seeds`` the seeds whose every training (every fold) finished,
+        in the run's order, and ``incomplete`` those with some but not all; ``val`` and ``test`` map each
+        metric every one of the ``seeds`` has to :func:`mean_ci` (``values`` in the order of ``seeds``). A
+        part no training has is an empty mapping.
     """
+    planned: dict[Any, int] = {}
     per_seed: dict[Any, list[dict[str, Any]]] = {}
     for entry in entries:
+        seed = (entry.get("values") or {}).get("seed")
+        planned[seed] = planned.get(seed, 0) + 1
         done = results.get(entry["id"])
         if done:
-            per_seed.setdefault((entry.get("values") or {}).get("seed"), []).append(done)
-    out: dict[str, Any] = {"seeds": list(per_seed)}
+            per_seed.setdefault(seed, []).append(done)
+    incomplete = [seed for seed, runs in per_seed.items() if len(runs) < planned[seed]]
+    per_seed = {seed: runs for seed, runs in per_seed.items() if seed not in incomplete}
+    out: dict[str, Any] = {"seeds": list(per_seed), "incomplete": incomplete}
     for split in SPLITS:
         means = [_fold_means([r.get(split) for r in runs]) for runs in per_seed.values()]
         shared = set.intersection(*(set(m) for m in means)) if means else set()

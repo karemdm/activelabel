@@ -75,6 +75,15 @@ def test_a_resumed_run_counts_what_it_trained_before_and_a_queued_one_has_no_dur
     assert duration_ms({**resumed, "status": "queued", "finished": None}, NOW) is None  # waiting to resume
 
 
+def test_a_resume_stopped_before_it_trained_keeps_only_what_it_trained_before():
+    """#4525: canceled in the queue or failed in its install, the resume adds neither the wait nor twice."""
+    stopped = run(
+        6, status="cancelled", started=None, finished="2026-01-03T11:00:00+00:00", trained_before_ms=266000
+    )
+    assert duration_ms(stopped) == 266000
+    assert duration_ms({**stopped, "trained_before_ms": 0}) is None
+
+
 def test_best_needs_one_metric_and_a_finished_run():
     assert best_run(RUNS, lambda r: "accuracy")["number"] == 1  # 0.9 is still training
     assert best_run(RUNS, lambda r: "accuracy" if r["number"] != 3 else "f1") is None
