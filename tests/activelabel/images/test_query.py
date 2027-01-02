@@ -18,16 +18,23 @@ def _record(name: str, **fields) -> ImageRecord:
 
 def test_flagged_keeps_a_status_a_flag_and_the_order_of_the_ids():
     records = [_record("a", issues=["blurry"]), _record("b", status="excluded"), _record("c")]
-    assert [r.id for r in query.flagged(records, "active", "", "")] == ["a", "c"]
-    assert [r.id for r in query.flagged(records, "all", "any", "")] == ["a"]
+    assert [r.id for r in query.flagged(records, "active", "", None)] == ["a", "c"]
+    assert [r.id for r in query.flagged(records, "all", "any", None)] == ["a"]
     assert [r.id for r in query.flagged(records, "all", "", "c,a")] == ["c", "a"]
+
+
+def test_flagged_keeps_no_image_for_an_empty_list_of_ids():
+    """An empty list is no image, not the whole project (#4530)."""
+    records = [_record("a"), _record("b")]
+    assert query.flagged(records, "all", "", "") == []
+    assert [r.id for r in query.flagged(records, "all", "", None)] == ["a", "b"]
 
 
 def test_any_skips_the_images_with_only_informative_checks():
     """Grayscale, small and odd aspect describe an image; they are not problems (#1735)."""
     records = [_record("gray", issues=["grayscale", "small"]), _record("dark", issues=["grayscale", "dark"])]
-    assert [r.id for r in query.flagged(records, "all", "any", "")] == ["dark"]
-    assert [r.id for r in query.flagged(records, "all", "grayscale", "")] == ["gray", "dark"]
+    assert [r.id for r in query.flagged(records, "all", "any", None)] == ["dark"]
+    assert [r.id for r in query.flagged(records, "all", "grayscale", None)] == ["gray", "dark"]
 
 
 def test_named_ignores_case_and_keeps_all_without_a_text():
@@ -107,8 +114,8 @@ def test_the_kept_filter_lists_the_images_kept_with_a_problem(tmp_path):
         _record("fixed", issues=[]),
         _record("other", issues=["blurry"]),
     ]
-    assert [r.id for r in query.flagged(records, "all", query.KEPT, "", reviewed)] == ["kept"]
-    assert [r.id for r in query.flagged(records, "all", "any", "", reviewed)] == ["other"]
+    assert [r.id for r in query.flagged(records, "all", query.KEPT, None, reviewed)] == ["kept"]
+    assert [r.id for r in query.flagged(records, "all", "any", None, reviewed)] == ["other"]
 
 
 def _facts(objects: int) -> filters.Facts:

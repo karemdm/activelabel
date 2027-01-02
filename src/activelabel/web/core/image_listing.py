@@ -50,7 +50,8 @@ class ImageQuery:
         issue: Keep the images flagged with this issue (several separated by commas: with any of them;
             ``any`` for any problem, ``exact_duplicate`` for the near duplicates that are exact copies).
         flagged: Keep only the images flagged for review in the annotator (#4078).
-        ids: Comma-separated image ids to keep, in this order (a ``sort`` or ``similar_to`` still wins).
+        ids: Comma-separated image ids to keep, in this order (a ``sort`` or ``similar_to`` still wins);
+            absent keeps every image, an empty list keeps none (#4530).
         task: Keep the images of this task.
         job: Keep the images of this job (1-based; needs ``task``).
         round: Keep the images of this round of active learning, in the order they were chosen.
@@ -102,7 +103,7 @@ class ImageQuery:
     status: str = Query("active", pattern="^(active|excluded|all)$")
     issue: str = ""
     flagged: bool = False
-    ids: str = ""
+    ids: str | None = None
     task: int | None = None
     job: int | None = None
     round: int | None = None
@@ -550,7 +551,7 @@ def _as_text(wanted: dict[str, Any]) -> dict[str, Any]:
     out = dict(wanted)
     for name, value in wanted.items():
         if (
-            hints.get(name) is str
+            hints.get(name) in (str, str | None)
             and isinstance(value, (int, float, list, tuple))
             and not isinstance(value, bool)
         ):
