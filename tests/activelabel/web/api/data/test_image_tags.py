@@ -1,6 +1,7 @@
 from api_client import make_client, upload
 from sample_images import make_image
 
+from activelabel.images.saved_filters import add_view, list_views
 from activelabel.images.tags import load_tags, set_tags
 
 URL = "/api/projects/1/images/tags"
@@ -30,3 +31,12 @@ def test_a_tag_is_renamed_on_every_image_and_a_bad_name_is_refused(tmp_path):
     assert load_tags(state.store.dir(1)) == {ids[0]: ["x"], ids[1]: ["x"]}  # onto a tag that exists: joined
     refused = test_client.patch(URL, json={"tag": "x", "to": "a,b"})
     assert (refused.status_code, refused.json()["code"]) == (400, "tag_invalid")
+
+
+def test_a_renamed_tag_follows_in_the_saved_filters(tmp_path):
+    """A saved filter of the old name keeps finding the images (#4532)."""
+    test_client, state, _ = project(tmp_path)
+    add_view(state.store.dir(1), "Night", {"tags": ["night", "day"], "classes": []})
+    add_view(state.store.dir(1), "Other", {"tags": ["x"]})
+    assert test_client.patch(URL, json={"tag": "night", "to": "dark"}).status_code == 200
+    assert [v["filter"]["tags"] for v in list_views(state.store.dir(1))] == [["dark", "day"], ["x"]]

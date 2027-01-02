@@ -18,6 +18,7 @@ import { taskOpening } from './task_open.js';
 import { clearOnPageEscape, drawSelection, refreshDataSteps } from './gallery_selection.js';
 import { drawFilter, filterFromUrl, filterToUrl, searchFromUrl, searchToUrl, setFilter } from './task_filter.js';
 import { galleryFromSearch, galleryToUrl, splitKey, splitOf } from './gallery_address.js';
+import { knownClasses, sayDropped, splitExists } from './gallery_stale.js';
 import { savedFilters } from './saved_filters.js';
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
@@ -65,6 +66,8 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {HTMLElement} excludedLink The button of the view controls that opens the Excluded tab while some images are (it
  *   takes a place that already exists, so excluding the first image moves nothing).
  * @property {any[]} versions The dataset versions, newest first.
+ * @property {Promise<void>} versionsRead The versions being read (#4532).
+ * @property {boolean} [versionsKnown] The versions were read (a part is only left out of the filter then).
  * @property {HTMLElement} tasksBox The Tasks and jobs tab.
  * @property {HTMLElement} filterBox The filter of a task, a part or a list.
  * @property {HTMLElement} taskTabs The task and job pickers over the gallery (#1701).
@@ -164,6 +167,7 @@ function createParts(step) {
   step.exploreCard = exploreCard({ projectId: step.projectId });
   step.excludedNote = el('div', { class: 'callout', role: 'status', hidden: true });
   step.excludedLink = el('button', { type: 'button', class: 'btn small', id: 'gallery-view-excluded-some', hidden: true, onclick: () => openExcluded(step) });
+  step.versionsRead = Promise.resolve();   // the versions being read: a part of a version is checked once they are (#4532)
   step.versions = []; // the dataset versions, newest first: their parts filter the gallery (#863)
   step.tasksBox = el('div', { class: 'tasks-wrap' });
   step.filterBox = el('div', { class: 'task-filter' });
@@ -260,10 +264,33 @@ function buildGallery(step) {
  *  @param {Record<string, any>} f The filters, with `split` as `splitKey` wrote it. */
 function applySaved(step, f) {
   const { split, ...side } = f;
-  step.side.restore(/** @type {*} */ (side));
+  step.side.restore(/** @type {*} */ (withKnownClasses(step, side)));
   step.filter = { ...step.filter, dataset: splitOf(split) };
   drawFilter(step);
-  step.grid.reload();
+  Promise.resolve(step.versionsRead).then(() => { dropGoneSplit(step); step.grid.reload(); });   // a deleted version leaves the filter (#4532)
+}
+
+/** The filters without the classes the project no longer has, which are said (#4532).
+ *  @param {ImagesStep} step
+ *  @param {Record<string, any>} f The side filters.
+ *  @returns {Record<string, any>} The filters kept. */
+function withKnownClasses(step, f) {
+  if (!step.ctx.project || !Array.isArray(f.classes)) return f;
+  const { kept, dropped } = knownClasses(f.classes, step.ctx.project.classes || []);
+  sayDropped(dropped);
+  return dropped.length ? { ...f, classes: kept } : f;
+}
+
+/** Leaves the part of a dataset version that no longer exists out of the filter and says so (#4532).
+ *  @param {ImagesStep} step
+ *  @returns {boolean} True when it left. */
+function dropGoneSplit(step) {
+  const split = step.filter.dataset;
+  if (!step.versionsKnown || splitExists(split, step.versions)) return false;
+  step.filter = { ...step.filter, dataset: null };
+  drawFilter(step);
+  sayDropped([t('gal.split', { n: split.n })]);
+  return true;
 }
 
 /** the bar of the images selected and the class of the selected images
@@ -355,14 +382,15 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     if (searched) { step.filter = { task: null, job: null, dataset: null, ids: { list: searched.list, model: null, text: '', search: searched.text, evaluation: false } }; drawFilter(step); }
     const shown = galleryFromSearch(window.location.search);   // ... and by the side filters, the order and the page (#1870)
     if (shown.split && !step.filter.dataset) { step.filter = { ...step.filter, dataset: shown.split }; drawFilter(step); }   // ... and by the part of a dataset version (#4394)
-    step.side.restore(step.askedFilters ? { ...shown.filters, ...step.askedFilters } : shown.filters);
+    step.side.restore(withKnownClasses(step, step.askedFilters ? { ...shown.filters, ...step.askedFilters } : shown.filters));
     step.askedFilters = null;
     step.sort = shown.sort;
     step.sortSelect.value = shown.sort;
-    loadVersions(step);   // the parts of the dataset versions are a group of the filters from the first load, not only after another step (#863)
+    const versions = loadVersions(step, false);   // the parts of the dataset versions are a group of the filters from the first load, not only after another step (#863)
     loadMap(step);
     step.saved.load();   // a saved filter the address names is applied once the list is read
-    const reading = Promise.allSettled([loadTasks(step), step.grid.reload(shown.page)]);   // the step shows a skeleton until both answered (#1103)
+    const first = step.filter.dataset ? versions.then(() => step.grid.reload(shown.page)) : step.grid.reload(shown.page);   // a part of a deleted version leaves first (#4532)
+    const reading = Promise.allSettled([loadTasks(step), first]);   // the step shows a skeleton until both answered (#1103)
     reading.then(() => { openFromLink(step); step.offerClassFolders(); });   // the jobs may have been read before the project was   // once the page of the grid is there, the window can turn through it
     if (!step.escBound) { step.escBound = true; clearOnPageEscape(step); }   // Esc clears the selection from anywhere on the page (#4426)
     if (!step.popstateBound) {   // once per step, however many times it is reloaded
@@ -479,13 +507,25 @@ function drawExcludedNote(step) {
   const view = el('button', { type: 'button', class: 'btn primary', id: 'gallery-view-excluded', onclick: () => openExcluded(step) }, t('images.view_excluded'));
   fill(step.excludedNote, icon('info'), el('div', null, el('p', null, tn('images.all_excluded', count)), view));
 }
-/** Reads the dataset versions again (one may have been made or deleted in step 4).
- *  @param {ImagesStep} step */
-async function loadVersions(step) {
+/** Reads the dataset versions again (one may have been made or deleted in step 4); a part of a version that no longer
+ *  exists leaves the filter (#4532).
+ *  @param {ImagesStep} step
+ *  @param {boolean} [reload] Read the grid again when a part left (the first load reads it afterwards).
+ *  @returns {Promise<void>} Resolves once they are read and checked. */
+function loadVersions(step, reload = true) {
+  step.versionsRead = readVersions(step).then(() => { if (dropGoneSplit(step) && reload) step.grid.reload(); });
+  return step.versionsRead;
+}
+/** Reads the dataset versions of the project.
+ *  @param {ImagesStep} step
+ *  @returns {Promise<void>} Resolves once they are read (none when they cannot be). */
+async function readVersions(step) {
   try {
     step.versions = (await api('GET', `/projects/${step.projectId}/datasets`)).versions || [];
+    step.versionsKnown = true;
   } catch (err) {
     step.versions = [];   // the gallery works without the parts; step 4 says what is wrong
+    step.versionsKnown = false;   // not read: a part of a version is not left out on a guess
   }
   step.side.redraw();
 }

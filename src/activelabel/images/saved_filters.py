@@ -194,3 +194,29 @@ def remove_view(project_dir: Path, view_id: str) -> dict[str, Any]:
         gone = _find(views, view_id)
         _save(project_dir, next_id, [v for v in views if v["id"] != view_id])
         return gone
+
+
+def rename_tag_in_views(project_dir: Path, tag: str, to: str) -> int:
+    """Follow a renamed tag in the saved filters that use it (#4532); the file is written only when one does.
+
+    Args:
+        project_dir: the project folder.
+        tag: the old name.
+        to: the new name (joined with it when a filter had both).
+
+    Returns:
+        How many saved filters changed.
+    """
+    if tag == to:
+        return 0
+    with _lock:
+        next_id, views = _load(project_dir)
+        changed = 0
+        for view in views:
+            tags = view["filter"].get("tags")
+            if isinstance(tags, list) and tag in tags:
+                view["filter"]["tags"] = list(dict.fromkeys(to if t == tag else t for t in tags))
+                changed += 1
+        if changed:
+            _save(project_dir, next_id, views)
+        return changed
