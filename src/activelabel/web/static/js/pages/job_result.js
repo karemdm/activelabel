@@ -4,7 +4,8 @@
  * show with their translated names, and the parameters as label/value pairs (never raw JSON). */
 import { imagesOf, toolName } from '../integrations/tools.js';
 import { jobFailure } from '../shell/api.js';
-import { resultText } from '../shell/activity_format.js';
+import { resultText, shownStatus } from '../shell/activity_format.js';
+import { metricName } from '../cv/common/names.js';
 import { fmtMetric, num, t, tn, tr } from '../shell/i18n.js';
 import { EXPORT_KIND } from '../cv/datasets/export.js';
 
@@ -70,13 +71,36 @@ export function jobResult(job) {
 }
 
 /**
+ * What a training or a data version of the history gave (#4613): the best value of a finished training and its
+ * epochs, the epochs a paused one kept and where Resume starts (the CL's `ui.activity.kept_epochs`), the images of
+ * each part of a version.
+ * @param {{kind?: string, status: string, params?: object, result?: Record<string, *>}} item An event of the history.
+ * @returns {string} The text ('' for another line, or one with nothing to say).
+ */
+export function savedResult(item) {
+  const r = item.result || {};
+  if (item.kind === 'training' && shownStatus(/** @type {*} */ (item)) === 'paused') {
+    return r.kept != null && r.epochs ? tn('activity.training_kept', r.epochs, { done: num(r.kept), next: num(Math.min(r.kept + 1, r.epochs)) }) : '';
+  }
+  if (item.status !== 'done') return '';
+  if (item.kind === 'training') {
+    const best = r.best != null && r.metric ? t('activity.training_best', { metric: metricName(r.metric), value: fmtMetric(r.best) }) : '';
+    return [best, r.epochs ? tn('tr.est_epochs', r.epochs) : ''].filter(Boolean).join(' · ');
+  }
+  if (item.kind === 'version' && r.parts) return Object.entries(r.parts).map(([part, n]) => `${tr(`ds.part_${part}`, part)} ${num(n)}`).join(' · ');
+  return '';
+}
+
+/**
  * The outcome of a line of the Activity page: the failure in the language of the interface (by its code, else its
- * error), the words of its kind, else its numbers.
+ * error), the words of its kind, else its numbers; a training or a version says what it gave (savedResult).
  * @param {{kind?: string, type?: string, status: string, error?: string, error_code?: string, error_params?: object, params?: object, result?: object}} item The line.
  * @returns {string} The text ('' when there is nothing to say).
  */
 export function lineResult(item) {
   if (item.status === 'failed') return jobFailure(/** @type {*} */ (item)) || '';   // "interrupted" was shown raw (#3559)
+  const saved = savedResult(item);
+  if (saved) return [resultText(/** @type {*} */ (item)), saved].filter(Boolean).join(' · ');   // after "Resumed after a restart"
   return (item.status === 'done' && jobResult({ kind: item.kind || '', params: item.params, result: item.result })) || resultText(/** @type {*} */ (item));
 }
 

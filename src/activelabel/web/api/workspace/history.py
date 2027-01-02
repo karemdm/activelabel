@@ -15,8 +15,9 @@ from activelabel.core.constants import DONE, FAILED, FINISHED
 from activelabel.core.storage import DamagedFile
 from activelabel.datasets.store import DatasetStore
 from activelabel.jobs.jobs import is_internal
+from activelabel.training.catalog.registry import get_model
 from activelabel.training.runs.auto_resume import restart_note
-from activelabel.training.runs.listing import duration_ms
+from activelabel.training.runs.listing import best_value, duration_ms
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core import project_trash
 from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE, OffsetQuery
@@ -252,6 +253,68 @@ def _resumed_duration(run: dict[str, Any]) -> dict[str, float | None]:
     return {"duration": None if ms is None else ms / 1000}
 
 
+def _run_metric(store: RunStore, run: dict[str, Any]) -> str:
+    """The metric a run is selected by: the one its worker named, else its configuration's, else its model's.
+
+    Args:
+        store: The runs of the project.
+        run: The run record.
+
+    Returns:
+        The metric, or "" when unknown (a damaged configuration, a model that left the catalog).
+    """
+    if run.get("selection"):
+        return str(run["selection"])
+    try:
+        config = store.config(run["number"])  # cached while config.yaml does not change
+    except (OSError, ValueError, KeyError):
+        return ""
+    spec = get_model(config.model) if not config.metric else None
+    return config.metric or (spec.default_metric() if spec is not None else "")
+
+
+def _run_result(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
+    """What the Activity says of a training (#4613): its best value and epochs, or what a paused one kept.
+
+    Args:
+        store: The runs of the project.
+        run: The run record.
+
+    Returns:
+        ``{number}`` with, for a finished run, ``best`` and ``metric`` (when it has a best value) and
+        ``epochs`` (the epochs it trained); for a paused one, ``kept`` (the epochs its checkpoint holds)
+        and ``epochs`` (the epochs it plans), as the CL's Activity says what a paused job kept.
+    """
+    result: dict[str, Any] = {"number": run["number"]}
+    epoch, planned, kept = run.get("epoch"), run.get("epochs"), run.get("checkpoint_epoch")
+    if run.get("paused"):
+        if isinstance(kept, int) and isinstance(planned, int) and planned > 0:
+            result.update(kept=kept, epochs=planned)
+        return result
+    if run.get("status") != DONE:
+        return result
+    if isinstance(epoch, int) and epoch > 0:
+        result["epochs"] = epoch
+    value, metric = best_value(run), _run_metric(store, run)
+    if value is not None and metric:
+        result.update(best=value, metric=metric)
+    return result
+
+
+def _version_parts(version: dict[str, Any]) -> dict[str, int]:
+    """The images of each part of a data version (#4613), as the list of versions counts them.
+
+    Args:
+        version: The summary of the version (``DatasetStore.versions``).
+
+    Returns:
+        ``{part: images}`` for the parts that have a count, in the order train, val, test.
+    """
+    stats = version.get("stats") or {}
+    counts = {part: (stats.get(part) or {}).get("images") for part in ("train", "val", "test")}
+    return {part: n for part, n in counts.items() if isinstance(n, int)}
+
+
 def _project_events(
     state: AppState, project: Project, sources: tuple[bool, bool] = (True, True)
 ) -> list[dict[str, Any]]:
@@ -266,6 +329,7 @@ def _project_events(
         The events (a damaged store gives none).
     """
     folder = state.store.dir(project.id)
+    store = RunStore(folder)
     events = []
     try:
         runs = _runs_of(folder) if sources[0] else []
@@ -284,7 +348,7 @@ def _project_events(
                     "training",
                     run.get("finished") or run["created"],
                     RUN_STATUS[run["status"]],
-                    result={"number": number},
+                    result=_run_result(store, run),
                     params=_run_params(run),
                     error=run.get("error", ""),
                     error_code=run.get("error_code", ""),
@@ -303,7 +367,7 @@ def _project_events(
                 "version",
                 version["created"],
                 DONE,
-                result={"version": version["version"]},
+                result={"version": version["version"], "parts": _version_parts(version)},
                 id=f"version-{project.id}-{version['version']}",
             )
         )
