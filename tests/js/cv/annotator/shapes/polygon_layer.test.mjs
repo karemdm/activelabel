@@ -73,3 +73,15 @@ test('#4088: with Brush or Eraser the status line says what a stroke does', () =
   status(s);
   assert.equal(s.status.textContent, 'Erase');
 });
+
+test('#4488: the holes are cut out of the ring around them, not out of an island painted in a hole', () => {
+  const outer = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]];
+  const hole = [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]];
+  const island = [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]];
+  const s = state({ uid: 'u', labels: [{ label: 'cat', polygons: [outer, island], holes: [hole] }] });
+  render(s);
+  const [around, inside] = [...s.layers.labels.querySelectorAll('.shape-poly')];
+  assert.equal(around.getAttribute('clip-path'), 'url(#u-cut-0)');
+  assert.equal(inside.getAttribute('clip-path'), null, 'the island shows whole');
+  assert.equal(s.layers.labels.querySelectorAll('.shape-hole').length, 1);
+});

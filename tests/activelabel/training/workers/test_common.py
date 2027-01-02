@@ -240,3 +240,18 @@ def test_every_checkpoint_records_the_same_model_fields(common):
         "image_size": 224,
         "resize": "letterbox",
     }
+
+
+def _square(a: float, b: float) -> list[list[float]]:
+    """A square ring from ``(a, a)`` to ``(b, b)``."""
+    return [[a, a], [b, a], [b, b], [a, b]]
+
+
+def test_fill_rings_leaves_an_island_painted_in_a_hole(common):
+    """#4488: the training fills the same pixels as ``fill_window`` for a ring inside a hole."""
+    outer, hole, island = (_square(a / 10, b / 10) for a, b in ((1, 9), (3, 7), (4, 6)))
+    mask = common.fill_rings([outer, island], 10, 10, [hole])
+    assert int(mask.sum()) == 52 and mask[4:6, 4:6].all() and not mask[3, 3] and mask[1, 1]
+    beside = [[0.92, 0.92], [0.98, 0.92], [0.98, 0.98], [0.92, 0.98]]
+    # a ring apart from the hole is not an island
+    assert int(common.fill_rings([outer, beside], 10, 10, [hole]).sum()) == 48 + 1

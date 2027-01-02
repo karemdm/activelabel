@@ -69,8 +69,9 @@ def fill_rings(
     Rings use the pixel-edge convention of CVAT and COCO (pixel ``i`` covers ``[i, i + 1]``), so a square with
     edges on 50 and 60 fills 10 x 10 pixels, as pycocotools does (PIL would draw 11 x 11). Each ring is filled
     by the even-odd rule and the rings are joined (a ring inside another is not a hole); the pixels of the
-    ``holes`` (the label's own holes, #1663) are then taken out. Points outside the image are clamped to its
-    border.
+    ``holes`` (the label's own holes, #1663) are then taken out, except from a ring whose pixels all lie in
+    one hole: an island painted in it (#4488), left filled as the annotator draws it. Points outside the image
+    are clamped to its border.
 
     Args:
         rings: Rings of relative ``[x, y]`` points (``None``, empty and rings under 3 points fill nothing).
@@ -81,10 +82,18 @@ def fill_rings(
     Returns:
         The boolean array.
     """
-    mask = _fill(rings, width, height)
-    if holes:
-        mask &= ~_fill(holes, width, height)
-    return mask
+    cut = [_fill([r], width, height) for r in holes or [] if len(r) >= 3]
+    if not cut:
+        return _fill(rings, width, height)
+    mask = numpy.zeros((height, width), dtype=bool)
+    islands = numpy.zeros((height, width), dtype=bool)
+    for ring in rings or []:
+        part = _fill([ring], width, height)
+        if part.any() and any(not (part & ~hole).any() for hole in cut):
+            islands |= part
+        else:
+            mask |= part
+    return (mask & ~numpy.logical_or.reduce(cut)) | islands
 
 
 def _fill(rings: list[list[list[float]]] | None, width: int, height: int) -> Any:
