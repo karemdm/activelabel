@@ -24,7 +24,14 @@ from activelabel.datasets.left_out import with_split_left_out
 from activelabel.datasets.options import PARTS, summary_options
 from activelabel.datasets.plan import Plan
 from activelabel.datasets.size_stats import size_stats
-from activelabel.datasets.stale import FRESH, stale_images, version_ids, versions_stale
+from activelabel.datasets.stale import (
+    FRESH,
+    LEFT_OUT,
+    left_out_now,
+    stale_images,
+    version_ids,
+    versions_stale,
+)
 from activelabel.datasets.stale_background import forget_saved as forget_counts
 from activelabel.datasets.stale_background import stale_now
 from activelabel.datasets.version_digest import forget_digest, read_digest
@@ -357,6 +364,7 @@ class DatasetStore:
                 "fingerprint": plan.fingerprint(),
                 "excluded_at_creation": _excluded_now(self.project_dir),
             }
+            data[LEFT_OUT] = left_out_now(self.project_dir, data)  # not stale when made (#4494)
             write_json(self._file(number), data, indent=None)  # one label per box: compact (#3274)
             keep_number(self.dir, number)
         return _summary(data, self._manifest_ids(), dict(FRESH))

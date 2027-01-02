@@ -37,6 +37,7 @@ from activelabel.labels.provenance import person_boxes_win
 from activelabel.labels.tasks import Task
 
 FRESH = {"changed_images": 0, "added": 0, "removed": 0, "excluded": 0, "restored": 0, "outside": 0}
+LEFT_OUT = "left_out_at_creation"  # the images a version left out when made, with their labels' hash (#4494)
 MAX_PROJECTS = 8  # projects whose current label hashes are kept (the least recently used leaves first)
 
 Stamp = tuple[int, int] | None
@@ -52,6 +53,9 @@ class Frozen:
         ids: every image of the version (parts and folds).
         hashes: image id -> hash of its frozen labels (images without labels left out).
         excluded_at_creation: images that were excluded when the version was made.
+        left_out_at_creation: image id -> hash of its usable labels, for the active images with labels the
+            split left out by its own rules (the safety gap of a cut video, a task not chosen, a label
+            accepted in a batch): they count as ``outside`` only once their labels change (#4494).
     """
 
     type: str
@@ -59,6 +63,7 @@ class Frozen:
     ids: frozenset[str]
     hashes: dict[str, bytes]
     excluded_at_creation: tuple[str, ...]
+    left_out_at_creation: dict[str, bytes] = field(default_factory=dict)
 
 
 @dataclass
@@ -118,6 +123,7 @@ def _frozen_in(path: Path) -> Frozen | None:
         ids=frozenset(version_ids(data)),
         hashes=found.hashes,
         excluded_at_creation=tuple(data.get("excluded_at_creation") or []),
+        left_out_at_creation={i: bytes.fromhex(h) for i, h in (data.get(LEFT_OUT) or {}).items()},
     )
 
 
@@ -237,10 +243,7 @@ def _changes(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) ->
     points = _expected_points(frozen, labels, ids)
     hashes = state.hashes.setdefault((frozen.type, points), {})
     for image_id in ids - state.drawing:  # an image in progress counts once it is complete (#3671)
-        after = hashes.get(image_id)
-        if after is None:
-            good = usable_items(task, _people(labels, image_id), points)
-            after = hashes[image_id] = label_hash([lb.as_dict() for lb in good])
+        after = _hash_now(hashes, task, labels, image_id, points)
         before = frozen.hashes.get(image_id, b"")
         if before != after:
             found[image_id] = "added" if not before else "removed" if not after else "changed_images"
@@ -248,11 +251,34 @@ def _changes(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) ->
     return found
 
 
+def _hash_now(
+    hashes: dict[str, bytes], task: Task, labels: dict[str, list[Label]], image_id: str, points: int | None
+) -> bytes:
+    """The hash of the usable labels of an image now, kept in ``hashes`` for the next count.
+
+    Args:
+        hashes: image id -> hash, for this task and number of points (updated).
+        task: the task of the version.
+        labels: image id -> labels now.
+        image_id: the image.
+        points: the points a pose must have.
+
+    Returns:
+        The hash (empty when the image has no usable label).
+    """
+    found = hashes.get(image_id)
+    if found is None:
+        good = usable_items(task, _people(labels, image_id), points)
+        found = hashes[image_id] = label_hash([lb.as_dict() for lb in good])
+    return found
+
+
 def _outside(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) -> list[str]:
     """The active images with usable labels now that the version does not have (#2944).
 
     These are images imported after the version, or left out of it for having no labels and annotated since.
-    An image excluded when the version was made counts as ``restored`` instead.
+    An image excluded when the version was made counts as ``restored`` instead, and one the split left out
+    by its own rules counts only once its labels change (#4494).
 
     Args:
         frozen: what the version froze.
@@ -265,6 +291,8 @@ def _outside(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) ->
     task = Task(frozen.type)
     points = _expected_points(frozen, labels, {i for i in frozen.ids if state.status.get(i) == ACTIVE})
     skipped = frozen.ids.union(frozen.excluded_at_creation)
+    hashes = state.hashes.setdefault((frozen.type, points), {})
+    left = frozen.left_out_at_creation
     return [
         image_id
         for image_id in labels
@@ -272,8 +300,34 @@ def _outside(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) ->
         and image_id not in skipped
         and image_id not in state.drawing  # not complete yet: the split leaves it out (#3671)
         and not has_pending(labels[image_id])  # a suggestion waiting for review is not ground truth yet
-        and usable_items(task, _people(labels, image_id), points)
+        and (after := _hash_now(hashes, task, labels, image_id, points))
+        and left.get(image_id) != after
     ]
+
+
+def left_out_now(project_dir: Path, data: dict[str, Any]) -> dict[str, str]:
+    """The active images with usable labels that a new version leaves out, with the hash of their labels.
+
+    Stored in the version (``left_out_at_creation``) so that a version is not stale when it is made (#4494).
+
+    Args:
+        project_dir: the project's folder.
+        data: the new version (``type``, ``keypoints``, ``parts``, ``folds``, ``excluded_at_creation``).
+
+    Returns:
+        Image id -> hex hash of its usable labels now.
+    """
+    frozen = Frozen(
+        type=data["type"],
+        points=len((data.get("keypoints") or {}).get("names") or []) or None,
+        ids=frozenset(version_ids(data)),
+        hashes={},
+        excluded_at_creation=tuple(data.get("excluded_at_creation") or []),
+    )
+    state, labels = _current(project_dir)
+    points = _expected_points(frozen, labels, {i for i in frozen.ids if state.status.get(i) == ACTIVE})
+    hashes = state.hashes.setdefault((frozen.type, points), {})
+    return {i: hashes[i].hex() for i in _outside(frozen, state, labels)}
 
 
 def stale_images(project_dir: Path, path: Path) -> dict[str, str] | None:

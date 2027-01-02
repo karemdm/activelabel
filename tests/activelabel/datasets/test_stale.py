@@ -1,7 +1,7 @@
 """The ``stale`` counts of the dataset versions, kept between requests (#1953)."""
 
 import pytest
-from dataset_cases import balanced, build, build_with, plan
+from dataset_cases import balanced, build, build_with, plan, video_case
 
 from activelabel.core import storage
 from activelabel.datasets import stale
@@ -133,3 +133,20 @@ def test_4495_a_version_with_filled_boxes_is_fresh_when_made(tmp_path):
     store = DatasetStore(pdir)
     store.create(plan(pdir, project))
     assert stale.stale_images(pdir, store._file(1)) == {}
+
+
+@pytest.mark.parametrize("videos", ["auto", "whole"])
+def test_4494_a_new_version_is_fresh_and_a_frame_it_left_out_counts_once_edited(tmp_path, videos):
+    pdir, project = video_case(tmp_path, tasks=None)
+    store = DatasetStore(pdir)
+    made = plan(pdir, project, videos=videos)
+    assert store.create(made)["stale"] == stale.FRESH
+    assert stale.stale_images(pdir, store._file(1)) == {}
+    left = sorted(store.read(1)["left_out_at_creation"])
+    placed = {i for ids in made.parts.values() for i in ids}
+    assert bool(left) is (videos == "auto") and not set(left) & placed  # the safety gap of the cut video
+    edited = left[0] if left else sorted(placed)[0]
+    annotations = load_annotations(pdir)
+    annotations.images[edited] = [Label("rare", bbox=[0, 0, 1, 1])]
+    save_annotations(pdir, annotations)
+    assert stale.stale_images(pdir, store._file(1)) == {edited: "outside" if left else "changed_images"}
