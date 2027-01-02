@@ -553,10 +553,13 @@ def test_a_disabled_button_of_the_curation_toolbar_is_outlined_not_a_grey_block(
     assert selector in CSS
 
 
-def test_the_label_check_name_wraps_inside_its_cell():
-    """At 1024 px the nowrap table cell let the file name run over the label column."""
+def test_the_label_check_name_stays_inside_its_cell_on_one_line():
+    """At 1024 px the nowrap table cell let the file name run over the label column, and a broken name read
+    "train_00023." over "jpg" (#4578): it is one line cut with an ellipsis, in a cell that may shrink."""
     rule = re.search(r"^\.lcs-name \{[^}]*\}", CSS, re.M).group(0)
-    assert "white-space: normal" in rule and "overflow-wrap: break-word" in rule
+    assert "min-width: 0" in rule and "max-width" in rule
+    name = re.search(r"^\.lcs-file \{[^}]*\}", CSS, re.M).group(0)
+    assert "text-overflow: ellipsis" in name and "white-space: nowrap" in name
 
 
 def test_the_runs_table_columns_shrink_on_a_laptop():

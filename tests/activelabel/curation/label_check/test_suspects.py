@@ -88,6 +88,8 @@ def test_the_list_starts_from_the_lowest_score_that_keeps_one_page():
     assert chosen["min_score"] == 0.0 and chosen["total"] == 1000
     assert suspects.first_level({level: 999 for level in suspects.LEVELS}) == suspects.LEVELS[-1]
     assert suspects.first_level({}) == 0.0
+    only_pairs = {0.0: 80, **dict.fromkeys(suspects.LEVELS[1:], 0)}  # no score: only "All" lists them (#4578)
+    assert suspects.first_level(only_pairs) == 0.0
 
 
 def test_a_near_duplicate_pair_with_different_classes_is_listed_until_the_classes_agree():
@@ -104,7 +106,8 @@ def test_a_near_duplicate_pair_with_different_classes_is_listed_until_the_classe
     assert suspects.conflict_rows({"b": "x"}, labels, kept=[]) == []  # the other image left the project
 
 
-def test_the_pairs_come_first_at_every_level_and_join_the_row_of_the_check():
+def test_the_pairs_come_first_in_every_row_and_stay_out_of_the_levels_of_a_score():
+    """#4578: "≥ 95% (4)" listed four pairs without a score; a level counts only the rows that reach it."""
     found = suspects.open_rows(
         {"a": {"mistakenness": 0.9, "suggested": "dog", "confidence": 0.8}, "z": {"mistakenness": 0.7}},
         {"a": ["cat"], "b": ["dog"], "z": ["cat"]},
@@ -114,7 +117,10 @@ def test_the_pairs_come_first_at_every_level_and_join_the_row_of_the_check():
     rows = suspects.merged(found, pairs)
     assert [r["id"] for r in rows] == ["b", "a", "z"]
     assert rows[1]["reasons"] == ["score", "duplicate"] and rows[1]["pair"] == "b" and rows[1]["score"] == 0.9
-    page = suspects.page_of(rows, {"a": "a.jpg", "b": "b.jpg"}, None, 0, 50, 0.95)
-    assert [r["id"] for r in page["items"]] == ["b"] and page["items"][0]["pair_name"] == "a.jpg"
-    assert dict((level, n) for level, n in page["levels"])[0.95] == 1
+    page = suspects.page_of(rows, {"a": "a.jpg", "b": "b.jpg"}, None, 0, 50, 0.0)
+    assert [r["id"] for r in page["items"]] == ["b", "a", "z"] and page["items"][0]["pair_name"] == "a.jpg"
+    levels = dict((level, n) for level, n in page["levels"])
+    assert (levels[0.0], levels[0.9], levels[0.95]) == (3, 1, 0)
+    high = suspects.page_of(rows, {"a": "a.jpg", "b": "b.jpg"}, None, 0, 50, 0.9)
+    assert [r["id"] for r in high["items"]] == ["a"]  # a has a score; the pair b has none
     assert not suspects.acceptable(rows[0])  # a pair is decided one by one, never by Accept all

@@ -9,7 +9,6 @@
  * the suggestions of the list shown the model is sure enough of (`accept_confidence`, 50%), and one Undo takes them
  * back; the weaker ones are accepted one by one. Each row says what besides its suspicion put it on the list (its `reasons`). */
 import { ANNOTATOR_TYPES, annotatorPath, placeOf } from '../annotator/annotator_queue.js';
-import { breakableName } from '../common/names.js';
 import { api } from '../../shell/api.js';
 import { classPicker } from '../../shell/class_picker.js';
 import { dataTable } from '../../shell/data_table.js';
@@ -364,7 +363,7 @@ function columns(s) {
   return [
     { key: 'image', label: t('lcs.image'), cell: (row) => el('span', { class: 'lcs-image' },
       el('img', { src: `/api/projects/${s.projectId}/images/${row.id}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' }),
-      el('span', { class: 'lcs-name' }, ...breakableName(row.name), pairNote(s.projectId, row))) },
+      el('span', { class: 'lcs-name' }, el('span', { class: 'lcs-file', title: row.name, translate: 'no' }, row.name), pairNote(s.projectId, row))) },   // one line, cut with … and whole in its tip, as the Continuous Learning (.cur-row-name, #4578)
     { key: 'labels', label: t('lcs.label'), cell: (row) => labelsText(row.labels) },
     { key: 'suggested', label: t('lcs.suggested'), cell: suggestionCell },
     { key: 'reason', label: t('lcs.reason'), cell: (row) => el('span', { class: 'lcs-why' }, reasonText(row)) },

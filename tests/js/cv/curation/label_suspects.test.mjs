@@ -233,13 +233,14 @@ test('#2998 part 1: the row buttons say which image they act on, and none of the
   assert.equal(list.node.querySelector('.lcs-actions .primary'), null);
 });
 
-test('a long name breaks after its separators, not inside the number that tells it apart', async () => {
+test('#4578: a long name stays on one line, whole in its tip', async () => {
   serve(() => page([{ ...rows[1], name: 'petunia/train_00651.jpg' }]));
   const list = suspectsList({ projectId: 3, task: () => 'classification', classification: () => true });
   await list.load();
-  const name = list.node.querySelector('.lcs-name');
+  const name = list.node.querySelector('.lcs-name .lcs-file');
   assert.equal(name.textContent, 'petunia/train_00651.jpg');
-  assert.equal(name.querySelectorAll('wbr').length, 3);
+  assert.equal(name.title, 'petunia/train_00651.jpg');
+  assert.equal(name.querySelectorAll('wbr').length, 0, 'no break inside the name');
 });
 
 test('Keep shows Undo; "Kept (N)" lists the kept labels, each with Back to the list, and the last one goes back to the suspects', async () => {

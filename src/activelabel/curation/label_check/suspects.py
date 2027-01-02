@@ -10,7 +10,8 @@ back on the list.
 Without a model, the analysis of the images finds pairs that are almost the same picture with different
 reviewed classes (``label_conflicts`` in ``curation.json``, #3633): both images of such a pair are on the
 list, each with the class of the other as its suggestion, until their classes agree or one is kept. These
-rows have no score (``None``): every level of the list keeps them, and they come first.
+rows have no score (``None``): they come first and only the level that shows every row keeps them, so a level
+"≥ 95%" counts only rows whose score reaches 95% (#4578).
 """
 
 from __future__ import annotations
@@ -41,16 +42,18 @@ DUPLICATE = "duplicate"
 
 
 def reaches(row: Mapping[str, Any], level: float) -> bool:
-    """Whether a row is kept from a lowest score: a row without a score (a near-duplicate pair) always is.
+    """Whether a row is kept from a lowest score: a row without a score (a pair) only from 0 (#4578).
 
     Args:
         row: A row of :func:`open_rows`.
         level: The lowest score.
 
     Returns:
-        True when the row has no score or its score reaches the level.
+        True when the score reaches the level, or the level is 0 (every row).
     """
-    return row["score"] is None or float(row["score"]) >= level
+    if level <= 0:
+        return True
+    return row["score"] is not None and float(row["score"]) >= level
 
 
 def reasons(row: dict[str, Any]) -> list[str]:
@@ -251,9 +254,12 @@ def first_level(counts: Mapping[float, int]) -> float:
         counts: Each level of :data:`LEVELS` to how many rows reach it.
 
     Returns:
-        The lowest level with at most :data:`PAGE_SIZE` rows, or the highest level when every one has more.
+        The lowest level with at most :data:`PAGE_SIZE` rows and at least one (rows without a score are only
+        in the first level, #4578), the first level when only it has rows, or the highest level when every
+        one has more.
     """
-    return next((level for level in LEVELS if counts.get(level, 0) <= PAGE_SIZE), LEVELS[-1])
+    fits = [level for level in LEVELS if counts.get(level, 0) <= PAGE_SIZE]
+    return next((level for level in fits if counts.get(level, 0)), LEVELS[0] if fits else LEVELS[-1])
 
 
 def page_of(
