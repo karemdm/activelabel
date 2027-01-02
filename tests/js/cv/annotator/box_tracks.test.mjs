@@ -32,10 +32,21 @@ test('#4362: a box gets or loses its track, and a confirmed box loses its mark (
 test('#4362: the tracks a box can take join those of the video and those on screen, and a new one takes the next number', () => {
   const known = [{ track: 4, label: 'dog', keyframes: [0], filled: 0 }, { track: 1, label: 'cat', keyframes: [0, 9], filled: 3 }];
   const labels = [{ label: 'bird', track: 9 }, { label: 'cat', track: 1 }, { label: 'cat' }];
-  assert.deepEqual(tracks.trackChoices(known, labels), [{ track: 1, label: 'cat' }, { track: 4, label: 'dog' }, { track: 9, label: 'bird' }]);
+  assert.deepEqual(tracks.trackChoices(known, labels, 1), [{ track: 1, label: 'cat' }], 'its own track');
+  assert.deepEqual(tracks.trackChoices(known, [...labels, { label: 'dog', track: 11 }], 0), [{ track: 9, label: 'bird' }], 'a track on screen, not saved yet, of another class is left out');
   assert.equal(tracks.newTrack(5, labels), 10, 'after the tracks on screen, not saved yet');
   assert.equal(tracks.newTrack(12, labels), 12);
   assert.equal(tracks.newTrack(1, []), 1);
+});
+
+test('#4493: a box is offered only the tracks of its class that no other box of the frame holds', () => {
+  const known = [{ track: 1, label: 'car', keyframes: [0, 10], filled: 0 }, { track: 2, label: 'ball', keyframes: [0], filled: 0 },
+    { track: 3, label: 'ball', keyframes: [5], filled: 0 }];
+  const labels = [{ label: 'car', track: 1 }, { label: 'ball', track: 2 }, { label: 'ball' }];
+  assert.deepEqual(tracks.trackChoices(known, labels, 2), [{ track: 3, label: 'ball' }], 'not the car track, not the ball track held here');
+  assert.deepEqual(tracks.trackChoices(known, labels, 1), [{ track: 2, label: 'ball' }, { track: 3, label: 'ball' }], 'the box keeps its own track');
+  assert.deepEqual(tracks.trackChoices(known, [{ label: 'dog', track: 1 }], 0), [{ track: 1, label: 'car' }], 'a box renamed keeps the track it holds');
+  assert.deepEqual(tracks.trackChoices(known, [], 0), [], 'no box selected');
 });
 
 test('#4362: the keyframes of a track on the ruler follow the box on screen before it is saved', () => {
