@@ -106,7 +106,9 @@ def _time(text: Any) -> datetime | None:
 def duration_ms(run: dict[str, Any], at: datetime | None = None) -> int | None:
     """How long a run trained, as the table shows it (the install of the environment does not count).
 
-    A resumed run adds the time it trained before it stopped (``trained_before_ms``, set by the resume).
+    A resumed run adds the time it trained before it stopped (``trained_before_ms``, set by the resume). A
+    resume that stopped before it trained again (canceled in the queue, or its install failed) has no start
+    of its own: it keeps what it trained before, once (#4525).
 
     Args:
         run: The run.
@@ -118,7 +120,11 @@ def duration_ms(run: dict[str, Any], at: datetime | None = None) -> int | None:
     """
     start = _time(run.get("started"))
     end = _time(run.get("finished")) or at
-    if start is None or end is None or run.get("phase") == "environment" or run.get("status") == QUEUED:
+    if run.get("phase") == "environment" or run.get("status") == QUEUED:
+        return None
+    if start is None and end is not None:
+        return int(run.get("trained_before_ms") or 0) or None
+    if start is None or end is None:
         return None
     if (start.tzinfo is None) != (end.tzinfo is None):
         return None

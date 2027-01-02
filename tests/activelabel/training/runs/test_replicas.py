@@ -66,7 +66,21 @@ def test_summarize_drops_a_seed_part_missing_in_one_fold_and_handles_no_result()
     entries = [_entry(1, 1), _entry(2, 1)]
     out = summarize(entries, {"c1": {"val": {"accuracy": 0.8}}, "c2": {"test": {"accuracy": 0.6}}})
     assert out["val"] == {} and out["test"] == {}
-    assert summarize(entries, {"c1": None, "c2": None}) == {"seeds": [], "val": {}, "test": {}}
+    assert summarize(entries, {"c1": None, "c2": None}) == {
+        "seeds": [],
+        "incomplete": [],
+        "val": {},
+        "test": {},
+    }
+
+
+def test_a_seed_that_lost_a_fold_is_left_out_of_the_mean():
+    """#4525: every seed's value averages the same folds."""
+    entries = [_entry(1, 1), _entry(2, 1), _entry(3, 2), _entry(4, 2), _entry(5, 3), _entry(6, 3)]
+    results = {f"c{i}": {"val": {"accuracy": 0.1 * i}} for i in (1, 2, 3, 5, 6)}  # seed 2 lost its fold c4
+    out = summarize(entries, results)
+    assert out["seeds"] == [1, 3] and out["incomplete"] == [2]
+    assert out["val"]["accuracy"]["values"] == pytest.approx([0.15, 0.55])
 
 
 def test_summarize_leaves_out_the_count_of_test_images():

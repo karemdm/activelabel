@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import builtins
 import math
+import os
 import shutil
 import threading
 from pathlib import Path
@@ -43,6 +44,19 @@ EXPORT_FILES = {"onnx": "model.onnx", "torchscript": "model.torchscript"}
 WEIGHTS = "best.pt"
 
 _lock_for = folder_lock_registry()
+
+
+def share_file(source: Path, target: Path) -> None:
+    """Give a file a second name (a hard link), or a copy where the disk has no links.
+
+    Args:
+        source: the file.
+        target: its new name, not existing yet.
+    """
+    try:
+        os.link(source, target)
+    except OSError:
+        shutil.copy2(source, target)
 
 
 class ModelNotFound(RecordNotFound):
@@ -392,10 +406,13 @@ class ModelStore:
                 "exports": {},
                 **suggested_thresholds(results),
             }
-            (run_dir / WEIGHTS).replace(folder / WEIGHTS)
+            # the weights are in the model's folder before its card, and leave the run only after it (#4525):
+            # a stop in between leaves a folder no card names, or the weights twice, never a card without them
+            share_file(run_dir / WEIGHTS, folder / WEIGHTS)
             if (run_dir / ENVIRONMENT_FILE).exists():  # runs before #888 have none
                 shutil.copy2(run_dir / ENVIRONMENT_FILE, folder / ENVIRONMENT_FILE)
             write_json(folder / "model.json", card)
+            (run_dir / WEIGHTS).unlink(missing_ok=True)
             self._first_is_current(number)
         (run_dir / CHECKPOINT).unlink(missing_ok=True)
         return self.get(number)

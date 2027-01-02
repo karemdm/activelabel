@@ -835,3 +835,25 @@ def test_a_grid_run_cannot_be_paused(setup):
     with pytest.raises(RunConflict) as caught:
         runner.pause(1, folds)
     assert caught.value.code == "run_not_pausable"
+
+
+def test_the_end_of_a_job_never_forgets_the_job_a_resume_queued_meanwhile(setup):
+    """#4525: the old job's cleanup runs after its status was written; a resume in between keeps its job."""
+    _, _, runner = setup
+    runner._job_ids[(1, 5)] = "new"
+    runner._forget_job((1, 5), "old")
+    assert runner._job_ids[(1, 5)] == "new"
+    runner._forget_job((1, 5), "new")
+    assert (1, 5) not in runner._job_ids
+
+
+def test_a_run_stopped_while_installing_its_environment_did_not_train(setup):
+    """#4525: the install before the training is not in its duration, even when it fails."""
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state)
+    store.update(n, status="running", started=now(), phase="environment")
+    assert set(runner._end_times(store, n)) == {"finished", "started"}
+    assert runner._end_times(store, n)["started"] is None
+    store.update(n, phase="training")
+    assert set(runner._end_times(store, n)) == {"finished"}

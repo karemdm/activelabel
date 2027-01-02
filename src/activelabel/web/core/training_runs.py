@@ -104,8 +104,8 @@ def with_queue_place(run: dict[str, Any], places: dict[int, int]) -> dict[str, A
 def leak_alerts(project_dir: Path, version: int) -> list[dict[str, Any]]:
     """The alert that a version's test part shares near-identical images with other parts (#2818).
 
-    The version's leak report is the one it shows now: a version made before the curation is checked again
-    once the curation measured its images.
+    The version's leak report is the last one saved: reading the trainings never starts a check (#4525); the
+    screen of the data split versions does, once the curation measured more images.
 
     Args:
         project_dir: Folder of the project.
@@ -115,7 +115,7 @@ def leak_alerts(project_dir: Path, version: int) -> list[dict[str, Any]]:
         ``[{code: "test_leaks", params: {pairs, version}}]`` when some pair has an image in the test part,
         else an empty list.
     """
-    report = DatasetStore(project_dir).leaks(version) or {}
+    report = DatasetStore(project_dir).leaks(version, recheck=False) or {}
     pairs = sum(x["pairs"] for x in report.get("by_parts") or [] if "test" in x["parts"])
     return [{"code": "test_leaks", "params": {"pairs": pairs, "version": version}}] if pairs else []
 

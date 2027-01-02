@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import FAILED, QUEUED, RUNNING
-from activelabel.core.storage import now
+from activelabel.core.storage import RUN_LOG_FILE, now
 from activelabel.datasets.store import DatasetStore
 from activelabel.jobs.jobs import Job
 from activelabel.preannotate import resume as preannotate_resume
@@ -27,6 +29,30 @@ LOG = logging.getLogger(__name__)
 Restorer = Callable[[dict[str, Any]], None]
 
 RESTART_CODE = "server_restarted"  # error_code of a job a restart of the server interrupted
+
+
+def last_written(folder: Path) -> str:
+    """The time a run last wrote its status or its log: when a stop of the server cut it (#4525).
+
+    The same rule as ``written_at`` of the Continuous Learning app (``core/restart.py``): a run cut by a
+    server that stayed down for days did not train for those days.
+
+    Args:
+        folder: the run's folder.
+
+    Returns:
+        UTC time in ISO 8601, to the second, as :func:`~activelabel.core.storage.now` writes it; now when
+        neither file can be read.
+    """
+    times = []
+    for name in ("run.json", RUN_LOG_FILE):
+        try:
+            times.append((folder / name).stat().st_mtime)
+        except OSError:
+            continue
+    if not times:
+        return now()
+    return datetime.fromtimestamp(max(times), UTC).isoformat(timespec="seconds")
 
 
 def _interrupted_child(child: dict[str, Any], finished: str) -> dict[str, Any]:
@@ -221,14 +247,15 @@ class Recovery(ProcessRunner):
         number = run["number"]
         if run["status"] == RUNNING:
             fields: dict[str, Any] = {}
+            cut = last_written(store.path(number))  # not the time of the restart: downtime is not training
             if run.get("children"):  # a composite run: its unfinished children were interrupted too
-                fields["children"] = [_interrupted_child(c, now()) for c in run["children"]]
+                fields["children"] = [_interrupted_child(c, cut) for c in run["children"]]
             store.update(
                 number,
                 status=FAILED,
                 error="interrupted",
                 error_code=RESTART_CODE,
-                finished=now(),
+                finished=cut,
                 phase="",
                 current=None,
                 queue_position=None,

@@ -257,13 +257,16 @@ def wait_for_checks(timeout: float | None = None) -> bool:
     return _WORKER.wait(timeout)
 
 
-def current_leaks(project_dir: Path, path: Path, frozen: Any) -> tuple[dict[str, Any] | None, bool]:
+def current_leaks(
+    project_dir: Path, path: Path, frozen: Any, ask: bool = True
+) -> tuple[dict[str, Any] | None, bool]:
     """The leak report a version shows now, at once, and whether a new check of it is on its way.
 
     Args:
         project_dir: folder of the project.
         path: the version file.
         frozen: the report the version was saved with.
+        ask: whether a report out of date queues a check; False only reads (the list of trainings, #4525).
 
     Returns:
         ``(report, checking)``: the last saved report (the frozen one before the first check; shared: copy
@@ -274,7 +277,7 @@ def current_leaks(project_dir: Path, path: Path, frozen: Any) -> tuple[dict[str,
         return frozen, False
     saved = cached_read(saved_path(path), _read_saved)
     report = saved["report"] if saved else frozen
-    if saved and saved["stamps"] == _stamps(project_dir, path):
+    if not ask or (saved and saved["stamps"] == _stamps(project_dir, path)):
         return report, False
     _WORKER.ask(project_dir, path)
     return report, True
