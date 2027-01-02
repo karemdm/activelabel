@@ -18,6 +18,7 @@ import { taskOpening } from './task_open.js';
 import { clearOnPageEscape, drawSelection, refreshDataSteps } from './gallery_selection.js';
 import { drawFilter, filterFromUrl, filterToUrl, searchFromUrl, searchToUrl, setFilter } from './task_filter.js';
 import { galleryFromSearch, galleryToUrl, splitKey, splitOf, withoutGallery } from './gallery_address.js';
+import { readImages } from './id_lists.js';
 import { knownClasses, sayDropped, splitExists } from './gallery_stale.js';
 import { savedFilters } from './saved_filters.js';
 import { api, errorParams } from '../../shell/api.js';
@@ -387,6 +388,21 @@ function showFiltered(step, filters) {
   step.grid.reload();
 }
 
+/** Counts the images of a list read from the address (a link or a search) that the gallery still finds: the chip then
+ *  shows that count and how many of the list are gone (#4590). A failed count leaves the count of the list.
+ *  @param {ImagesStep} step
+ *  @returns {Promise<void>} Resolves once counted. */
+async function countFound(step) {
+  const ids = step.filter.ids;
+  let found;
+  try {
+    found = await readImages(step.projectId, new URLSearchParams({ status: 'active', offset: '0', limit: '1', ids_only: 'true' }), ids.list);
+  } catch { return; }
+  if (step.filter.ids !== ids) return;   // another filter came meanwhile
+  ids.found = Number(found.total) || 0;
+  drawFilter(step);
+}
+
 /** what the project page calls on the panel, and the ways other steps send the person here
  *  @param {ImagesStep} step */
 function wirePanel(step) {  /* a project without images opens on its tasks, where images are added (unless the person chose a tab before) */
@@ -399,7 +415,7 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     const asked = filterFromUrl(window.location.search);   // a reload or a link keeps the gallery filtered by a task and job
     if (asked) setFilter(step, asked.task, asked.job, { load: false });
     const searched = searchFromUrl(window.location.search);   // ... or by the images of a search by text or of a link (#3984)
-    if (searched) { step.filter = { task: null, job: null, dataset: null, ids: { list: searched.list, model: null, text: '', search: searched.text, evaluation: false } }; drawFilter(step); }
+    if (searched) { step.filter = { task: null, job: null, dataset: null, ids: { list: searched.list, model: null, text: '', search: searched.text, evaluation: false, found: null } }; drawFilter(step); countFound(step); }
     const shown = galleryFromSearch(window.location.search);   // ... and by the side filters, the order and the page (#1870)
     if (shown.split && !step.filter.dataset) { step.filter = { ...step.filter, dataset: shown.split }; drawFilter(step); }   // ... and by the part of a dataset version (#4394)
     step.side.restore(withKnownClasses(step, step.askedFilters ? { ...shown.filters, ...step.askedFilters } : shown.filters));
