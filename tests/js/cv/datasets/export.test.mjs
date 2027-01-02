@@ -9,12 +9,12 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const { CAPABILITIES, TASKS } = await import('../../helpers/capabilities.mjs');
-const { downloadFinished, exportFormats, exportRow, exportUrl, formatName } = await import('../../../../src/activelabel/web/static/js/cv/datasets/export.js');
+const { busyFormats, downloadFinished, exportFormats, exportRow, exportUrl, formatName, markExporting } = await import('../../../../src/activelabel/web/static/js/cv/datasets/export.js');
 
 setMessages({
   'ds.export': 'Export', 'ds.export_aria': 'Export version {n} as {format}', 'ds.exporting': 'Preparing {format} of v{n}', 'ds.exporting_labels': 'Preparing {format} of v{n}, annotations only', 'ds.export_labels': 'Annotations only', 'ds.export_labels_help': 'help',
   'error.export_images_missing': '{count} images are gone.', 'ds.fmt_class_folders': 'Class folders',
-  'ds.fmt_mot': 'MOT', 'ds.fmt_cvat_video': 'CVAT for video 1.1', 'ds.export_mot_help': 'mot help', 'ds.export_cvat_video_help': 'cvat help',
+  'ds.fmt_mot': 'MOT', 'ds.fmt_cvat_video': 'CVAT for video 1.1', 'ds.export_mot_help': 'mot help', 'ds.export_cvat_video_help': 'cvat help', 'ds.export_queued': 'queued',
 }, 'en');
 
 test('a classification export is named by its class folders, not YOLO (#1771)', () => {
@@ -155,4 +155,26 @@ test('a detection version with frames of a video offers MOT and CVAT for video 1
     globalThis.fetch = real;
   }
   assert.deepEqual(asked, [['/api/projects/5/datasets/3/export', JSON.stringify({ format: 'cvat_video' })]]);
+});
+
+test('#4570: the button of a format with an export queued or running is off and says so, until the job ends', () => {
+  const job = (status, number = 4, format = 'coco') => ({ id: 1, kind: 'dataset_export', status, params: { number, format } });
+  assert.deepEqual([...busyFormats([job('queued'), job('running', 4, 'yolo'), job('done', 4, 'mot'), job('queued', 5, 'csv')], 4)].sort(), ['coco', 'yolo']);
+  const v = { version: 4, type: 'detection', export_formats: CAPABILITIES.detection.export_formats, track_formats: ['mot'] };
+  const row = exportRow({ projectId: 1, ctx: { jobs: [job('queued')] } }, v);
+  const coco = row.querySelector('[data-format="coco"]');
+  const mot = row.querySelector('[data-format="mot"]');
+  assert.equal(coco.disabled, true);
+  assert.equal(coco.title, 'queued');
+  assert.equal(row.querySelector('[data-format="yolo"]').disabled, false);
+  markExporting(row, [job('done'), job('running', 4, 'mot')]);
+  assert.equal(coco.disabled, false);
+  assert.equal(coco.hasAttribute('title'), false);
+  assert.equal(mot.disabled, true);
+  markExporting(row, []);
+  assert.equal(mot.disabled, false);
+  assert.equal(mot.title, 'mot help', 'the help of the format comes back');
+  const incomplete = exportRow({ projectId: 1 }, { ...v, incomplete: true });
+  markExporting(incomplete, []);
+  assert.equal(incomplete.querySelector('[data-format="coco"]').disabled, true, 'an incomplete version stays off');
 });

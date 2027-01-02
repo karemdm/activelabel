@@ -1842,6 +1842,7 @@
   "ds.train_short": "Treinar",
   "ds.export": "Exportar versão",
   "ds.export_help": "Baixa as imagens e as anotações desta versão, divididas como na versão, para outras ferramentas. CSV: as imagens e um manifesto com a parte e o valor de cada alvo. MOT e CVAT for video 1.1: os frames de cada vídeo com os tracks deles.",
+  "ds.export_queued": "Uma exportação neste formato já está na fila ou em andamento.",
   "ds.export_aria": "Exportar a versão {n} em {format}",
   "ds.exporting": "Exportando a v{n} em {format}: o download começa quando o processo terminar.",
   "ds.export_labels": "Só anotações",
