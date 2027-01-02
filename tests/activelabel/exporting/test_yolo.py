@@ -44,7 +44,15 @@ def test_an_object_in_two_parts_is_one_line_and_comes_back_as_one_object(tmp_pat
         write(tmp_path / "files", "labels/a.txt", lines[0] + "\n"),
     ]
     (objects,) = parse(files, "yolo", images).labels.values()
-    assert [lb.label for lb in objects] == ["dog"] and len(objects[0].polygons or []) == 1
+    assert [lb.label for lb in objects] == ["dog"] and len(
+        objects[0].polygons or []
+    ) == 2  # bridge cut (#4490)
+    assert objects[0].polygons == [left, right] or {
+        frozenset(map(tuple, r)) for r in objects[0].polygons
+    } == {
+        frozenset(map(tuple, left)),
+        frozenset(map(tuple, right)),
+    }
 
 
 def test_keypoints_follow_the_box_with_their_visibility():

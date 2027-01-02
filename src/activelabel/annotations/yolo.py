@@ -22,6 +22,7 @@ import yaml
 from activelabel.annotations.context import ParseContext, bbox_of_points, stem_parts
 from activelabel.labels.keypoints import default_names, pairs_from_flip_idx
 from activelabel.labels.model import Label
+from activelabel.labels.unbridge import split_merged
 
 NAME_FILES = {"classes.txt", "obj.names", "names.txt", "labels.txt"}
 
@@ -317,12 +318,36 @@ def parse_line(
     if dim:
         return _pose(ctx, name, vals, dim, kpt[0] if kpt else None, where)
     if n >= 7 and n % 2 == 1:
-        ring = ctx.ring([(vals[i], vals[i + 1]) for i in range(1, n, 2)], 1, 1, where)
-        if ring is None:
-            return None
-        return Label(name, bbox=bbox_of_points(ring), polygons=[ring])
+        return _polygon(ctx, name, [(vals[i], vals[i + 1]) for i in range(1, n, 2)], where)
     ctx.problem("polygon_too_few_points" if n < 7 else "invalid_annotation", where)
     return None
+
+
+def _polygon(ctx: ParseContext, name: str, points: list[tuple[float, float]], where: str) -> Label | None:
+    """Label for a YOLO-seg line, its zero-width bridges cut into rings and holes (#4490).
+
+    The export joins the rings and holes of an object into one line by bridges (``merge_shape``); a line
+    without a bridge is one ring, as it is written.
+
+    Args:
+        ctx: parse context that records the problems found.
+        name: class name.
+        points: relative ``(x, y)`` points of the line.
+        where: text shown as the example of any problem.
+
+    Returns:
+        A polygon label with its rings and holes, or None when no ring is usable.
+    """
+    rings, holes = split_merged([list(p) for p in points])
+    if not rings:  # every loop was a bridge or had no area
+        ring = ctx.ring(points, 1, 1, where)
+        return None if ring is None else Label(name, bbox=bbox_of_points(ring), polygons=[ring])
+    kept = [r for r in (ctx.ring(ring, 1, 1, where) for ring in rings) if r is not None]
+    if not kept:
+        return None
+    cut = [h for h in (ctx.ring(hole, 1, 1, where) for hole in holes) if h is not None]
+    box = bbox_of_points([p for ring in kept for p in ring])
+    return Label(name, bbox=box, polygons=kept, holes=cut or None)
 
 
 def _pose(
