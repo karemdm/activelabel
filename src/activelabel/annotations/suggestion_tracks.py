@@ -13,10 +13,14 @@ across frames, interpolation and the synchronization with CVAT use it:
   :data:`LINK_IOU` is a candidate; the pairs are taken highest IoU first and each side is used once, so a
   track never holds two boxes of a frame. A track a reviewed box of the frame already holds is never given to
   one of its suggestions.
-- A suggestion matched takes the track of what it matched; one left over starts a track made here, numbered
-  above every CVAT id and after every track made here that a reviewed box holds
+- A suggestion matched takes the track of what it matched. One left over keeps the track it already has
+  when no other box of the project holds it, so the number of a pending suggestion stays the same from one
+  linking to the next while its links do not change (#4479); otherwise it starts a track made here, numbered
+  above every CVAT id and after every track made here that a box of the project holds
   (:func:`activelabel.annotations.tracks.next_track`), so it never takes the id of a CVAT track nor the
-  number of a person's track; the push then gives it the id CVAT gives the track.
+  number of another track; the push then gives it the id CVAT gives the track.
+- The pre-annotation links only the videos of the frames it wrote (``videos`` of :func:`link_suggestions`):
+  the suggestions of the other videos stay as they are.
 
 Tracks are for the boxes of a detection (:func:`activelabel.annotations.tracks.interpolate_track`), so only a
 detection is linked. Linking writes only the ``track`` of the suggestions: the reviewed labels never change.
@@ -103,13 +107,20 @@ def frame_links(before: Sequence[Held], now: Sequence[Label], held: Collection[i
     return found
 
 
-def link_plan(order: Sequence[str], images: Mapping[str, list[Label]], first_track: int) -> tuple[Plan, int]:
+def link_plan(
+    order: Sequence[str],
+    images: Mapping[str, list[Label]],
+    first_track: int,
+    barred: Collection[int] = (),
+) -> tuple[Plan, int]:
     """Give every suggested box of a video its track (see the module).
 
     Args:
         order: the frames of the video in order.
         images: the labels of each image (a frame without labels may be missing).
         first_track: the number the first new track takes.
+        barred: the tracks other boxes of the project hold: a suggestion left over keeps its own track only
+            when it is not one of these.
 
     Returns:
         The track of each suggestion, by image id then place in its labels, and the number the next new
@@ -118,6 +129,7 @@ def link_plan(order: Sequence[str], images: Mapping[str, list[Label]], first_tra
     fresh = first_track
     plan: Plan = {}
     before: list[Held] = []
+    given = set(barred)
     for image_id in order:
         labels = images.get(image_id, [])
         objects = tracked_objects(labels)
@@ -127,7 +139,10 @@ def link_plan(order: Sequence[str], images: Mapping[str, list[Label]], first_tra
         for position, place in enumerate(places):
             track = matched.get(position)
             if track is None:
-                track, fresh = fresh, fresh + 1
+                track = labels[place].track
+                if track is None or track in given:
+                    track, fresh = fresh, fresh + 1
+            given.add(track)
             tracks[place] = track
         if tracks:
             plan[image_id] = tracks
@@ -151,8 +166,48 @@ def with_tracks(labels: Sequence[Label], tracks: Mapping[int, int]) -> list[Labe
     ]
 
 
-def link_suggestions(images: dict[str, list[Label]], records: Iterable[ImageRecord], task: Task) -> list[str]:
-    """Link the suggested boxes of every video of a project into tracks (see the module).
+def videos_of(records: Iterable[ImageRecord], videos: Collection[str] | None) -> dict[str, list[ImageRecord]]:
+    """Group the frames of the videos to link by video, in one pass over the images.
+
+    Args:
+        records: the active images of the project.
+        videos: the videos to link, or None for every video.
+
+    Returns:
+        The records of each video to link, by video id.
+    """
+    found: dict[str, list[ImageRecord]] = {}
+    for record in records:
+        if record.video and (videos is None or record.video in videos):
+            found.setdefault(record.video, []).append(record)
+    return found
+
+
+def barred_tracks(images: Mapping[str, list[Label]], linked: Collection[str]) -> set[int]:
+    """Give the tracks a suggestion left over may not keep: those held by boxes linking does not give.
+
+    Args:
+        images: the labels of each image of the project.
+        linked: the frames being linked.
+
+    Returns:
+        The tracks of the reviewed boxes of the project and of the suggestions of the frames not linked.
+    """
+    return {
+        lb.track
+        for key, labels in images.items()
+        for lb in labels
+        if lb.track is not None and (key not in linked or not is_preannotation(lb))
+    }
+
+
+def link_suggestions(
+    images: dict[str, list[Label]],
+    records: Iterable[ImageRecord],
+    task: Task,
+    videos: Collection[str] | None = None,
+) -> list[str]:
+    """Link the suggested boxes of the videos of a project into tracks (see the module).
 
     The caller holds the lock of the annotations and saves them after.
 
@@ -160,19 +215,21 @@ def link_suggestions(images: dict[str, list[Label]], records: Iterable[ImageReco
         images: the labels of each image of the project; the frames whose tracks change are replaced here.
         records: the active images of the project.
         task: the type of the project: only a detection is linked.
+        videos: the videos to link (those of the frames a pre-annotation wrote), or None for every video.
 
     Returns:
         The frames whose suggestions changed track.
     """
     if task is not Task.DETECTION:
         return []
-    active = list(records)
-    reviewed = {key: [lb for lb in labels if not is_preannotation(lb)] for key, labels in images.items()}
-    fresh = next_track(reviewed)
+    grouped = videos_of(records, videos)
+    barred = barred_tracks(images, {r.id for frames in grouped.values() for r in frames})
+    fresh = next_track(images)
     changed: list[str] = []
-    for video in sorted({r.video for r in active if r.video}):
-        plan, fresh = link_plan(frames_of(active, video), images, fresh)
+    for video in sorted(grouped):
+        plan, fresh = link_plan(frames_of(grouped[video], video), images, fresh, barred)
         for image_id, tracks in plan.items():
+            barred.update(tracks.values())
             linked = with_tracks(images[image_id], tracks)
             if linked != images[image_id]:
                 images[image_id] = linked
