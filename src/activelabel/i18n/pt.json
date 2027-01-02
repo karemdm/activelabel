@@ -4642,6 +4642,8 @@
   "scope.clusters": "Clusters",
   "scope.total": "{n} de {total} imagens",
   "scope.gone": "O cluster escolhido não existe no mapa novo.",
+  "scope.cluster_gone": "O cluster escolhido não existe neste mapa.",
+  "scope.group_gone": "O grupo desenhado escolhido não existe neste mapa.",
   "sim.sum.annotated": "Anotadas",
   "sim.sum.empty": "Escolha um cluster ou um grupo para ver o resumo.",
   "sim.sum.empty_drawn": "Escolha um grupo desenhado para ver o resumo.",

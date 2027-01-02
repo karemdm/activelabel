@@ -33,7 +33,7 @@ export function withTask(path, task) {
  * @param {number} o.projectId The project.
  * @param {(task: number|null) => void} o.onChange Called with the task picked (null: all tasks).
  * @returns {{node: HTMLElement, set: (task: number|null) => Promise<void>, load: () => Promise<void>, name: () => string}} The
- *   bar: `set` shows a task chosen from the address (and reads its name), `load` reads how many tasks there are, `name`
+ *   bar: `set` shows a task chosen from the address (and reads its name; one the project lacks goes back to every task), `load` reads how many tasks there are, `name`
  *   gives the name of the task chosen ('' for every task).
  */
 export function scopeBar({ projectId, onChange }) {
@@ -56,7 +56,9 @@ export function scopeBar({ projectId, onChange }) {
       if (task == null) return;
       try {
         const [found] = await tasksById(projectId, [task]);
-        if (chosen === task) { picker.setValue(found || { name: `#${task}` }); if (found) chosenName = found.name; }
+        if (chosen !== task) return;
+        if (found) { picker.setValue(found); chosenName = found.name; return; }
+        chosen = null; chosenName = ''; picker.setValue(null); show(); onChange(null);   // a task the project does not have: back to every task (#4577)
       } catch { /* the picker shows the task by its id */ }
     },
     async load() {

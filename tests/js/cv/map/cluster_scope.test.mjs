@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const {
-  ALL, NONE, activeGrouping, clusterScope, drawnOf, drawnScope, scopeChip, scopeDrawn, scopeQuery, scopeChoices, scopeCluster, scopeExists, scopeGroup, scopeInfo, scopeName, scopeRow,
+  ALL, NONE, activeGrouping, clusterScope, drawnOf, drawnScope, scopeChip, scopeDrawn, scopeQuery, scopeChoices, scopeCluster, scopeExists, scopeGone, scopeGroup, scopeInfo, scopeName, scopeRow,
   scopeSelect, scopeSize, scopeSwatch,
 } = await import('../../../../src/activelabel/web/static/js/cv/map/cluster_scope.js');
 
@@ -190,4 +190,12 @@ test('#2013: the scope line names its options again in the new language', () => 
   assert.match(row.node.querySelector('option').textContent, /^Todas \(/);
   row.node.remove();
   setMessages({ 'scope.all': 'All' }, 'en');
+});
+
+test('#4577: the toast of a missing scope names a drawn group or a cluster, and a new map only after one', () => {
+  setMessages({ 'scope.gone': 'Not on the new map', 'scope.cluster_gone': 'Cluster not on this map', 'scope.group_gone': 'Group not on this map' }, 'en');
+  assert.equal(scopeGone(drawnScope('zzz'), false), 'Group not on this map');
+  assert.equal(scopeGone(drawnScope('zzz'), true), 'Group not on this map');
+  assert.equal(scopeGone(clusterScope(98), false), 'Cluster not on this map', 'an address naming a cluster the map never had');
+  assert.equal(scopeGone(clusterScope(98), true), 'Not on the new map');
 });
