@@ -111,6 +111,10 @@ test('a search that finds nothing says so and clears; a project without tasks sh
   drawTasks(step);
   assert.ok(step.tasksBox.querySelector('.empty-tasks'));
   assert.equal(step.tasksToolbar.hidden, true);
+  const opened = [];
+  step.openNewTask = (...args) => opened.push(args);
+  step.tasksBox.querySelector('#tasks-import-video').click();
+  assert.deepEqual(opened, [[undefined, 'tasks.new_title', 'video']], 'the empty state also imports a video, as in Continuous Learning (#4499)');
 });
 
 test('unfolding a task reads its first page of jobs, and "Show more jobs" the next', async () => {

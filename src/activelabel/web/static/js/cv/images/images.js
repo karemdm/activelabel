@@ -45,7 +45,7 @@ import { can, targetsOf } from '../../shell/capabilities.js';
  * @property {HTMLElement} gridTitle The heading of the panel (for screen readers).
  * @property {*} panel What the page sees of the step: `node`, `mounted`, `mount`, `refresh`, `show`, ...
  * @property {*} newTask The New task dialog.
- * @property {(entries?: *, title?: string) => void} openNewTask Opens it, with the files dropped if any and the key of the title the button gave it.
+ * @property {(entries?: *, title?: string, mode?: 'images'|'video'|null) => void} openNewTask Opens it, with the files dropped if any, the key of the title the button gave it and the tab to open on.
  * @property {() => Promise<void>} offerClassFolders Offers the class folders when a folder import has finished (#3584).
  * @property {(task: *, job?: number|null) => object[]} openItems What a task or job can be opened in.
  * @property {() => boolean} canEditInApp Whether the FiftyOne App can edit the labels.

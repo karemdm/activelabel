@@ -86,7 +86,7 @@ function setUnit(dialog, u) {
   schedulePlan(dialog);
 }
 /**
- * The last frame of the video as the person reads it: its number and its time (`119 (00:05.9)`).
+ * The last frame of the video as the person reads it: its number and its time (`119 (0:05.9)`).
  * @param {{frames: number, fps: number}} v The video.
  * @returns {string} The text.
  */
@@ -177,7 +177,7 @@ async function runPlan(dialog) {
  * same (as the strip of Continuous Learning, #4505).
  * @param {number} idx The number of the frame in the video.
  * @param {number} fps The frames per second of the video.
- * @returns {string} "frame 20 · 00:02".
+ * @returns {string} "frame 20 · 0:02".
  */
 export function stripLabel(idx, fps) {
   return `${t('video.as_frame', { n: num(idx) })} · ${fmtClock(idx / fps)}`;

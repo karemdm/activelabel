@@ -80,6 +80,22 @@ test('#3699: on the Video tab "Add images" reads "Add video" and the name hint i
   } finally { clean(); }
 });
 
+test('#4499: the Video tab says what a task of a video is, and "Import a video" opens the dialog on it', () => {
+  const { dialog } = makeDialog();
+  try {
+    dialog.open();
+    const hint = document.getElementById('task-job-size-hint');
+    assert.equal(hint.textContent, 'tasks.job_size_hint');
+    document.getElementById('nt-mode-video').click();
+    assert.equal(hint.textContent, 'tasks.job_size_hint_video', 'a video task is frames, not a batch of images sent');
+    document.getElementById('nt-mode-images').click();
+    assert.equal(hint.textContent, 'tasks.job_size_hint');
+    dialog.open(undefined, 'tasks.new_title', 'video');
+    assert.equal(document.getElementById('nt-mode-video').getAttribute('aria-pressed'), 'true');
+    assert.equal(hint.textContent, 'tasks.job_size_hint_video');
+  } finally { clean(); }
+});
+
 test('the files waiting say their name and size (#2291)', () => {
   const { dialog } = makeDialog();
   try {

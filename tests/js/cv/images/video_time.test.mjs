@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { fmtClock, parseFrame } from '../../../../src/activelabel/web/static/js/cv/images/video_time.js';
 
 test('fmtClock: minutes and seconds, hours from one hour on, and nothing negative or odd', () => {
-  assert.equal(fmtClock(0), '00:00');
-  assert.equal(fmtClock(125), '02:05');
+  assert.equal(fmtClock(0), '0:00');
+  assert.equal(fmtClock(125), '2:05');
   assert.equal(fmtClock(3725), '1:02:05');
-  assert.equal(fmtClock(-4), '00:00');
-  assert.equal(fmtClock('abc'), '00:00');
-  assert.equal(fmtClock(59.6), '01:00');
+  assert.equal(fmtClock(-4), '0:00');
+  assert.equal(fmtClock('abc'), '0:00');
+  assert.equal(fmtClock(59.6), '0:59');
 });
 
 test('parseFrame: a whole number is a frame, a clock is the frame at that time, anything else is null', () => {

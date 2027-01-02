@@ -7,9 +7,9 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { createFrameRuler, frameCells, frameOrder, framesOf, neighbour, rulerText } = await import('../../../../src/activelabel/web/static/js/cv/annotator/frame_ruler.js');
+const { createFrameRuler, frameCells, frameOrder, framesOf, neighbour, rulerText, widestText } = await import('../../../../src/activelabel/web/static/js/cv/annotator/frame_ruler.js');
 
-setMessages({ 'video.frame_alt': 'Frame {n}', 'annotator.frame_place': '{index} of {total} in the list', 'annotator.frames_track': 'Frames of this video', 'annotator.key_frame': 'Previous or next frame', 'tracks.ruler_keys': 'the taller marks are the keyframes of the selected track' });
+setMessages({ 'video.as_frame': 'frame {n}', 'annotator.frame_place': '{index} of {total} in the list', 'annotator.frames_track': 'Frames of this video', 'annotator.key_frame': 'Previous or next frame', 'tracks.ruler_keys': 'the taller marks are the keyframes of the selected track' });
 
 const done = (item) => Boolean(item.done);
 
@@ -29,7 +29,7 @@ test('#4296: the frames of one video come in the order of the frames, and the ma
   assert.equal(neighbour(frames, 'a', 1)?.id, 'b');
   assert.equal(neighbour(frames, 'a', -1), null);
   assert.equal(neighbour(frames, 'p', 1), null);
-  assert.equal(rulerText({ id: 'c', frame: 20, time: 65 }, frames), 'Frame 20 · 01:05 · 3 of 3 in the list');
+  assert.equal(rulerText({ id: 'c', frame: 20, time: 65 }, frames), 'frame 20 · 1:05 · 3 of 3 in the list', 'the frame and the clock as Continuous Learning writes them (#4499)');
 });
 
 test('#4466: the ruler puts an unknown frame or time at 0 and frames at the same place by id, as frame_order of the server', () => {
@@ -52,7 +52,9 @@ test('#4296: the ruler shows only for a frame; the keys , and . and a click on a
   ruler.show();
   assert.equal(ruler.element.hidden, false);
   assert.equal(ruler.active(), true);
-  assert.equal(ruler.element.querySelector('.frame-ruler-text').textContent, 'Frame 5 · 00:01 · 2 of 3 in the list');
+  assert.equal(ruler.element.querySelector('.frame-ruler-now').textContent, 'frame 5 · 0:00 · 2 of 3 in the list');
+  assert.equal(ruler.element.querySelector('.frame-ruler-widest').textContent, 'frame 9 · 0:00 · 3 of 3 in the list', 'the room of the longest text');
+  assert.equal(ruler.element.querySelector('.frame-ruler-widest').getAttribute('aria-hidden'), 'true');
   assert.deepEqual([...ruler.element.querySelectorAll('.frame-ruler-cell')].map((c) => [c.dataset.state, c.dataset.current ?? null]), [['done', null], ['todo', 'true'], ['todo', null]]);
   const [binding] = ruler.bindings;
   assert.deepEqual(binding.codes, ['Comma', 'Period']);
@@ -101,4 +103,10 @@ test('#4362: the keyframes of the track of the selected box are marked on the st
   ruler.keys([]);
   assert.deepEqual(keyed(), [false, false, false, false]);
   assert.doesNotMatch(ruler.element.querySelector('.frame-ruler-track').title, /keyframe/i);
+});
+
+test('#4499: the longest text of a video is the last frame at the latest time, last in the list', () => {
+  const frames = [{ id: 'a', frame: 2, time: 0, labelled: false }, { id: 'b', frame: 10, time: 75, labelled: false }, { id: 'c', frame: 250, time: 10, labelled: false }];
+  assert.equal(widestText(frames), 'frame 250 · 1:15 · 3 of 3 in the list');
+  assert.equal(widestText([]), '');
 });

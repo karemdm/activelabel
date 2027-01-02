@@ -290,6 +290,18 @@ test('a version with an empty training or validation part is created only after 
   } finally { fine.close(); }
 });
 
+test('#4499: the "create anyway" switch a preview adds is not a change: leaving the untouched form asks nothing', async () => {
+  const s = await session(null, () => ({ ...ANSWER, sizes: { train: 8, val: 0, test: 0 }, empty_parts: ['val', 'test'] }));
+  try {
+    await until(() => s.dialog.querySelector('.ds-blocked'), { message: 'the preview says a part is empty' });
+    const { isDirty } = await import('../../../../src/activelabel/web/static/js/shell/dialogs.js');
+    s.dialog.querySelector('.ds-adv').open = true;
+    assert.equal(isDirty(s.dialog), false, 'nothing was changed');
+    s.dialog.querySelector('#ds-seed').value = '7';
+    assert.equal(isDirty(s.dialog), true, 'a changed choice still asks');
+  } finally { s.close(); }
+});
+
 test('a K-fold the groups cannot support brings K down to the number of groups and asks the preview again (#2093)', async () => {
   const s = await session({ version: 4, options: { kfold: 5, split: { test: 10 } } }, (body) => (body.kfold > 2
     ? { status: 409, body: { code: 'kfold_too_few_groups', detail: 'too few', params: { groups: 2 } } }

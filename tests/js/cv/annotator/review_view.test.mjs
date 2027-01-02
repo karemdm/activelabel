@@ -378,3 +378,12 @@ test('#4085: on the review of a detection project the shapes tab is named Boxes,
   assert.match(tabOf({ boxes: true }), /^Boxes/);
   assert.match(tabOf({}), /^Shapes/);
 });
+
+test('#4499: the row of a suggestion in a track says its track, as the name on the image does', () => {
+  setMessages({ 'tracks.mark': 'ID {track}' }, 'en');
+  const panel = v.predictionsPanel({ picker: document.createElement('div'), onSelect: () => {}, onAccept: () => {}, onReject: () => {} });
+  panel.render([{ label: 'car', score: 0.9, model: 'm1', track: 3 }, { label: 'dog', score: 0.9, model: 'm1' }], ['car', 'dog'], 0.5, null);
+  const names = [...panel.element.querySelectorAll('.review-row-name')];
+  assert.equal(names[0].textContent, 'car · ID 3');
+  assert.equal(names[1].textContent, 'dog', 'a suggestion without a track says only its class');
+});

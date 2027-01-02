@@ -73,11 +73,11 @@ test('formProblems: each wrong field says what is wrong and the last frame of th
     'video.invalid_step_frames': 'Whole frames', 'video.invalid_step_seconds': 'Seconds above 0',
   }, 'en');
   const dialog = makeDialog();
-  dialog.vid.video = { frames: 180, fps: 30 };   // 6 s: the last frame is the 179th, at 00:05.9
+  dialog.vid.video = { frames: 180, fps: 30 };   // 6 s: the last frame is the 179th, at 0:05.9
   dialog.vStart.value = '0'; dialog.vStop.value = '00:06'; dialog.vEvery.value = '1';
   let found = formProblems(dialog);
   assert.deepEqual(found.bad, [dialog.vStop]);
-  assert.deepEqual(found.why, ['End up to 179 (00:05.9)']);
+  assert.deepEqual(found.why, ['End up to 179 (0:05.9)']);
   dialog.vStart.value = '100'; dialog.vStop.value = '50'; dialog.vEvery.value = '1.5';
   found = formProblems(dialog);
   assert.deepEqual(found.why, ['End before Start', 'Whole frames']);
@@ -137,6 +137,6 @@ test('#4294: Skip nearly equal frames is on, its hint shows only while it is on,
 
 test('#4505: each thumbnail of the strip says its frame and time, so frames close in time read differently', () => {
   setMessages({ 'video.as_frame': 'frame {n}' }, 'en');
-  assert.equal(stripLabel(20, 10), 'frame 20 · 00:02');
+  assert.equal(stripLabel(20, 10), 'frame 20 · 0:02');
   assert.notEqual(stripLabel(16, 10), stripLabel(24, 10));
 });
