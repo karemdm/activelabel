@@ -196,11 +196,14 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
   .gf-main > .sel-bar .sel-export-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @media (max-width: 1439px) {   /* with the filters column beside it the bar has about 670 px at 1280: tighter gaps and padding, no wrapping, and the class picker gives way (its name ends in an ellipsis) so every control stays on one line, in pt too (#4398) */
-  .gf-main > .sel-bar, .gf-main > .sel-bar .sel-actions, .gf-main > .sel-bar .sel-buttons, .gf-main > .sel-bar .bulk-class { gap: var(--space-1); flex-wrap: nowrap; }
+  .gf-main > .sel-bar, .gf-main > .sel-bar .sel-actions, .gf-main > .sel-bar .sel-buttons, .gf-main > .sel-bar .bulk-class { gap: var(--space-1); }
   .gf-main > .sel-bar .btn.small { padding-inline: 8px; }
   .gf-main > .sel-bar .bulk-class .ipk { flex: 0 1 auto; min-width: 0; }
   .gf-main > .sel-bar .bulk-class .ipk-btn { width: 100%; min-width: 0; }
   .gf-main > .sel-bar .bulk-class .ipk-value { min-width: 0; max-width: 18ch; }
+}
+@media (min-width: 768px) and (max-width: 1439px) {   /* one line only where the bar has the room: a phone keeps the wrapping, so the image window never scrolls sideways */
+  .gf-main > .sel-bar, .gf-main > .sel-bar .sel-actions, .gf-main > .sel-bar .sel-buttons, .gf-main > .sel-bar .bulk-class { flex-wrap: nowrap; }
 }
 .bulk-notice { margin-top: var(--space-3); }
 .bulk-notice[hidden] { display: none; }
