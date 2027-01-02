@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
@@ -14,6 +15,7 @@ TRACKABLE = ("rectangle", "polygon", "points")  # shape types that tracks read/w
 INTERPOLATED = ("rectangle", "points")  # types CVAT interpolates linearly between keyframes
 _NOT_TRACK_FIELDS = ("label_id", "group", "source")  # of a plain shape, not kept in a track keyframe
 _SAME = 1e-6  # relative tolerance to call two geometries equal when writing tracks
+_SAME_PX = 0.5  # how far, in pixels, a filled box may be from what CVAT shows and still not be a keyframe
 
 
 def _between(a: dict[str, Any], b: dict[str, Any] | None, t: float) -> list[float]:
@@ -344,9 +346,10 @@ def _local_track(
 
     Its keyframes are the boxes that are not ``interpolated``: CVAT fills the frames between them with the
     same linear rule (:func:`_between`), so the interpolated boxes are not sent. An interpolated box CVAT
-    would not show as it is (before the first keyframe, after the last one, or just before a frame without a
-    box of the track) is sent as a keyframe too, and an ``outside`` keyframe follows each frame whose next
-    frame has no box of the track.
+    would not show as it is (before the first keyframe, after the last one, just before a frame without a
+    box of the track, or off the straight line between keyframes: a box followed from a keyframe, #4497) is
+    sent as a keyframe too, and an ``outside`` keyframe follows each frame whose next frame has no box of
+    the track.
 
     Args:
         boxes: Each box of the track on the updated frames and its rectangle, by frame.
@@ -364,7 +367,15 @@ def _local_track(
         if f < lo or f > hi or (f + 1 < count and f + 1 not in boxes):
             keys[f] = shape
     head = {"label_id": next(iter(keys.values()))["label_id"], "group": 0}
-    return _new_track(head, keys, count, attrs, set(boxes))
+    track = _new_track(head, keys, count, attrs, set(boxes))
+    for _ in boxes:  # each pass adds keyframes, so it ends
+        now = track_frames(track, count)
+        off = {f: shape for f, (_, shape) in boxes.items() if f not in keys and not _shows(now.get(f), shape)}
+        if not off:
+            break
+        keys.update(off)
+        track = _new_track(head, keys, count, attrs, set(boxes))
+    return track
 
 
 def _add_local_tracks(
@@ -456,7 +467,8 @@ def write_tracks(
     * Tracks made here (#4362): the boxes of a ``track`` the task does not have become a new CVAT track per
       class (:func:`_local_track`): its keyframes are the boxes that are not ``interpolated``; when all of
       them are, they stay plain shapes. Their numbers are above every CVAT id (#4424), and CVAT cuts such a
-      track into one track per job it crosses. An interpolated box of a track of the task is never a keyframe.
+      track into one track per job it crosses. An interpolated box of a track of the task is no keyframe
+      unless CVAT would show another box there (:func:`_pin_filled`: a box followed from a keyframe).
     * Objects of several parts (#649): a tracked object whose polygon has several parts is one polygon
       track per part, all in one CVAT ``group`` (:func:`track_groups`). Each part is written into its track
       (:func:`_split_parts`); a part added here starts a new track of the group (the object's track joins a
@@ -470,6 +482,7 @@ def write_tracks(
     born: dict[tuple[Any, int], dict[int, dict[str, Any]]] = {}  # (object's track, part) -> new keyframes
     plain: dict[int, list[Label]] = {}
     made: dict[tuple[int, str], dict[int, tuple[Label, dict[str, Any]]]] = {}  # (track, class) -> boxes
+    filled: dict[Any, dict[int, dict[str, Any]]] = {}  # the interpolated boxes of each track of the task
     for frame, labels in per.items():
         w, h = int(frames[frame]["width"]), int(frames[frame]["height"])
         attached: set[Any] = set()
@@ -497,12 +510,13 @@ def write_tracks(
                 rest.append(lb)
                 continue
             attached.add(lb.track)
-            if lb.interpolated:  # CVAT fills that frame from the keyframes around it
-                continue
             current = shown.get(frame)
             spec = (specs or {}).get(tr["label_id"])
-            old = shape_to_label(current[0], lb.label, w, h, spec) if current else None
             keyframe = _keyframe(shapes[0], current[0] if current else None, frame, w, h, spec)
+            if lb.interpolated:  # CVAT fills that frame from the keyframes around it, see _pin_filled
+                filled.setdefault(lb.track, {})[frame] = keyframe
+                continue
+            old = shape_to_label(current[0], lb.label, w, h, spec) if current else None
             changed = old is None or not _same_geometry(old, lb)
             if attrs is not None and shapes[0]["label_id"] == tr["label_id"]:
                 lid = tr["label_id"]
@@ -522,9 +536,7 @@ def write_tracks(
             if tid not in attached and frame in shown:
                 edits[tid][frame] = None
     _add_local_tracks(tracks, plain, made, count, attrs)
-    for tid, edit in edits.items():
-        if edit:
-            _apply_edits(info[tid][0], info[tid][2], edit, job_end(info[tid][0], jobs, count))
+    _write_edits(info, edits, filled, jobs, count)
     for (tid, _), keys in born.items():
         head = info[tid][0]
         if not int(head.get("group") or 0):
@@ -553,6 +565,76 @@ def _keyframe(
     """
     base = new if shown is None else {**moved_shape(shown, new, w, h, spec), "frame": frame, "outside": False}
     return {k: v for k, v in base.items() if k not in _NOT_TRACK_FIELDS and k != "id"}
+
+
+def _shows(shown: tuple[dict[str, Any], bool] | None, shape: dict[str, Any]) -> bool:
+    """Whether CVAT shows a rectangle on a frame within :data:`_SAME_PX` of a box.
+
+    Args:
+        shown: What the track shows on that frame (from :func:`track_frames`), or None when it hides it.
+        shape: The rectangle of the box (points in pixels).
+
+    Returns:
+        True when the track shows the box there.
+    """
+    if shown is None:
+        return False
+    have = [float(v) for v in shown[0].get("points") or []]
+    want = [float(v) for v in shape.get("points") or []]
+    return len(have) == len(want) and all(abs(a - b) <= _SAME_PX for a, b in zip(have, want, strict=True))
+
+
+def _pin_filled(
+    track: dict[str, Any],
+    old: dict[int, tuple[dict[str, Any], bool]],
+    edit: dict[int, dict[str, Any] | None],
+    filled: dict[int, dict[str, Any]],
+    count: int,
+) -> None:
+    """Make a keyframe of each interpolated box that the track would not show as it is after the edits.
+
+    A box filled between keyframes here is the box CVAT fills there, so it stays no keyframe; a box followed
+    from a keyframe (:mod:`activelabel.annotations.follow`, #4497) is off the straight line between the
+    keyframes, or past the last one, so CVAT would show another box and it is written as a keyframe.
+
+    Args:
+        track: The CVAT track (not changed).
+        old: What the track showed before, from :func:`track_frames`.
+        edit: The keyframe edits of the track (completed here).
+        filled: The keyframe each interpolated box of the track would be, by frame.
+        count: Number of frames the track can show.
+    """
+    for _ in filled:  # each pass adds keyframes, so it ends
+        trial = {"shapes": copy.deepcopy(track.get("shapes") or [])}
+        _apply_edits(trial, old, edit, count)
+        now = track_frames(trial, count)
+        off = {f: shape for f, shape in filled.items() if f not in edit and not _shows(now.get(f), shape)}
+        if not off:
+            return
+        edit.update(off)
+
+
+def _write_edits(
+    info: dict[Any, tuple[dict[str, Any], str, dict[int, tuple[dict[str, Any], bool]]]],
+    edits: dict[Any, dict[int, dict[str, Any] | None]],
+    filled: dict[Any, dict[int, dict[str, Any]]],
+    jobs: Sequence[tuple[int, int]],
+    count: int,
+) -> None:
+    """Apply the keyframe edits of each track of the task, with its interpolated boxes CVAT would not show.
+
+    Args:
+        info: The tracks of the task this module writes (from :func:`_writable`).
+        edits: The keyframe edits of each track.
+        filled: The keyframe each interpolated box of a track would be, by track and frame.
+        jobs: The ``(start, stop)`` task frames of each annotation job.
+        count: Number of frames of the task.
+    """
+    for tid, edit in edits.items():
+        end = job_end(info[tid][0], jobs, count)
+        _pin_filled(info[tid][0], info[tid][2], edit, filled.get(tid, {}), end)
+        if edit:
+            _apply_edits(info[tid][0], info[tid][2], edit, end)
 
 
 def _apply_edits(

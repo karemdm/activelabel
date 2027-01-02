@@ -3,18 +3,20 @@
 ``GET /projects/{id}/videos/{video_id}/tracks`` sums up the tracks of a video (class, frame numbers of the
 keyframes, interpolated boxes) with the number a new track takes; ``POST .../tracks/{track}/interpolate``
 fills the frames between the keyframes of a track with interpolated boxes
-(:mod:`activelabel.annotations.tracks`). Both can be narrowed to the frames of a task or a job (``task``,
-``job``), the queue of the annotator. A box gets or leaves a track, and is confirmed (``interpolated:
-false``), through ``PUT .../images/{image_id}/labels``.
+(:mod:`activelabel.annotations.tracks`); ``POST .../tracks/{track}/follow`` follows the box of a keyframe
+through the next or the previous frames (:mod:`activelabel.annotations.follow`, #4497). All can be
+narrowed to the frames of a task or a job (``task``, ``job``), the queue of the annotator. A box gets or
+leaves a track, and is confirmed (``interpolated: false``), through ``PUT .../images/{image_id}/labels``.
 """
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path, Query
+from pydantic import Field
 
-from activelabel.annotations import tracks
+from activelabel.annotations import follow, tracks
 from activelabel.core.errors import CodedError
 from activelabel.images.manifest import frames_of as ordered_frames
 from activelabel.labels.model import load_annotations_readonly
@@ -38,6 +40,20 @@ class ScopeBody(Body):
 
     task: int | None = None
     job: int | None = None
+
+
+class FollowBody(ScopeBody):
+    """Body of POST ``.../tracks/{track}/follow``: the keyframe, the way and the most frames.
+
+    Attributes:
+        image_id: The frame whose box of the track is followed (a keyframe).
+        direction: ``forward`` (the next frames) or ``backward`` (the previous ones).
+        frames: The most frames after the keyframe.
+    """
+
+    image_id: str = Field(min_length=1, max_length=64)
+    direction: Literal["forward", "backward"] = "forward"
+    frames: int = Field(follow.FRAMES_DEFAULT, ge=1, le=follow.FRAMES_MAX)
 
 
 def frames_of(state: AppState, project_id: int, video: str, task: int | None, job: int | None) -> list[str]:
@@ -126,6 +142,47 @@ def post_interpolate(
         "filled": done.filled,
         "frames": done.frames,
         "skipped": done.skipped,
+        "ids": list(done.ids),
+        "undo": done.undo,
+    }
+
+
+@router.post(PATH + "/{track}/follow")
+def post_follow(
+    project_id: int, video_id: VideoId, track: TrackNumber, body: FollowBody, state: AppState = STATE
+) -> dict[str, Any]:
+    """Follow the box of a track from a keyframe through the next or the previous frames.
+
+    Args:
+        project_id: Id of the project (a detection).
+        video_id: The video.
+        track: The track.
+        body: The keyframe, the way, the most frames, and the task or job of the queue.
+        state: The shared state of the application.
+
+    Returns:
+        ``{filled, frames, skipped, lost, ids, undo}``: the boxes put, the frames changed, the frames reached
+        that were left as they were, whether the box was lost before the last frame, the ids of the frames
+        changed and the token of ``POST /projects/{id}/labels/bulk/undo`` ("" when nothing changed).
+
+    Raises:
+        ApiError: 400 ``tracks_need_boxes`` for a project that is not a detection, ``follow_needs_keyframe``
+            when the frame has no box of a person of the track.
+    """
+    state.project(project_id)
+    order = frames_of(state, project_id, video_id, body.task, body.job)
+    records = {r.id: r for r in state.manifest(project_id).active_readonly() if r.video == video_id}
+    request = (track, body.image_id, body.direction, body.frames)
+    with state.labels_free(project_id):
+        try:
+            done = follow.follow_track(state.store, project_id, records, order, request)
+        except CodedError as exc:
+            raise bad_request(exc) from None
+    return {
+        "filled": done.filled,
+        "frames": done.frames,
+        "skipped": done.skipped,
+        "lost": done.lost,
         "ids": list(done.ids),
         "undo": done.undo,
     }

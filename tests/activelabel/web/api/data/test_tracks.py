@@ -1,8 +1,11 @@
+import numpy as np
 import pytest
 from api_client import make_client, upload
+from PIL import Image
 from sample_images import make_image
 
 from activelabel.annotations.tracks import CVAT_ID_MAX
+from activelabel.labels.model import Label, annotations_lock, load_annotations, save_annotations
 from activelabel.web.api.data import labels as labels_api
 
 A = [0.0, 0.0, 0.2, 0.2]
@@ -116,3 +119,81 @@ def test_a_fill_is_undone_in_one_step_unless_a_frame_was_edited_since(tmp_path):
     refused = client.post("/api/projects/1/labels/bulk/undo", json={"token": token})
     assert refused.status_code == 409, "a frame moved since is never overwritten"
     assert boxes(client, frames[2])[0]["bbox"] == A
+
+
+def moving(tmp_path, xs, count_shown=None):
+    """A detection whose frames 0, 10, 20... of ``v1`` show a textured square at x = ``xs`` (y = 40)."""
+    client, state = make_client(tmp_path)
+    state.store.create("P", "", "detection", ["cat", "dog"])
+    rng = np.random.default_rng(3)
+    texture = rng.integers(0, 255, size=(24, 24))
+    paths = []
+    for n, x in enumerate(xs):
+        data = np.tile(np.linspace(60, 120, 160), (120, 1))
+        if count_shown is None or n < count_shown:
+            data[40:64, x : x + 24] = texture
+        path = tmp_path / f"in/f{n}.png"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(data.astype(np.uint8)).save(path)
+        paths.append(path)
+    assert upload(client, 1, paths).json()["added"] == len(xs)
+    ids = {item["name"]: item["id"] for item in client.get("/api/projects/1/images").json()["items"]}
+    frames = [ids[f"f{n}.png"] for n in range(len(xs))]
+    state.manifest(1).update(
+        {image_id: {"video": "v1", "frame": 10 * n} for n, image_id in enumerate(frames)}
+    )
+    return client, frames
+
+
+def at(x):
+    return [x / 160, 40 / 120, 24 / 160, 24 / 120]
+
+
+def test_4497_a_track_is_followed_forward_from_a_keyframe_and_undone_in_one_step(tmp_path):
+    client, frames = moving(tmp_path, [20, 27, 35, 44, 50])
+    save(client, frames[0], [{"label": "cat", "bbox": at(20), "track": 1}])
+    save(client, frames[2], [{"label": "dog", "bbox": A}])
+    done = client.post(f"{TRACKS}/1/follow", json={"image_id": frames[0], "direction": "forward"}).json()
+    assert {k: done[k] for k in ("filled", "frames", "skipped", "lost")} == {
+        "filled": 4,
+        "frames": 4,
+        "skipped": 0,
+        "lost": False,
+    }
+    assert done["ids"] == frames[1:] and done["undo"]
+    (followed,) = [lb for lb in boxes(client, frames[3]) if lb.get("track") == 1]
+    assert followed["bbox"] == pytest.approx(at(44)) and followed["interpolated"] is True
+    assert boxes(client, frames[2])[0] == {"label": "dog", "bbox": A}, "the other boxes of a frame stay"
+    assert client.get(TRACKS).json()["tracks"][0]["filled"] == 4
+    undone = client.post("/api/projects/1/labels/bulk/undo", json={"token": done["undo"]})
+    assert (undone.status_code, undone.json()["restored"]) == (200, 4)
+    assert [boxes(client, image_id) for image_id in frames[1:]] == [[], [{"label": "dog", "bbox": A}], [], []]
+
+
+def test_4497_a_follow_backward_stops_at_a_keyframe_and_says_where_the_box_was_lost(tmp_path):
+    client, frames = moving(tmp_path, [60, 52, 45, 38, 30], count_shown=4)
+    save(client, frames[3], [{"label": "cat", "bbox": at(38), "track": 7}])
+    save(client, frames[0], [{"label": "cat", "bbox": at(60), "track": 7}])
+    back = client.post(f"{TRACKS}/7/follow", json={"image_id": frames[3], "direction": "backward"}).json()
+    assert (back["filled"], back["ids"], back["lost"]) == (2, frames[1:3], False), "frame 0 is a keyframe"
+    assert boxes(client, frames[0])[0]["bbox"] == at(60), "a person's box is never touched"
+    ahead = client.post(f"{TRACKS}/7/follow", json={"image_id": frames[3], "frames": 5}).json()
+    assert (ahead["filled"], ahead["lost"], ahead["undo"]) == (0, True, ""), "the object is gone on frame 4"
+
+
+def test_4497_a_frame_with_a_suggestion_is_left_out_and_a_follow_needs_a_keyframe(tmp_path):
+    client, frames = moving(tmp_path, [20, 27, 35])
+    save(client, frames[0], [{"label": "cat", "bbox": at(20), "track": 1}])
+    folder = next(p.parent for p in tmp_path.rglob("annotations.json"))
+    with annotations_lock(folder):
+        current = load_annotations(folder)
+        current.images[frames[1]] = [Label("dog", bbox=A, score=0.8, model="m1")]
+        save_annotations(folder, current)
+    done = client.post(f"{TRACKS}/1/follow", json={"image_id": frames[0]}).json()
+    assert (done["filled"], done["skipped"], done["ids"]) == (1, 1, frames[2:])
+    assert [lb["label"] for lb in boxes(client, frames[1])] == ["dog"], "the suggestion waits as it was"
+    for image_id, track in ((frames[1], 1), (frames[0], 2)):
+        refused = client.post(f"{TRACKS}/{track}/follow", json={"image_id": image_id})
+        assert (refused.status_code, refused.json()["code"]) == (400, "follow_needs_keyframe")
+    bad = client.post(f"{TRACKS}/1/follow", json={"image_id": frames[0], "direction": "up"})
+    assert bad.status_code == 422

@@ -33,7 +33,7 @@ import { classColour } from '../common/class_colors.js';
  */
 
 /** The ways a change can be made that have a text (`annotator.via_<via>`). */
-const VIAS = ['accept', 'correct', 'batch', 'undo', 'import', 'interpolate'];
+const VIAS = ['accept', 'correct', 'batch', 'undo', 'import', 'interpolate', 'follow'];
 
 /**
  * Says how a change was made.

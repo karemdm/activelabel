@@ -35,7 +35,7 @@ FILE = "label_history.json"
 HISTORY_MAX = 50  # classes kept in the history of one image, the newest
 REJECTED_MAX = 50  # rejections kept per image, the newest
 SOURCE_VIA = {CONFIRMED: "accept", CORRECTED: "correct", ACCEPTED_BATCH: "batch"}
-VIAS = ("accept", "correct", "batch", "undo", "import", "interpolate")
+VIAS = ("accept", "correct", "batch", "undo", "import", "interpolate", "follow")
 
 Entry = dict[str, Any]
 
