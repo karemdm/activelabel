@@ -29,6 +29,7 @@ const KEPT = ['annotated', 'issue', 'flagged', 'classes', 'tags', 'size', 'objec
  * @property {SavedFilter[]} views The saved filters of the project.
  * @property {string|null} viewId The saved filter applied, while the filters are its own.
  * @property {string|null} wanted The saved filter of the address, until the list is read.
+ * @property {boolean} [putting] A saved filter is being put (its gone values leaving it): a change meanwhile does not leave it.
  * @property {HTMLElement} button The chip.
  * @property {HTMLElement} label Its text.
  * @property {HTMLElement} panel The panel it opens.
@@ -119,7 +120,7 @@ async function load(s) {
   s.wanted = null;
   const view = wanted ? s.views.find((v) => v.id === wanted) : null;
   if (view && sameFilter(view.filter, s.filters())) s.viewId = view.id;   // a reload: the address already has its filters, so the grid keeps its page and selection (#4379)
-  else if (view) put(s, view);
+  else if (view) await put(s, view);
   else if (wanted) toast(t('error.view_not_found'), 'error', 8000);
   sync(s);
 }
@@ -132,19 +133,22 @@ async function load(s) {
  */
 async function put(s, view) {
   s.viewId = view.id;
-  const shown = await s.apply({ ...s.filters(), ...filterOf(view.filter) });
-  if (!shown || s.viewId !== view.id || sameFilter(shown, view.filter)) return;
-  const kept = filterOf(shown);
-  view.filter = { ...view.filter, ...kept };
+  s.putting = true;
+  let shown;
+  try { shown = await s.apply({ ...s.filters(), ...filterOf(view.filter) }); } finally { s.putting = false; }
+  if (shown && s.viewId === view.id && !sameFilter(shown, view.filter)) {
+    const kept = filterOf(shown);
+    view.filter = { ...view.filter, ...kept };
+    try { await api('PATCH', `/projects/${s.projectId}/views/${view.id}`, { json: { filter: kept } }); } catch (err) { toastError(err); }
+  }
   sync(s);
-  try { await api('PATCH', `/projects/${s.projectId}/views/${view.id}`, { json: { filter: kept } }); } catch (err) { toastError(err); }
 }
 /**
  * Follows the filters: a change leaves the saved filter; the chip and the address say the one applied.
  * @param {SavedState} s The chip.
  */
 function sync(s) {
-  if (s.wanted) return;   // the list is not read yet: the saved filter of the address stays
+  if (s.wanted || s.putting) return;   // the list is not read yet, or a saved filter is being put: it stays
   const view = s.views.find((v) => v.id === s.viewId);
   if (!view || !sameFilter(view.filter, s.filters())) s.viewId = null;
   paintChip(s);
