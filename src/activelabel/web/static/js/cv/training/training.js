@@ -27,7 +27,7 @@ import { LOCALE, decimalSign, listSeparator, runName, num, t, tn } from '../../s
 import { isActiveJob, poll } from '../../shell/poll.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { emptyState, nextStep } from '../../shell/widgets.js';
-import { cancelButton, cancelRun, drawStoppedButton, pauseButton, pausable, pauseRun, removeRun, repeatButton, repeatRun, resumeButton, resumeRun, resumeText, saveModel } from './training_actions.js';
+import { cancelButton, cancelRun, drawStoppedButton, pauseButton, pausable, pauseRun, removeButton, removeRun, repeatButton, repeatRun, resumeButton, resumeRun, resumeText, saveModel } from './training_actions.js';
 import { createTrainingState } from './training_state.js';
 
 /** @typedef {import('./training_state.js').TrainingState} TrainingState */
@@ -105,7 +105,7 @@ function assemblePanel(state) {
   /* `section`: the id of the heading to show first (the alerts badge of a card opens the details at the alerts) */
   /* the detail is a panel beside the list (#4105): `how.focus` false keeps the focus on the list (its arrows) */
   state.openDetail = (number, section = '', how = {}) => openRunDetail({
-    host: state.detailBox, step: (n, e) => stepRun(state, n, e), ctx: state.ctx, projectId: state.projectId, modelOf: state.modelOf, load: state.load, configError: state.configError, warningsBlock: (r) => warningsBlock(state, r), alertsBlock: (r) => alertsBlock(state, r), runError: state.runError, repeatButton: (r) => repeatButton(state, r), repeatItems: (r) => repeatItems(state, r), cancelButton: (r, onDone) => cancelButton(state, r, onDone), pauseButton: (r, onDone) => pauseButton(state, r, onDone), resumeButton: (r, onDone) => resumeButton(state, r, onDone), saveModel: (r, onSaved) => saveModel(state, r, onSaved), badge: (r) => badge(state, r), keepFocus: (container, redraw) => keepFocus(state, container, redraw),
+    host: state.detailBox, step: (n, e) => stepRun(state, n, e), ctx: state.ctx, projectId: state.projectId, modelOf: state.modelOf, load: state.load, configError: state.configError, warningsBlock: (r) => warningsBlock(state, r), alertsBlock: (r) => alertsBlock(state, r), runError: state.runError, repeatButton: (r) => repeatButton(state, r), repeatItems: (r) => repeatItems(state, r), cancelButton: (r, onDone) => cancelButton(state, r, onDone), pauseButton: (r, onDone) => pauseButton(state, r, onDone), resumeButton: (r, onDone) => resumeButton(state, r, onDone), removeButton: (r) => removeButton(state, r), saveModel: (r, onSaved) => saveModel(state, r, onSaved), badge: (r) => badge(state, r), keepFocus: (container, redraw) => keepFocus(state, container, redraw),
   }, number, section, how).then((opened) => { markOpenRow(state); return opened; });
   // ---------------------------------------------------------------- assemble
   state.newBtn = el('button', { type: 'button', class: 'btn primary', id: 'tr-new', onclick: once(() => state.openNew(state.newBtn)) }, icon('plus', 16), t('tr.new'));
@@ -338,7 +338,8 @@ function runMenu(state, r) {
 }
 /**
  * "Repeat run" and "Repeat with 5 seeds" of a run, for its row's menu and the "Repeat ▾" of its detail (#4105); the
- * focus goes back to the control that opened the menu.
+ * focus goes back to the control that opened the menu. Both are there in every state, so the detail has the same
+ * "Repeat ▾" whether the run trains, stopped or finished (#4624): the seeds need a finished single run, and say so.
  *
  * @param {TrainingState} state The panel's state.
  * @param {object} r The run.
@@ -350,7 +351,9 @@ function repeatItems(state, r) {
   const again = (change = {}) => repeatRun(state, r, trigger, change);
   return [
     { label: t('tr.reproduce'), title: t('tr.repeat_help'), onclick: () => again() },
-    ...(r.status === 'done' && r.mode === 'single' ? [{ label: tn('tr.replicas_repeat', REPLICAS.preset), title: t('tr.replicas_repeat_help'), onclick: () => again({ mode: 'replicas', replicas: REPLICAS.preset }) }] : []),
+    r.status === 'done' && r.mode === 'single'
+      ? { label: tn('tr.replicas_repeat', REPLICAS.preset), title: t('tr.replicas_repeat_help'), onclick: () => again({ mode: 'replicas', replicas: REPLICAS.preset }) }
+      : { label: tn('tr.replicas_repeat', REPLICAS.preset), disabled: true, reason: t('tr.replicas_repeat_off') },
   ];
 }
 /**

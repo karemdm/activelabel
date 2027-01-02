@@ -180,8 +180,8 @@ function logButton(d, r) {
 }
 
 /**
- * "Repeat ▾" (#4105): "Repeat run" and "Repeat with 5 seeds" in one menu; a plain "Repeat run" when it is the only
- * one (a menu of one item is not offered).
+ * "Repeat ▾" (#4105): "Repeat run" and "Repeat with 5 seeds" in one menu, in every state of the run (#4624); a plain
+ * "Repeat run" when it is the only one (a menu of one item is not offered).
  * @param {any} d The state of the run detail.
  * @param {any} r The run.
  * @returns {HTMLElement|null} The menu or the button; null for a run whose configuration cannot be read.
@@ -235,7 +235,7 @@ function modelControls(d, r) {
 /**
  * The actions of the run in the header of its detail, as in the row's menu, for whoever works from the table
  * (#1106, #1772): the model it became and "Evaluate…" (or "Save as model"), "Resume", "Repeat ▾" and the log; while
- * it trains, "Pause" and "Cancel run" (#4105).
+ * it trains, "Pause" and "Cancel run" (#4105); once paused, canceled or failed, "Delete run" (#4624).
  * @param {any} d The state of the run detail.
  * @param {any} r The run.
  * @returns {HTMLElement|null} The buttons.
@@ -243,7 +243,7 @@ function modelControls(d, r) {
 function actionsBlock(d, r) {
   if (isActiveJob(r)) return el('div', { class: 'tr-actions tr-detail-actions' }, d.pauseButton(r, d.refresh), d.cancelButton(r, d.refresh), repeatControl(d, r), logButton(d, r));
   if (!savable(r) && r.config_error) return el('div', { class: 'tr-actions tr-detail-actions' }, logButton(d, r));
-  return el('div', { class: 'tr-actions tr-detail-actions' }, ...modelControls(d, r), r.config_error ? null : d.resumeButton(r, d.refresh), repeatControl(d, r), logButton(d, r));
+  return el('div', { class: 'tr-actions tr-detail-actions' }, ...modelControls(d, r), r.config_error ? null : d.resumeButton(r, d.refresh), repeatControl(d, r), logButton(d, r), d.removeButton(r));
 }
 
 /**
