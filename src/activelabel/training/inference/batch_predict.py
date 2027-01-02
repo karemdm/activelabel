@@ -29,7 +29,7 @@ from activelabel.core.storage import now, write_text
 from activelabel.i18n import translate
 from activelabel.images.ingest import IMAGE_EXTENSIONS, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, read_image
 from activelabel.jobs import done_parts
-from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, RecordedFailure, failure_fields
 from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import JobRunning, ToolJob, tell_message
 from activelabel.preannotate import options as preannotate_options
@@ -705,7 +705,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
         raise
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The batch prediction of project %s failed", project.id)
-        state.update(status=FAILED, error=readable_error(exc), finished=now(), message="")
+        state.update(status=FAILED, **failure_fields(exc), finished=now(), message="")
         remove_tree(input_dir(project_dir))
         raise RecordedFailure from exc
 

@@ -141,6 +141,7 @@ def test_a_failed_batch_deletes_its_images_too(project, tmp_path):
     wait_for(finished(project_dir))
     data = batch_predict.state_of(runner, project_dir)
     assert data["status"] == "failed" and "too strict" in data["error"] and not data["result"]
+    assert data["error_code"] == "" and data["error_params"] == {}
     assert not batch_predict.input_dir(project_dir).exists()
     with pytest.raises(CodedError) as error:
         batch_predict.csv_bytes(project_dir, "pt")

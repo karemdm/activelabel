@@ -81,6 +81,9 @@ except ImportError:  # the export installs onnx on demand; report it as an error
     onnx = None
 
 OPSET = 17
+#: Start of the name an exported file has while it is checked (the same text as ``CHECKING_PREFIX`` of
+#: ``inference/export.py``, which removes the file of a killed process: this script cannot import it).
+CHECKING_PREFIX = ".checking-"
 FORMATS = ("onnx", "torchscript")
 DETECTION_KINDS = ("detection", "instance", "keypoints")
 BACKGROUND = "background"  # the class of index 0 where the outputs have one
@@ -493,6 +496,18 @@ def input_shape(task: str, size: int) -> dict[str, list[str]]:
     return {"images": ["batch", "3", str(size), str(size)]}
 
 
+def checking_name(out: Path) -> Path:
+    """The name an exported file has while it is checked: its own suffix, hidden, beside the final file.
+
+    Args:
+        out: The final path of the export.
+
+    Returns:
+        ``.checking-<name>`` in the same folder.
+    """
+    return out.with_name(f"{CHECKING_PREFIX}{out.name}")
+
+
 def export(spec: dict[str, Any]) -> dict[str, Any]:
     """Rebuild the network, load the weights and write the ONNX or TorchScript file.
 
@@ -545,10 +560,19 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
         }
         local = [str(Path(spec["checkpoint"]).parent.parent), str(Path.home())]
         (clean_ultralytics_onnx if fmt == "onnx" else clean_ultralytics_torchscript)(tmp, meta, local)
-        os.replace(tmp, out)
-        # checked once in place: Ultralytics reads the file by its suffix, which the ".part" one lacks (#1764)
-        verified = worker.check_onnx(Path(spec["checkpoint"]), out, task, spec.get("check_image"), size, fmt)
-        emit("log", message=f"checked against PyTorch: {json.dumps(verified)}")
+        # checked under a name with the real suffix (Ultralytics reads the file by its suffix, which ".part"
+        # lacks, #1764) and only then moved to the final name: a check that fails or is stopped never
+        # leaves the final file (#4524)
+        checking = checking_name(out)
+        os.replace(tmp, checking)
+        try:
+            verified = worker.check_onnx(
+                Path(spec["checkpoint"]), checking, task, spec.get("check_image"), size, fmt
+            )
+            emit("log", message=f"checked against PyTorch: {json.dumps(verified)}")
+            os.replace(checking, out)
+        finally:
+            checking.unlink(missing_ok=True)
         return {"size": out.stat().st_size, "image_size": size, "resize": policy, **info, **verified}
     # never weights_only=False: best.pt may come from an imported package (#1658)
     checkpoint = safe_load.load_checkpoint(spec["checkpoint"])
@@ -596,7 +620,7 @@ def main(argv: list[str]) -> int:
         spec = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         info = export(spec)
     except Exception as exc:  # noqa: BLE001 - reported to ActiveLabel as an event
-        emit("error", message=str(exc) or type(exc).__name__)
+        emit("error", message=str(exc) or type(exc).__name__, **run_failures.coded(exc))
         print(traceback.format_exc(), file=sys.stderr, flush=True)
         return 1
     emit("done", results=info)

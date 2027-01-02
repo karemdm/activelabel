@@ -13,6 +13,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled
 from activelabel.jobs.scheduler import CPU
 from activelabel.training.catalog.registry import get_model
+from activelabel.training.environment.processes import RunnerError
 from activelabel.training.inference import export as export_module
 from activelabel.training.inference.export import EXPORT_PACKAGES, EXPORT_SCRIPT, ModelExports, check_image
 from activelabel.training.models import store as store_module
@@ -206,3 +207,27 @@ def test_a_missing_weights_file_fails_with_a_code_the_interface_translates(tmp_p
     store = own_model(tmp_path / "project")
     ModelExports._export_failed(store, 1, "onnx", "missing", "export_weights_missing")
     assert store.get(1)["exports"]["onnx"]["error_code"] == "export_weights_missing"
+
+
+def test_the_code_and_values_of_a_failure_reach_the_card(tmp_path):
+    store = own_model(tmp_path / "project")
+    part = store.path(1) / ".checking-model.onnx"
+    part.write_bytes(b"half")
+    ModelExports._export_failed(store, 1, "onnx", "no", "export_task_unavailable", {"task": "anomaly"})
+    entry = store.get(1)["exports"]["onnx"]
+    assert entry["error_code"] == "export_task_unavailable" and entry["error_params"] == {"task": "anomaly"}
+    assert not part.exists(), "the file being checked is removed with the partial one"
+
+
+def test_a_runner_error_keeps_its_code_on_the_failed_card(tmp_path, monkeypatch):
+    client, state, runner = saved_model_project(tmp_path, images=6)
+    try:
+        monkeypatch.setattr(
+            runner, "_run_export", Raises(RunnerError("Out of memory", "host_out_of_memory", {"x": 1}))
+        )
+        runner._export(1, 1, "onnx", SimpleNamespace(check=lambda: None))
+        entry = ModelStore(state.store.dir(1)).get(1)["exports"]["onnx"]
+    finally:
+        runner.shutdown()
+    assert entry["status"] == "failed" and entry["error_code"] == "host_out_of_memory"
+    assert entry["error_params"] == {"x": 1}

@@ -247,6 +247,34 @@ def test_an_ultralytics_torchscript_file_gets_the_activelabel_metadata_without_l
     assert float(loaded(torch.ones(2)).sum()) == 2.0
 
 
+def stopped_check(*args, **kwargs):
+    raise KeyboardInterrupt
+
+
+def test_a_check_that_stops_leaves_no_final_file(module, tmp_path, monkeypatch):
+    worker = SimpleNamespace(export_weights=fake_export_weights, check_onnx=stopped_check)
+    monkeypatch.setitem(sys.modules, "fake_yolo_stop", worker)
+    monkeypatch.setattr(module, "clean_ultralytics_onnx", lambda *args: None)
+    spec = {
+        "checkpoint": str(tmp_path / "best.pt"),
+        "output": str(tmp_path / "model.onnx"),
+        "worker": "fake_yolo_stop",
+        "task": "detection",
+        "build": {"model": "yolo11n", "family": "ultralytics", "classes": ["a"], "params": {}},
+    }
+    with pytest.raises(KeyboardInterrupt):
+        module.export(spec)
+    assert sorted(p.name for p in tmp_path.iterdir()) == [], "no final file, no .part, no checking file"
+
+
+def test_an_error_event_carries_the_code_the_interface_translates(module, tmp_path, capsys):
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"task": "anomaly", "output": "x", "build": {"params": {}}}), encoding="utf-8")
+    assert module.main(["export_onnx.py", str(spec)]) == 1
+    event = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert event["code"] == "export_task_unavailable" and event["params"] == {"task": "anomaly"}
+
+
 def test_emit_writes_one_json_line(module, capsys):
     module.emit("log", message="hi")
     assert capsys.readouterr().out.strip() == '{"event": "log", "message": "hi"}'
@@ -515,11 +543,12 @@ def test_ultralytics_models_are_exported_by_the_yolo_worker(module, tmp_path, mo
     assert (tmp_path / "model.onnx").read_bytes() == b"yolo" and not (tmp_path / "model.part").exists()
     assert info["size"] == 4 and info["image_size"] == 320 and info["resize"] == "letterbox"
     assert info["outputs"] == ["ultralytics"] and info["opset"] == module.OPSET
-    # the ONNX file is checked against PyTorch where it ends: Ultralytics reads it by its suffix (#1764)
+    # the ONNX file is checked under a hidden name with its own suffix (Ultralytics reads it by its suffix,
+    # #1764) and moved to the final name only after the check (#4524)
     ((checkpoint, path, task, image, size, data),) = fake_check_onnx.calls
     assert (checkpoint, path, task, image, size, data) == (
         tmp_path / "best.pt",
-        tmp_path / "model.onnx",
+        tmp_path / ".checking-model.onnx",
         "detection",
         None,
         320,
