@@ -188,7 +188,7 @@ def regression_ci(
     truth: Sequence[Sequence[float | None]],
     predicted: Sequence[Sequence[float]],
     metric: str,
-    score: Callable[[list[Sequence[float | None]], list[Sequence[float]]], float],
+    score: Callable[[list[Sequence[float | None]], list[Sequence[float]]], float | None],
 ) -> dict[str, Any] | None:
     """The interval of a regression metric.
 
@@ -230,7 +230,7 @@ def _varies(values: np.ndarray, known: np.ndarray) -> np.ndarray:
 
 def _regression_statistic(
     need: tuple[Any, ...],
-    score: Callable[[list[Sequence[float | None]], list[Sequence[float]]], float],
+    score: Callable[[list[Sequence[float | None]], list[Sequence[float]]], float | None],
     idx: np.ndarray,
 ) -> float | None:
     """A regression metric of one draw.
@@ -243,8 +243,8 @@ def _regression_statistic(
         idx: the images of the draw.
 
     Returns:
-        The metric, or None when a target with values has none in the draw, or a target that must vary does
-        not.
+        The metric, or None when a target with values has none in the draw, a target that must vary does
+        not, or the metric is not defined (an R² without a target that varies).
     """
     rows, preds, known, values, required, varying = need
     if not (known[idx].any(axis=0) | ~required).all():
