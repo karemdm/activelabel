@@ -65,15 +65,21 @@ class Interrupted(Exception):
 
 
 class Events:
-    """Collects the events of a training; raises :class:`Interrupted` after the epoch ``stop``."""
+    """Collects the events of a training; raises :class:`Interrupted` after the epoch ``stop``.
+
+    The stop comes with the next event, once ``last.pt`` holds the epoch (it is written after the epoch is
+    reported, #4522).
+    """
 
     def __init__(self, stop=0):
-        self.stop, self.seen = stop, []
+        self.stop, self.seen, self.due = stop, [], False
 
     def __call__(self, event, **fields):
-        self.seen.append((event, fields))
-        if event == "epoch" and fields["epoch"] == self.stop:
+        if self.due:
+            self.due = False
             raise Interrupted
+        self.seen.append((event, fields))
+        self.due = event == "epoch" and fields["epoch"] == self.stop
 
 
 def small_spec(tmp_path, folder):
