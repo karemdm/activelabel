@@ -136,15 +136,49 @@ export function patchRow(li, item, items) {
 }
 
 /**
- * What closes a row: the menu of its entries, or just the button when it has only one (#1635).
+ * The main entry of a menu: the one marked `main`, else the only one (#1635).
+ * @param {{onclick?: () => void, menu?: boolean, main?: boolean, separator?: boolean}[]} entries The entries of a menu.
+ * @returns {*} The entry, or null when the entries have none (they all go to a menu).
+ */
+const mainOf = (entries) => {
+  const main = entries.find((entry) => entry.main) || (entries.length === 1 ? entries[0] : null);
+  return main && main.onclick && !main.menu ? main : null;
+};
+
+/**
+ * The entries of a menu without its main one, and without a separator at either end or after another.
+ * @param {{onclick?: () => void, menu?: boolean, main?: boolean, separator?: boolean}[]} entries The entries of a menu.
+ * @returns {*[]} The other entries.
+ */
+export const otherEntries = (entries) => {
+  const rest = entries.filter((entry) => entry !== mainOf(entries));
+  return rest.filter((entry, k) => !entry.separator || (k > 0 && k < rest.length - 1 && !rest[k - 1].separator));
+};
+
+/**
+ * An entry of a menu as a button of its own.
+ * @param {{label?: string, onclick?: () => void, disabled?: boolean}} entry The entry.
+ * @param {string} name The name of the line (for the name of the button).
+ * @returns {HTMLElement} The button.
+ */
+const entryButton = (entry, name) => el('button', { type: 'button', class: 'btn small', 'aria-label': `${entry.label}: ${name}`, disabled: !!entry.disabled, onclick: entry.onclick }, entry.label);
+
+/**
+ * What closes a row, the same in every row (#4626): its main action as a button (Pause, Cancel, Resume, else the
+ * other one of the name's two), as the CL's shell/activity.js `liveRow` and `endedRow` give Pause and Resume a button;
+ * then the one other entry as a second button, or the menu of the others when there are two or more (a menu never
+ * holds a single entry).
  * @param {string} name The name of the line (for the label of the menu).
- * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean, menu?: boolean}[]} items The entries of its menu.
- * @returns {HTMLElement} The button of the only entry, or the button that opens the menu.
+ * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean, menu?: boolean, main?: boolean}[]} items The entries of its menu.
+ * @returns {HTMLElement} The buttons of the row.
  */
 function actions(name, items) {
-  const only = items();
-  if (only.length !== 1 || !only[0].onclick || only[0].menu) return menuButton('more', t('activity.actions', { what: name }), items);
-  return el('button', { type: 'button', class: 'btn small', 'aria-label': `${only[0].label}: ${name}`, onclick: only[0].onclick }, only[0].label);
+  const all = items();
+  const main = mainOf(all);
+  if (!main) return menuButton('more', t('activity.actions', { what: name }), items);
+  const others = otherEntries(all).filter((entry) => entry.label);
+  const more = others.length > 1 ? menuButton('more', t('activity.actions', { what: name }), () => otherEntries(items())) : null;
+  return el('span', { class: 'act-buttons' }, entryButton(main, name), others.length === 1 ? entryButton(others[0], name) : more);
 }
 
 /**

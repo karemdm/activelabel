@@ -1,17 +1,17 @@
-/* The Activity page (#1590): Clear finished processes in the head, the chips and the project select, one list of rows and the drawer (a modal dialog). A row as in the CL's `.activity-page-list` (its shell.css, #4581): the name (a link) with the details under it, the project, the status badge and the action. */
+/* The Activity page (#1590): Clear finished processes in the head, the chips and the project select, one list of rows and the drawer (a modal dialog). A row as in the CL's `.activity-page-list` (its shell.css, #4581): the name (a link) with the details under it, the project, the status badge and the actions (the main one a button in every row, #4626). */
 .activity { display: flex; flex-direction: column; gap: var(--space-4); }
 .act-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); }
 .act-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .act-filter { display: inline-flex; align-items: flex-end; gap: var(--space-2); max-width: 100%; font-size: var(--text-sm); }
-.act-pick { display: grid; gap: var(--space-1); min-width: min(18rem, 100%); }   /* the label Project over the select, as in the CL */
+.act-pick { display: grid; gap: var(--space-1); width: 18rem; max-width: 100%; }   /* the label Project over a wide select, as the CL's `.activity-project-pick` (#4626); a percentage of the shrink-to-fit bar left it compact */
 .act-pick-label { font-weight: var(--weight-medium); color: var(--text-primary); }
 .act-pick .ipk-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* named for screen readers; the label above says it */
-.act-pick .ipk-btn { width: 100%; }
+.act-pick .ipk-btn { width: 100%; justify-content: space-between; }   /* the name on the left, the arrow on the right, as a select */
 .act-panel { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); overflow: hidden; }
 .act-panel:has(.menu) { overflow: visible; }   /* the menu of the last row opens over the panel (#1634) */
 .act-note { margin: 0; padding: var(--space-4); }
-.act-list { margin: 0; padding: 0; list-style: none; }
-.act-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(8rem, 2fr) 11rem 8.5rem; align-items: baseline; column-gap: var(--space-4); min-height: 56px; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }   /* the columns of the CL: name, project, status, action; fixed widths line the statuses up (#4581) */
+.act-list { display: grid; grid-template-columns: minmax(0, 3fr) minmax(8rem, 2fr) auto auto; margin: 0; padding: 0; list-style: none; }   /* the columns of the CL: name, project, status, actions; every row shares them, so the statuses and the buttons line up (#4581, #4626) */
+.act-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; column-gap: var(--space-4); min-height: 56px; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
 .act-row:last-child { border-bottom: 0; }
 .act-row:hover { background: var(--bg-hover); }
 .act-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -39,6 +39,7 @@ button.act-name { margin: 0; padding: 0; min-height: 0; text-align: left; align-
 .act-badge.st-failed { background: var(--danger-soft); color: var(--danger-text); }
 .act-badge.st-cancelled, .act-badge.st-paused { background: var(--warning-soft); color: var(--warning-text); }
 .act-actions .menu-wrap { display: inline-block; }
+.act-buttons { display: inline-flex; align-items: center; gap: var(--space-2); }   /* the main action, then the other one or the menu of the others (#4626) */
 .act-more-row { padding: var(--space-3); border-top: 1px solid var(--border-subtle); text-align: center; }
 .act-status { display: inline-flex; align-items: center; gap: 8px; }
 .act-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--text-tertiary); box-sizing: border-box; }
@@ -56,6 +57,7 @@ button.act-name { margin: 0; padding: 0; min-height: 0; text-align: left; align-
 @media (prefers-reduced-motion: reduce) { .act-status.st-running .act-dot, .act-progress.indeterminate .progress-fill { animation: none; } }
 @media (max-width: 767px) {   /* the status top right and the action under it, the project under the name (#4067, the CL's small screens) */
   .act-drawer { width: 100vw; border-width: 0; }
+  .act-list { display: block; }
   .act-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--space-2); }
   .act-main { grid-column: 1; grid-row: 1; }
   .act-project { grid-column: 1; grid-row: 2; }

@@ -236,7 +236,7 @@ test('#1987: the language switch draws the names of the lines and the drawer tha
   });
 });
 
-test('the menu of a running line pauses it and the menu of a waiting one moves it up, each through the server', async () => {
+test('the Pause button of a running line pauses it and the menu of a waiting one moves it up, each through the server (#4626)', async () => {
   setMessages({ 'tr.pause': 'Pause', 'activity.move_up': 'Move up', 'activity.move_down': 'Move down', 'activity.details_log': 'Details and log', 'queue.cancel': 'Cancel' }, 'en');
   const waiting = (id, position) => ({ id, project_id: 1, project_name: 'Cats', kind: 'preannotate', status: 'queued', device: 'cpu', position });
   const state = { queue: [{ ...RUNNING }, waiting('w1', 1), waiting('w2', 2)], history: () => page([], 0) };
@@ -244,11 +244,14 @@ test('the menu of a running line pauses it and the menu of a waiting one moves i
     open('/activity');
     await settle();
     const choose = async (jobId, label) => {
-      document.querySelector(`.act-row[data-job="${jobId}"] .act-actions button`).click();
+      document.querySelector(`.act-row[data-job="${jobId}"] .act-actions .menu-wrap button`).click();
       [...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent.startsWith(label)).click();
       await settle();
     };
-    await choose('r', 'Pause');
+    const pause = document.querySelector('.act-row[data-job="r"] .act-buttons > button');
+    assert.equal(pause.textContent, 'Pause', 'the main action of a running training is a button, as in the CL');
+    pause.click();
+    await settle();
     await choose('w2', 'Move up');
     assert.ok(calls.some((c) => c === '/api/jobs/r/pause'), 'pause asked');
     assert.ok(calls.some((c) => c === '/api/queue/w2/move'), 'move asked');
