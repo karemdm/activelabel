@@ -282,13 +282,13 @@ def _new_track(
         count: Number of frames of the task.
         attrs: The project attributes on the CVAT labels, or None: immutable values go in the track, the
             others in its keyframes.
-        shown: The frames where the object is visible (its keyframes and the frames CVAT interpolates
-            between them); None when only its keyframes are. Each of them whose next frame is not is a
-            keyframe.
+        shown: The frames where the object is visible (its keyframes and the frames CVAT fills from them);
+            None when only its keyframes are. The first of them is a keyframe.
 
     Returns:
         The track to create: a keyframe on each of those frames, and an ``outside`` one right after a frame
-        whose next frame does not show the object.
+        whose next frame does not show the object (with the shape of the keyframe before it, which CVAT
+        holds until then).
     """
     lid = head["label_id"]
     fixed: list[dict[str, Any]] = []
@@ -297,9 +297,11 @@ def _new_track(
         fixed, movable = attrs.split(lid, shape["attributes"]) if attrs is not None else ([], [])
         shapes[f] = {k: v for k, v in shape.items() if k not in _NOT_TRACK_FIELDS} | {"attributes": movable}
     visible = set(shapes) if shown is None else shown
+    held: dict[str, Any] | None = None
     for f in sorted(visible):
-        if f + 1 < count and f + 1 not in visible:
-            shapes[f + 1] = {**shapes[f], "frame": f + 1, "outside": True}
+        held = shapes.get(f, held)
+        if held is not None and f + 1 < count and f + 1 not in visible:
+            shapes[f + 1] = {**held, "frame": f + 1, "outside": True}
     ordered = [shapes[f] for f in sorted(shapes)]
     return {
         "frame": ordered[0]["frame"],
@@ -346,11 +348,12 @@ def _local_track(
     """The CVAT track of the boxes of one track made here (one class), or None when it has no keyframe.
 
     Its keyframes are the boxes that are not ``interpolated``: CVAT fills the frames between them with the
-    same linear rule (:func:`_between`), so the interpolated boxes are not sent. An interpolated box CVAT
-    would not show as it is (before the first keyframe, after the last one, just before a frame without a
-    box of the track, or off the straight line between keyframes: a box followed from a keyframe, #4497) is
-    sent as a keyframe too, and an ``outside`` keyframe follows each frame whose next frame has no box of
-    the track.
+    same linear rule (:func:`_between`) and holds a keyframe until the next ``outside`` one, so the
+    interpolated boxes are not sent. An interpolated box CVAT would not show as it is (before the first
+    keyframe, or off what CVAT fills there: a box followed from a keyframe, #4497) is sent as a keyframe
+    too, and an ``outside`` keyframe follows each frame whose next frame has no box of the track. A box
+    filled after the last keyframe, or just before a frame without a box, that CVAT holds as it is stays no
+    keyframe (#4606), so a pull reads it back as ``interpolated``, like the import of CVAT for video.
 
     Args:
         boxes: Each box of the track on the updated frames and its rectangle, by frame.
@@ -363,10 +366,8 @@ def _local_track(
     keys = {f: shape for f, (lb, shape) in boxes.items() if not lb.interpolated}
     if not keys:
         return None
-    lo, hi = min(keys), max(keys)
-    for f, (_, shape) in boxes.items():
-        if f < lo or f > hi or (f + 1 < count and f + 1 not in boxes):
-            keys[f] = shape
+    lo = min(keys)
+    keys.update({f: shape for f, (_, shape) in boxes.items() if f < lo})
     head = {"label_id": next(iter(keys.values()))["label_id"], "group": 0}
     track = _new_track(head, keys, count, attrs, set(boxes))
     for _ in boxes:  # each pass adds keyframes, so it ends

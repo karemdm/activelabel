@@ -331,3 +331,29 @@ def test_4607_a_person_box_and_a_filled_box_of_one_track_come_back_as_one_tracke
     seen = CvatRemote().items(SETTINGS, str(pid), project().task)
     (box,) = [lb for lb in seen[2].labels if lb.track != 42]
     assert box.bbox == pytest.approx([0.5, 0.5, 0.2, 0.2]) and box.track is not None and not box.interpolated
+
+
+def test_4606_boxes_filled_after_the_last_keyframe_of_a_track_made_here_are_no_keyframes() -> None:
+    per = {0: [_box(0.0)], 1: [_box(0.1, interpolated=True)], 2: [_box(0.2)]}
+    per |= {f: [_box(0.2, interpolated=True)] for f in (3, 4)}  # CVAT holds keyframe 2 until the outside
+    made: list[dict] = []
+    assert tracks.write_tracks(made, per, {"cat": 4}, FRAMES) == {f: [] for f in range(5)}
+    (track,) = made
+    assert [(s["frame"], s["outside"]) for s in track["shapes"]] == [(0, False), (2, False), (5, True)]
+    shown = tracks.track_frames(track, 6)
+    assert sorted(shown) == [0, 1, 2, 3, 4] and not shown[4][1]
+    assert shown[4][0]["points"] == pytest.approx([20, 10, 40, 30])
+
+
+def test_4606_a_box_filled_after_the_last_keyframe_comes_back_interpolated(cvat: FakeCvat) -> None:
+    pid, tid = tracked(cvat, [kf(0, [0, 0, 10, 10])], nframes=4)
+    updates = {
+        f"{tid}:1": [_box(0.5, track=43)],
+        f"{tid}:2": [_box(0.5, track=43, interpolated=True)],
+    }
+    CvatRemote().write(SETTINGS, str(pid), project(), updates)
+    new = next(t for t in cvat.tasks[tid]["ann"]["tracks"] if t["id"] != 42)
+    assert [(s["frame"], s["outside"]) for s in new["shapes"]] == [(1, False), (3, True)]
+    seen = CvatRemote().items(SETTINGS, str(pid), project().task)
+    (box,) = [lb for lb in seen[2].labels if lb.track == new["id"]]
+    assert box.bbox == pytest.approx([0.5, 0.1, 0.2, 0.2]) and box.interpolated
