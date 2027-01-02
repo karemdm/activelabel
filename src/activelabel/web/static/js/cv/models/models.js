@@ -19,6 +19,7 @@ import { staleCount } from '../datasets/split_math.js';
 import { foldsNote, replicaText } from '../training/run_format.js';
 import { MAX_MODEL_NOTE } from '../common/limits.js';
 import { countModels, firstRead } from '../project/step_counts.js';
+import { forgetThresholds } from '../annotator/review_queue.js';
 import { api, readOnce } from '../../shell/api.js';
 import { confirmDialog, once, openModal, dialogCancelButton, returnFocus } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
@@ -260,6 +261,7 @@ async function removeModel(state, m) {
       work: () => api('DELETE', `/projects/${state.projectId}/models/${m.number}`, { json: { confirm: true } }),
     });
     if (!ok) return;
+    forgetThresholds(state.projectId, `m${m.number}`);   // the threshold typed for its suggestions (#4441)
     if (m.run != null) state.ctx.weightless.add(m.run);
     toast(t('md.deleted', { n: m.number }), 'success', 3000);
   } catch (err) { toastError(err); }

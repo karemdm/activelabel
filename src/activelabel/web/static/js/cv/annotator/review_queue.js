@@ -6,7 +6,7 @@
  * how many predictions wait in each image; "above the threshold" is counted from the score summary of the whole
  * queue, kept up to date as the person decides (#1810). Nothing here calls the server. */
 import { isPrediction } from '../common/labels.js';
-import { readItem } from '../../shell/storage.js';
+import { readItem, removeItem, storedKeys } from '../../shell/storage.js';
 import { t, tn } from '../../shell/i18n.js';
 import { stepBelow, TYPED_DIGITS } from './score_cutoff.js';
 
@@ -106,6 +106,22 @@ const allModelsKey = (projectId) => `${THRESHOLD_KEY}:${projectId}:all`;
 export function savedThreshold(projectId, model = '', storage = undefined) {
   const own = asScore(readItem(model ? thresholdKey(projectId, model) : allModelsKey(projectId), null, storage));
   return own ?? asScore(readItem(thresholdKey(projectId), null, storage));
+}
+
+/**
+ * Forgets the thresholds kept for a deleted project, or for a deleted model of a project, so a project or a model
+ * that takes its number later does not start from them (#4441).
+ * @param {number|string} projectId The project.
+ * @param {string} [model] The model ('' for the project and all its models).
+ * @param {import('../../shell/storage.js').Store} [storage] Where they are kept.
+ */
+export function forgetThresholds(projectId, model = '', storage = undefined) {
+  if (model) {
+    removeItem(thresholdKey(projectId, model), storage);
+    return;
+  }
+  const own = thresholdKey(projectId);
+  for (const key of storedKeys(storage)) if (key === own || key.startsWith(`${own}:`)) removeItem(key, storage);
 }
 
 /**

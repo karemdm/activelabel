@@ -288,3 +288,30 @@ test('#4532: a tag renamed while the Tags filter uses it follows in the filter; 
   followRename(step, { kind: 'remove', name: 'b' });
   assert.deepEqual(f.tags, ['b']);
 });
+
+test('#4465: one listener on the page serves the gallery however often it is shown, and it goes with the gallery', () => {
+  const added = new Set();
+  const removed = [];
+  const { addEventListener: add, removeEventListener: remove } = document;
+  document.addEventListener = (type, fn) => { if (type === 'keydown') added.add(fn); add.call(document, type, fn); };
+  document.removeEventListener = (type, fn) => { if (type === 'keydown') removed.push(fn); remove.call(document, type, fn); };
+  try {
+    const steps = [];
+    for (let i = 0; i < 3; i += 1) {
+      steps.at(-1)?.grid.node.remove();
+      const step = makeStep(['a'], 1);
+      step.grid.node = document.createElement('div');
+      document.body.append(step.grid.node);
+      steps.push(step);
+      clearOnPageEscape(step);
+    }
+    assert.equal(added.size, 1);
+    document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.deepEqual(steps.map((s) => s.grid.selected.size), [1, 1, 0], 'only the gallery on the page clears');
+    steps.at(-1).grid.node.remove();
+    document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'x', bubbles: true }));
+    assert.deepEqual(removed, [...added], 'no gallery left: the listener goes');
+  } finally {
+    Object.assign(document, { addEventListener: add, removeEventListener: remove });
+  }
+});

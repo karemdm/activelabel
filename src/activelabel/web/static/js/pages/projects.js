@@ -23,6 +23,7 @@ import { errorState } from '../shell/widgets.js';
 import { DIR_KEY, PAGE_SIZE, SORT_KEY, VIEW_KEY, lastPage, listQuery, readAddress, remember, remembered, rememberedOrder, tableSort, writeAddress } from './projects_query.js';
 import { VIEWS, projectToolbar } from './projects_toolbar.js';
 import { can } from '../shell/capabilities.js';
+import { forgetThresholds } from '../cv/annotator/review_queue.js';
 
 /** How many cards read their cover at the same time. */
 const COVER_READS = 3;
@@ -189,7 +190,9 @@ async function deleteProject(p, afterDelete) {
   try {
     /* the dialog stays open, buttons off, until the project is gone; then the page is built again: nothing of the project stays in its reads */
     const ok = await confirmDeleteProject({ id: p.id, name: p.name, next: neighbourOf(p.id) });
-    if (ok) await afterDelete();
+    if (!ok) return;
+    forgetThresholds(p.id);   // what the review screen kept for it (#4441)
+    await afterDelete();
   } catch (err) {
     toastError(err);
   }

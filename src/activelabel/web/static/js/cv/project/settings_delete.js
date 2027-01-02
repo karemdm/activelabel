@@ -6,6 +6,7 @@ import { confirmDeleteProject } from '../../shell/project_delete.js';
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toastError } from '../../shell/toast.js';
+import { forgetThresholds } from '../annotator/review_queue.js';
 
 /**
  * Asks to type the name of the project and deletes it; the person goes back to the list of projects when it is done.
@@ -18,6 +19,7 @@ export async function deleteProject(page, opener) {
   try {
     const ok = await confirmDeleteProject({ id: page.projectId, name: p.name }, { typeName: true });
     if (!ok) { opener.focus(); return; }
+    forgetThresholds(page.projectId);   // what the review screen kept for it (#4441)
     location.href = '/';
   } catch (err) {
     toastError(err);
