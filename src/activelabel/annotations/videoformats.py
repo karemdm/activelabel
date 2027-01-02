@@ -9,7 +9,8 @@ A label on a frame that the task does not use is counted (``frames_not_in_task``
   ``frame_filter`` whose numbers are not all on that grid (``start_frame + k * step``) is read as task
   frames ``0..size-1`` and converted to video frames ``start + i * step``.
 * MOT ``gt.txt`` / ``det.txt``: ``frame,id,left,top,width,height,conf,class,...``; frames are 1-based and a
-  negative ``id`` (-1) is a box without a track.
+  negative ``id`` (-1) is a box without a track. A tracked box with ``conf`` 0 is read as interpolated.
+  In CVAT for video, a track ``box`` with ``keyframe="0"`` is interpolated too.
 * YOLO txt per frame (``frame_000120.txt``): the trailing integer of the file name.
 * COCO with ``frame_id`` / ``frame_index`` / ``frame`` in ``images``, or a trailing integer in
   ``file_name`` (COCO-VID, TAO).
@@ -233,6 +234,18 @@ def _read_grid(root: ET.Element) -> _Grid:
     return grid
 
 
+def _filled(shape: ET.Element) -> bool | None:
+    """Whether a track box was filled by interpolation (``keyframe="0"``), as the export writes it.
+
+    Args:
+        shape: a shape of a track.
+
+    Returns:
+        True for a box with ``keyframe="0"``, else None (a keyframe, or a file without the attribute).
+    """
+    return True if shape.tag == "box" and (shape.get("keyframe") or "").strip() == "0" else None
+
+
 def _read_cvat_video(ctx: ParseContext, root: ET.Element) -> None:
     """Read the classes, tracks and per-frame shapes of one CVAT video file into ``ctx``.
 
@@ -267,7 +280,7 @@ def _read_cvat_video(ctx: ParseContext, root: ET.Element) -> None:
             w, h = grid.size(rec.width, rec.height)
             label = parse_shape(ctx, shape, w, h, f"track {track_id} frame {frame}")
             if label is not None:
-                ctx.add_label(rec, replace(label, track=track_id))
+                ctx.add_label(rec, replace(label, track=track_id, interpolated=_filled(shape)))
     for image in root.findall("image"):
         frame = grid.frame(ctx, image.get("id"))
         if frame is None:
@@ -361,7 +374,9 @@ def parse_mot(ctx: ParseContext, files: list[Path]) -> None:
             box = ctx.box(v[2], v[3], v[4], v[5], rec.width, rec.height, where)
             if box is not None:
                 track = _int(v[1])
-                ctx.add_label(rec, Label(name, bbox=box, track=None if track is None or track < 0 else track))
+                track = None if track is None or track < 0 else track
+                filled = track is not None and v[6] == 0  # conf 0: a box filled by interpolation
+                ctx.add_label(rec, Label(name, bbox=box, track=track, interpolated=True if filled else None))
     if seen:
         _cover(ctx, min(seen), max(seen))
 
