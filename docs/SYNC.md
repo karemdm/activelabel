@@ -210,7 +210,9 @@ object is visible, all with `track` = the CVAT track id (FiftyOne: the `index` a
 keyframes as they are; between two keyframes rectangles and points are interpolated linearly like
 CVAT, **polygons use the previous keyframe's points** (approximation); an `outside` keyframe hides the
 object until the next visible keyframe; after the last keyframe the object continues unless it is
-outside. Skeleton tracks and tracks of other shape types are not read and are kept as they are
+outside. A box on a frame that is not a keyframe (between two keyframes, or holding a keyframe after the
+last one or before an `outside` one) comes as `interpolated`, as the import of a CVAT for video 1.1 file
+reads its `keyframe="0"` boxes. Skeleton tracks and tracks of other shape types are not read and are kept as they are
 (counted in the plan's `not_converted`).
 Writing: a label with a `track` of the task changes that track (a keyframe on that frame, replacing
 or inserted; CVAT interpolates the frames around it again); a track missing from a frame's labels gets
