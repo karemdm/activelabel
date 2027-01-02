@@ -563,12 +563,14 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         except DatasetNotFound:
             raise RunnerError("The data split version of this run was deleted.") from None
         write_text(run_dir / ENVIRONMENT_FILE, environment_text(installed))
+        before = store.get(number)
         store.update(
             number,
             device=env.device_info(),
             packages=recorded_packages(installed),
             activelabel_version=__version__,
-            epoch=0,
+            # a resumed run keeps the epochs it had done, never a passing 0 (#4617)
+            epoch=int(before.get("checkpoint_epoch") or 0) if before.get("resume") else 0,
             classes=list(version.get("classes") or []),
         )
         python = str(env.python())

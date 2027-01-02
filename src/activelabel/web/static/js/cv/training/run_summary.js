@@ -1,12 +1,13 @@
 // @ts-check
 /* The figures at the top of the detail of a run (#4105), as the run card of the CL shows them (run-detail.js, `tile`):
- * the epoch (x of y), the loss, the best validation value with its epoch (its interval and n, #4102), and the examples with their split into
+ * the epoch (x of y; "x of y done" while it trains), the loss, the best validation value with its epoch (its interval and n, #4102), and the examples with their split into
  * training and validation; under them, the examples of each class the training learned from. */
 import { metricName } from '../common/names.js';
 import { classColour } from '../common/class_colors.js';
 import { el } from '../../shell/dom.js';
 import { fmtMetric, num, t } from '../../shell/i18n.js';
 import { readingNode, readingOf } from './metric_ci.js';
+import { isActiveJob } from '../../shell/job_status.js';
 
 /**
  * One figure: its value, its name and a line under it.
@@ -95,7 +96,7 @@ export function runSummary(r, metric, version, project) {
   const examples = classExamples(version);
   return el('div', { class: 'tr-summary', 'data-testid': 'trd-summary' },
     el('dl', { class: 'stat-tiles tr-sum-tiles' },
-      tile(t('tr.sum_epoch'), total ? t('tr.sum_epoch_of', { done: num(done), total: num(total) }) : num(done)),
+      tile(t('tr.sum_epoch'), total ? t(isActiveJob(r) ? 'tr.sum_epoch_done_of' : 'tr.sum_epoch_of', { done: num(done), total: num(total) }) : num(done)),   // while it trains, the epochs done: the status says the one under way (#4617)
       tile(t('tr.chart_loss'), last && last.val_loss != null ? fmtMetric(last.val_loss) : last && last.train_loss != null ? fmtMetric(last.train_loss) : '–'),
       tile(key ? `${metricName(key.slice(4))} (${t('tr.val').toLowerCase()})` : t('tr.val'), marked && key && marked[key] != null ? readingNode(readingOf(marked[key], split ? split.val : null, { metric: key.slice(4) })) : '–', marked && key && marked[key] != null ? t('tr.epoch_n', { n: marked.epoch }) : ''),
       tile(t('tr.sum_examples'), split ? num(split.train + split.val) : '–', split ? t('tr.sum_split', { train: num(split.train), val: num(split.val) }) : '')),

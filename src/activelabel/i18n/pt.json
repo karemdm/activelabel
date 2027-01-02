@@ -2285,6 +2285,7 @@
   "tr.repeat_menu": "Repetir",
   "tr.sum_epoch": "Epoch",
   "tr.sum_epoch_of": "{done} de {total}",
+  "tr.sum_epoch_done_of": "{done} de {total} concluídos",
   "tr.sum_examples": "Exemplos",
   "tr.sum_split": "{train} de treinamento · {val} de validação",
   "tr.sum_classes": "Exemplos por classe (treinamento)",
