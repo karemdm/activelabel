@@ -93,8 +93,9 @@ table.dt tr.dt-detail > td { height: auto; max-width: 0; padding: var(--space-2)
 }
 
 dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
-/* the detail of a run is a panel of the page (#4105): beside the list from 1440 px, under it on a narrower screen, as the
-   run card of the CL (.run-history-body); the row of the run shown is marked */
+/* the detail of a run is a panel of the page (#4105): beside the list from 1680 px, under it on a narrower screen, as the
+   run card of the CL (models.css .run-history-body); the row of the run shown is marked. At 1440 the panel beside the
+   list was about 600 px wide and its charts too small to read (#4622) */
 .tr-runs-body { display: grid; gap: var(--space-4); align-items: start; }
 .tr-runs-list, .tr-detail-box { min-width: 0; }
 .tr-detail-box:empty { display: none; }
@@ -104,7 +105,7 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-detail-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 table.dt tbody tr.is-open td { background: var(--accent-soft); }
 table.dt tbody tr.is-open td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-@media (min-width: 1440px) {
+@media (min-width: 1680px) {
   .tr-runs-body.has-detail { grid-template-columns: minmax(0, 56fr) minmax(0, 44fr); }
   .tr-runs-body.has-detail > .tr-detail-box { position: sticky; top: var(--space-4); max-height: calc(100vh - 2 * var(--space-4)); overflow: auto; }
 }
@@ -112,6 +113,7 @@ table.dt tbody tr.is-open td:first-child { box-shadow: inset 3px 0 0 var(--accen
 .tr-sum-tiles { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: 0 0 var(--space-3); }
 .tr-sum-tile { flex-direction: column; gap: 4px; padding: var(--space-3) var(--space-4); }
 .tr-sum-tile dd { font-size: var(--text-xl); }
+.tr-sum-tile .ci-range, .tr-sum-tile .ci-n { display: inline-block; margin-left: 0.3em; font-size: var(--text-xs); white-space: nowrap; }   /* the value reads as in Results: the interval and n small, each whole on its line (#4622) */
 .tr-sum-tile dd.tr-sum-note { font-size: var(--text-xs); font-weight: var(--weight-regular); letter-spacing: 0; color: var(--text-secondary); }
 .tr-sum-class-list { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-4); padding: 0; list-style: none; }
 .tr-sum-class-list li { display: inline-flex; align-items: center; gap: var(--space-2); }
@@ -346,13 +348,15 @@ table.dt tbody tr.is-open td:first-child { box-shadow: inset 3px 0 0 var(--accen
 .tr-chart-table .tr-table { width: 100%; }
 .tr-chart-table .tr-table th, .tr-chart-table .tr-table td { padding: 0.25rem 0.4rem; }   /* compact columns (#4204) */
 .tr-chart-table thead th { white-space: normal; overflow-wrap: anywhere; vertical-align: bottom; }   /* a long series name ("Learning rate") wraps instead of widening the table */
-/* the side panel of a run is narrower than the page (#4204): its charts go by its width, two across (an odd last one on its row), one under 420 px, so their tables fit without sideways scrolling */
+/* the side panel of a run is narrower than the page (#4204): its charts go by its width, two across (an odd last one on
+   its row) under 1000 px, one under 760 px, so a chart is never narrower than about 330 px and its axes stay readable
+   (#4622) and its table fits without sideways scrolling */
 .tr-detail { container: tr-detail / inline-size; }
-@container tr-detail (max-width: 640px) {
+@container tr-detail (max-width: 1000px) {
   .tr-detail .tr-charts, .tr-detail .tr-charts:has(> :nth-child(3)):not(:has(> :nth-child(4))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tr-detail .tr-charts > :last-child:nth-child(odd), .tr-detail .tr-charts:has(> :nth-child(3)):not(:has(> :nth-child(4))) > :last-child { grid-column: 1 / -1; }
 }
-@container tr-detail (max-width: 420px) { .tr-detail .tr-charts, .tr-detail .tr-charts:has(> :nth-child(3)):not(:has(> :nth-child(4))) { grid-template-columns: minmax(0, 1fr); } }
+@container tr-detail (max-width: 760px) { .tr-detail .tr-charts, .tr-detail .tr-charts:has(> :nth-child(3)):not(:has(> :nth-child(4))) { grid-template-columns: minmax(0, 1fr); } }
 .tr-curve-table summary { cursor: pointer; }
 .tr-curve-table summary:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
 /* regression run (#713): predicted x actual chart (dots over the dotted line of a perfect prediction) and the epoch points above the scale */

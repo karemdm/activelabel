@@ -631,6 +631,16 @@ def test_card_grids_have_no_card_alone_on_a_row():
     assert ".tr-charts > :last-child:nth-child(odd) { grid-column: 1 / -1; }" in charts
 
 
+def test_run_detail_is_wide_enough_to_read_its_charts():
+    """The detail of a run goes beside the list only from 1680 px, as the CL's run card; in a narrow panel its
+    charts stack so none is narrower than about 330 px, and the interval of a figure is small as in Results
+    (#4622)."""
+    assert "@media (min-width: 1680px) {\n  .tr-runs-body.has-detail" in CSS
+    assert "@container tr-detail (max-width: 1000px)" in CSS
+    assert "@container tr-detail (max-width: 760px)" in CSS
+    assert ".tr-sum-tile .ci-range, .tr-sum-tile .ci-n { display: inline-block;" in CSS
+
+
 def test_distribution_charts_do_not_leave_one_alone_in_two_columns():
     """The distribution charts take two columns on a mid-width screen, the odd last one on a full row."""
     rule = CSS[CSS.index(".dist-grid {") :].split("\n", 2)[1]
