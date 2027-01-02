@@ -69,7 +69,7 @@ test('#4394: the part of a dataset version goes into the address and comes back,
 });
 
 test('#4597: a step opened from the gallery keeps nothing of it in the address, only what is not the gallery\'s', () => {
-  const search = '?lang=en&page=2&class=cat&tag=a&scope=cluster%3A3&split=1%3Atrain&sort=name&view=v001&task=2&job=3&ids=a%2Cb&text=dog&image=a';
+  const search = '?lang=en&page=2&class=cat&tag=a&scope=cluster%3A3&split=1%3Atrain&sort=name&view=v001&task=2&job=3&ids=a%2Cb&text=dog&more=3&image=a';
   assert.equal(withoutGallery(search), '?lang=en');
   assert.equal(withoutGallery('?page=2'), '');
   assert.equal(withoutGallery(''), '');

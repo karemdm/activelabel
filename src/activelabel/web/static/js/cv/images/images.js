@@ -415,7 +415,7 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
     const asked = filterFromUrl(window.location.search);   // a reload or a link keeps the gallery filtered by a task and job
     if (asked) setFilter(step, asked.task, asked.job, { load: false });
     const searched = searchFromUrl(window.location.search);   // ... or by the images of a search by text or of a link (#3984)
-    if (searched) { step.filter = { task: null, job: null, dataset: null, ids: { list: searched.list, model: null, text: '', search: searched.text, evaluation: false, found: null } }; drawFilter(step); countFound(step); }
+    if (searched) { step.filter = { task: null, job: null, dataset: null, ids: { list: searched.list, model: null, text: '', search: searched.text, evaluation: false, found: null, more: searched.more } }; drawFilter(step); countFound(step); }
     const shown = galleryFromSearch(window.location.search);   // ... and by the side filters, the order and the page (#1870)
     if (shown.split && !step.filter.dataset) { step.filter = { ...step.filter, dataset: shown.split }; drawFilter(step); }   // ... and by the part of a dataset version (#4394)
     step.side.restore(withKnownClasses(step, step.askedFilters ? { ...shown.filters, ...step.askedFilters } : shown.filters));
@@ -485,7 +485,7 @@ function wirePanel(step) {  /* a project without images opens on its tasks, wher
   step.panel.showSearch = (ids, text) => {
     step.panel.showIds(ids, null);
     step.filter.ids.search = text;
-    searchToUrl(ids, text);
+    step.filter.ids.more = searchToUrl(ids, text);   // the open gallery keeps every image; the chip says the address could not (#4591)
     drawFilter(step);
   };
   /** A deleted dataset version can no longer filter the gallery (every load would answer 404). */

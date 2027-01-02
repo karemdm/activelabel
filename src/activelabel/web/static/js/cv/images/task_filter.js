@@ -22,11 +22,14 @@ export function filterToUrl(task, job) {
   }
   params.delete('ids');   // a task replaces the list of images of a search or a link (#3984)
   params.delete('text');
+  params.delete('more');
   const query = params.toString();
   window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
 }
 
-/** The most ids an address keeps (the server refuses more). */
+/** The most ids an address keeps: an address fails past some kilobytes (id_lists.js). The image list takes many more in
+ *  the body of a POST (ID_LIST_MAX), so a longer list still filters the open gallery; its address keeps the first
+ *  IDS_MAX and, in `more`, how many were left out, which the chip says (#4591). */
 export const IDS_MAX = 500;
 
 /**
@@ -34,39 +37,48 @@ export const IDS_MAX = 500;
  * (components/ids-chip.js), so a reload or a link keeps the gallery on them, best first.
  * @param {string[]} ids The images, best first.
  * @param {string} text The text searched.
+ * @returns {number} How many images did not fit in the address (`more`, past IDS_MAX).
  */
 export function searchToUrl(ids, text) {
   const params = new URLSearchParams(window.location.search);
   ['task', 'job'].forEach((key) => params.delete(key));
   params.set('ids', ids.slice(0, IDS_MAX).join(','));
   if (text) params.set('text', text); else params.delete('text');
+  const more = Math.max(0, ids.length - IDS_MAX);
+  if (more) params.set('more', String(more)); else params.delete('more');
   window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params.toString()}${window.location.hash}`);
+  return more;
 }
 
 /**
  * The images the address asks the gallery to show (`?ids=a,b`), and the search by text that found them (`&text=`).
  * @param {string} search The query of the address.
- * @returns {{list: string[], text: string}|null} The ids without blanks or repeats, and the text ('' for a link);
- *   null when the address names no image.
+ * @returns {{list: string[], text: string, more: number}|null} The ids without blanks or repeats (the first IDS_MAX),
+ *   the text ('' for a link) and how many of the list the address left out; null when the address names no image.
  */
 export function searchFromUrl(search) {
   const params = new URLSearchParams(search);
-  const list = [...new Set((params.get('ids') || '').split(',').map((id) => id.trim()).filter(Boolean))].slice(0, IDS_MAX);
-  return list.length ? { list, text: (params.get('text') || '').trim() } : null;
+  const every = [...new Set((params.get('ids') || '').split(',').map((id) => id.trim()).filter(Boolean))];
+  const said = Number(params.get('more'));
+  const more = (Number.isInteger(said) && said > 0 ? said : 0) + Math.max(0, every.length - IDS_MAX);
+  return every.length ? { list: every.slice(0, IDS_MAX), text: (params.get('text') || '').trim(), more } : null;
 }
 
 /**
  * The text of the chip of a list of images: the worst images of a model, a list another step named, a search by
  * text ("Search "dog": 20 images", #3984) or the images of a link. A list read from the address counts the images
  * the project still shows, and says how many of the list are gone (#4590).
- * @param {{list: string[], model?: *, text?: string, search?: string, found?: number|null}} ids The list; `found`
- *   is how many of its images the gallery finds, once counted.
+ * @param {{list: string[], model?: *, text?: string, search?: string, found?: number|null, more?: number}} ids The
+ *   list; `found` is how many of its images the gallery finds, once counted; `more`, how many did not fit in the
+ *   address (#4591).
  * @returns {string} The text.
  */
 export function idsChipText(ids) {
   const n = ids.found ?? ids.list.length;
   const gone = ids.list.length - n;
-  const missing = gone > 0 ? ` · ${tn('images.ids_missing', gone, { n: num(gone) })}` : '';
+  const left = ids.more || 0;
+  const missing = (gone > 0 ? ` · ${tn('images.ids_missing', gone, { n: num(gone) })}` : '')
+    + (left > 0 ? ` · ${tn('images.ids_more', left, { n: num(left), max: num(IDS_MAX) })}` : '');
   if (ids.search) return tn('images.search_chip', n, { n: num(n), query: ids.search }) + missing;
   if (ids.text) return ids.text;
   if (ids.model != null) return t('md.eval_worst_chip', { n: ids.model, count: n });
