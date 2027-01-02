@@ -1842,6 +1842,7 @@
   "ds.train_short": "Train it",
   "ds.export": "Export version",
   "ds.export_help": "Download the images and annotations of this version, split as in the version, for other tools. CSV: the images and a manifest with the split and the value of each target. MOT and CVAT for video 1.1: the frames of each video with their tracks.",
+  "ds.export_queued": "An export in this format is already queued or running.",
   "ds.export_aria": "Export version {n} as {format}",
   "ds.exporting": "Exporting v{n} as {format}: the download starts when the process ends.",
   "ds.export_labels": "Annotations only",

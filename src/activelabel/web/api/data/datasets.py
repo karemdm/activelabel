@@ -22,7 +22,7 @@ from activelabel.datasets.plan import Plan
 from activelabel.datasets.splitter import SplitStopped, plan_split
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
-from activelabel.jobs.jobs import Progress
+from activelabel.jobs.jobs import Job, Progress
 from activelabel.web.api.data.dataset_changes import router as changes_router
 from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, Body, OffsetQuery
 from activelabel.web.core.dataset_usage import models_using, prune_kept_versions, runs_using
@@ -339,10 +339,11 @@ def dataset_runs(project_id: int, number: int, state: AppState = STATE) -> dict[
         state: The shared state of the application.
 
     Returns:
-        ``{active, finished, models}``: the first two are ``{runs, count}``, the first :data:`SHOWN_RUNS` run
-        numbers and how many there are; ``active`` are the queued or running runs (they block the deletion);
-        ``models`` is ``{models, count}`` for the saved models trained on the version (they stay
-        and keep working).
+        ``{active, finished, models, exports}``: the first two are ``{runs, count}``, the first
+        :data:`SHOWN_RUNS` run numbers and how many there are; ``active`` are the queued or running runs
+        (they block the deletion); ``models`` is ``{models, count}`` for the saved models trained on the
+        version (they stay and keep working); ``exports`` is ``{count}``, the exports of the version queued
+        or running (they block the deletion too, #4570).
     """
     if not _store(state, project_id).exists(number):  # not read: a version of 20,000 images is 20 MB
         raise DatasetNotFound(number)
@@ -352,6 +353,7 @@ def dataset_runs(project_id: int, number: int, state: AppState = STATE) -> dict[
         "active": {"runs": active[:SHOWN_RUNS], "count": len(active)},
         "finished": {"runs": finished[:SHOWN_RUNS], "count": len(finished)},
         "models": {"models": saved[:SHOWN_RUNS], "count": len(saved)},
+        "exports": {"count": len(_exporting(state, project_id, number))},
     }
 
 
@@ -389,6 +391,22 @@ def delete_dataset(
     return {"deleted": True}
 
 
+def _exporting(state: AppState, project_id: int, number: int) -> list[Job]:
+    """The export jobs of a version that are queued or running.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        number: Number of the dataset version.
+
+    Returns:
+        The jobs.
+    """
+    return [
+        j for j in state.jobs.active(project_id) if j.kind == EXPORT_KIND and j.params.get("number") == number
+    ]
+
+
 def _delete_checked(
     state: AppState, store: DatasetStore, project_id: int, number: int, confirm_runs: bool
 ) -> None:
@@ -406,9 +424,7 @@ def _delete_checked(
             ``dataset_not_found``.
     """
     active, finished = runs_using(state, project_id, number)
-    exporting = [
-        j for j in state.jobs.active(project_id) if j.kind == EXPORT_KIND and j.params.get("number") == number
-    ]
+    exporting = _exporting(state, project_id, number)
     if exporting:  # it would fail half written with dataset_not_found (#4534)
         raise ApiError(
             409,

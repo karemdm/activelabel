@@ -299,6 +299,7 @@ def test_a_version_used_by_many_runs_names_a_few_and_counts_them_all(tmp_path):
         "active": {"runs": [], "count": 0},
         "finished": {"runs": [1, 2, 3, 4, 5], "count": 7},
         "models": {"models": [], "count": 0},
+        "exports": {"count": 0},
     }
     assert client.get(BASE + "/9/runs").status_code == 404
 
@@ -614,8 +615,10 @@ def test_4534_a_version_being_exported_is_not_deleted(tmp_path, monkeypatch):
     export = Job("j1", 1, datasets_api.EXPORT_KIND, status="running", params={"number": 1, "format": "yolo"})
     other = Job("j2", 1, datasets_api.EXPORT_KIND, status="running", params={"number": 2, "format": "yolo"})
     monkeypatch.setattr(state.jobs, "active", lambda project_id: [export, other])
+    assert client.get(BASE + "/1/runs").json()["exports"] == {"count": 1}  # said before the dialog (#4570)
     reply = client.request("DELETE", BASE + "/1", json={"confirm": True})
     assert reply.status_code == 409 and reply.json()["code"] == "dataset_exporting"
     assert client.get(BASE + "/1").status_code == 200
     monkeypatch.setattr(state.jobs, "active", lambda project_id: [other])
+    assert client.get(BASE + "/1/runs").json()["exports"] == {"count": 0}
     assert client.request("DELETE", BASE + "/1", json={"confirm": True}).status_code == 200

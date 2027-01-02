@@ -74,20 +74,45 @@ async function start(page, version, format, name, labelsOnly) {
   await page.jobStarted(job);
 }
 
+/** The formats of a version with an export queued or running, from the jobs the server lists (#4570).
+ *  @param {{kind?: string, status?: string, params?: {number?: number, format?: string}}[]|null|undefined} jobs The jobs.
+ *  @param {number} version The version.
+ *  @returns {Set<string>} The formats. */
+export function busyFormats(jobs, version) {
+  return new Set((jobs || []).filter((j) => j.kind === EXPORT_KIND && isActiveJob(j) && j.params && j.params.number === version).map((j) => String(j.params && j.params.format)));
+}
+
+/** Shows on the export buttons which formats are being exported: the button of a format with an export queued or
+ *  running is turned off and says so, so a second click does not queue the same export again (#4570).
+ *  @param {ParentNode} root Where the export rows are.
+ *  @param {any[]|null|undefined} jobs The jobs the server lists. */
+export function markExporting(root, jobs) {
+  for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (root.querySelectorAll('.ds-export button[data-format]'))) {
+    const busy = busyFormats(jobs, Number(b.dataset.version)).has(String(b.dataset.format));
+    b.disabled = busy || b.dataset.incomplete === 'true';
+    const help = busy ? t('ds.export_queued') : b.dataset.help || '';
+    if (help) b.title = help; else b.removeAttribute('title');
+  }
+}
+
 /** The row "Export: YOLO, COCO" of a version card (CSV for regression; MOT and CVAT for video 1.1 too when a
  *  detection version has frames of a video). `page` gives the project id and `jobStarted` of the activity panel.
- *  @param {{projectId: number, jobStarted?: function(object): Promise<*>}} page The page (the project and the activity panel).
+ *  @param {{projectId: number, jobStarted?: function(object): Promise<*>, ctx?: {jobs?: any[]}}} page The page (the project, the
+ *    activity panel and the jobs it lists).
  *  @param {{version: number, export_formats?: string[], track_formats?: string[], single_class?: boolean, incomplete?: boolean}} v The version.
  *  @returns {HTMLElement} The row. */
 export function exportRow(page, v) {
   const formats = exportFormats(v);
   const labelsOnly = el('input', { type: 'checkbox', id: `ds-export-labels-${v.version}`, disabled: !!v.incomplete });
-  return el('div', { class: 'ds-view ds-export' },
+  const row = el('div', { class: 'ds-view ds-export' },
     el('span', { class: 'muted', title: t('ds.export_help') }, t('ds.export')),
     formats.length ? el('label', { class: 'check', for: labelsOnly.id, title: t('ds.export_labels_help') }, labelsOnly, el('span', null, t('ds.export_labels'))) : null,
     ...formats.map((format) => el('button', {
-      type: 'button', class: 'btn small', 'data-format': format, disabled: !!v.incomplete, title: TRACK_HELP[format] ? t(TRACK_HELP[format]) : null,
+      type: 'button', class: 'btn small', 'data-format': format, 'data-version': String(v.version), 'data-incomplete': String(!!v.incomplete),
+      'data-help': TRACK_HELP[format] ? t(TRACK_HELP[format]) : null, disabled: !!v.incomplete, title: TRACK_HELP[format] ? t(TRACK_HELP[format]) : null,
       'aria-label': t('ds.export_aria', { n: v.version, format: formatName(format, v) }),
       onclick: once(async () => { try { await start(page, v.version, format, formatName(format, v), labelsOnly.checked); } catch (err) { toastError(err); } }),
     }, icon('download', 14), formatName(format, v))));
+  markExporting(row, page && page.ctx && page.ctx.jobs);
+  return row;
 }

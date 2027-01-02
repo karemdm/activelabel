@@ -434,6 +434,15 @@ test('#1775: the first and only delete dialog names the finished runs that used 
     await pickDelete();
     assert.equal(document.querySelector('dialog[open]'), null, 'no dialog while a run uses it');
     assert.equal(sent.some(([method]) => method === 'DELETE'), false);
+    usage = { active: { runs: [], count: 0 }, finished: { runs: [], count: 0 }, exports: { count: 1 } };   // #4570: an export in the queue
+    sent.length = 0;
+    const toasts = Object.assign(document.createElement('div'), { id: 'toasts' });
+    document.body.append(toasts);
+    await pickDelete();
+    assert.equal(document.querySelector('dialog[open]'), null, 'no dialog while an export of the version waits');
+    assert.ok(toasts.textContent.includes(en['error.dataset_exporting']), 'the toast says why');
+    toasts.remove();
+    assert.equal(sent.some(([method]) => method === 'DELETE'), false);
   } finally {
     globalThis.fetch = real;
     panel.node.remove();

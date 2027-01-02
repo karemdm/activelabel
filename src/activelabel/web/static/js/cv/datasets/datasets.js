@@ -1,7 +1,7 @@
 // @ts-check
 /* Step 4, Data split: the frozen dataset versions (train / validation / test or k folds), making a new one
  * with its checks, and what changed in the labels since a version was made. */
-import { downloadFinished } from './export.js';
+import { downloadFinished, markExporting } from './export.js';
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog, once, returnFocus } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
@@ -83,7 +83,7 @@ function buildPanel(state) {
   state.pageNo = 0;
   state.open = new Set();   // the versions unfolded (the newest at first)
   state.sort = { key: 'version', dir: 'descending' };
-  state.ctx.watchers.push(() => downloadFinished(state.projectId, state.ctx.jobs));
+  state.ctx.watchers.push(() => { downloadFinished(state.projectId, state.ctx.jobs); markExporting(state.node, state.ctx.jobs); });
   /* warnings go into a few groups: one line says how many, the list opens on demand */
   state.newBtn = el('button', { type: 'button', class: 'btn primary', id: 'ds-new', onclick: once(() => openNewVersion(state, state.newBtn)) }, icon('plus', 16), t('ds.new'));
   add(state.node,
@@ -192,7 +192,7 @@ function watchLeakChecks(state) {
 
 /**
  * Deletes a version after one dialog, which already says which finished runs used it (they cannot be repeated
- * afterwards); a version that queued or running runs use is not offered for deletion.
+ * afterwards); a version that queued or running runs or exports use is not offered for deletion.
  *
  * @param {DatasetsState} state The step.
  * @param {{version: number}} v The version to delete.
@@ -200,7 +200,8 @@ function watchLeakChecks(state) {
 async function remove(state, v) {
   const base = `/projects/${state.projectId}/datasets/${v.version}`;
   try {
-    const { active, finished, models } = await api('GET', `${base}/runs`);
+    const { active, finished, models, exports } = await api('GET', `${base}/runs`);
+    if (exports && exports.count) { toast(t('error.dataset_exporting'), 'error', 10000); return; }   // said before the dialog, not after (#4570)
     if (active.count) { toast(t('error.dataset_in_use', errorParams(active)), 'error', 10000); return; }
     const ok = await confirmDialog({
       title: t('ds.delete_title', { n: v.version }),
