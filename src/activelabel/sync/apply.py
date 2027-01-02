@@ -82,16 +82,16 @@ def apply_plan(
         rename_project: whether the planned rename of the project is carried out (else not offered again).
 
     Returns:
-        Counts: ``pulled``, ``pushed``, ``added``, ``images_new`` and ``labels_new`` (images and labels
-        sent for the first time, in new tasks or added), ``removed_remote``, ``removed_local``,
-        ``restored_remote``, ``restored_local``, ``tasks_created``, ``tasks_imported``,
-        ``tasks_deleted``, ``tasks_half_made_deleted`` (tasks half made by a run that stopped, deleted in the
-        tool), ``tasks_kept_remote`` (tasks deleted here and left in the tool), ``tasks_renamed``,
+        Counts: ``pulled``, ``pushed``, ``added``, ``images_new`` and ``labels_new`` (images and labels sent
+        for the first time, in new tasks or added), ``removed_remote``, ``removed_local``,
+        ``restored_remote``, ``restored_local``, ``tasks_created``, ``tasks_imported``, ``tasks_deleted``,
+        ``tasks_half_made_deleted`` (half-made tasks of a stopped run, deleted in the tool),
+        ``tasks_kept_remote`` (tasks deleted here and left in the tool), ``tasks_renamed``,
         ``project_renamed`` (whether the project's name was sent or taken), ``conflicts_left``, ``unchanged``,
-        ``new_classes``, ``renamed_classes`` (classes renamed in the tool, renamed here too:
-        ``[{from, to}]``), ``backup``, ``skipped``, ``warnings``,
-        ``videos_as_images`` (names of the imported tasks whose original video could not be used, so they
-        stay as images), ``images_rejected`` (frames of imported tasks that are not readable images).
+        ``new_classes``, ``renamed_classes`` (classes renamed in the tool, renamed here too: ``[{from,
+        to}]``), ``backup``, ``skipped``, ``warnings``, ``videos_as_images`` (names of the imported tasks
+        whose original video could not be used, so they stay as images), ``images_rejected`` (frames of
+        imported tasks that are not readable images).
 
     Raises:
         RemoteChanged: the remote project or the project changed since the plan (nothing was written).
@@ -118,7 +118,6 @@ def apply_plan(
     info = remote.create(settings, run.project) if to_create else info_obj(plan["remote"])
     rid = info.id if to_create else rid
     kept, items, tmap = kept_link(run, rid)
-    # tasks half made by a run that stopped while sending them: deleted, their tasks go again whole (#4521)
     half_made = pending_tasks.discard_orphans(project_dir, tool, remote, settings, rid, kept, run.warnings)
     push_ids = ids_of(final_action, PUSH, RESTORE_REMOTE)
     checkpoint = partial(write_link, run, info, rid, kept, items, tmap, "", True)  # names settled at the end
