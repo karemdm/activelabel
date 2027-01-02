@@ -29,6 +29,20 @@ test('drawReport fills the preview box with the table and the sizes', () => {
   assert.ok(previewBox.querySelector('.ds-ok'));
 });
 
+test('#4569: "no warnings" is not shown under the real shares, a cut video or the alert of shared videos', () => {
+  const draw = (d, driftSaid) => {
+    const previewBox = document.createElement('div');
+    const host = { step: { projectId: 1, ctx: { project: { task: 'detection', capabilities: CAPABILITIES.detection } } }, cls: false, previewBox, allowBox: document.createElement('input') };
+    drawReport(host, { options: {}, stats: {}, warnings: [], leaks: null, ...d }, { train: 7, val: 2, test: 1 }, [{ key: 'train', label: 'Train', n: 7, cls: 'train' }, { key: 'val', label: 'Validation', n: 2, cls: 'val' }], driftSaid);
+    return previewBox;
+  };
+  assert.equal(draw({}, true).querySelector('.ds-ok'), null, 'the line under the fields already warns');
+  const video = [{ code: 'video_split', video: 'v1', name: 'clip.mp4', segments: 10, parts: ['val'], gap: 4 }, { code: 'video_parts_shared', videos: 1 }];
+  const cut = draw({ warnings: video }, false);
+  assert.equal(cut.querySelector('.ds-ok'), null);
+  assert.ok(cut.querySelector('.ds-shared'));
+});
+
 const ITEMS = [{ key: 'train', label: 'Train', n: 30, cls: 'train' }, { key: 'val', label: 'Validation', n: 15, cls: 'val' }, { key: 'test', label: 'Test', n: 15, cls: 'test' }];
 
 /** Draws the preview of a split with these class counts and warnings, and returns the box. */

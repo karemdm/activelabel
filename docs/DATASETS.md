@@ -59,7 +59,9 @@ warnings. Nothing is saved until the person confirms.
   of: `gap_seconds`; one frame interval (median time between consecutive frames, so a sparse video
   still loses its direct neighbours); the longest time between two frames of the video that curation
   found to be near duplicates; but no more than a tenth of the video's duration (unless `gap_seconds`
-  asks for more). `gap_seconds: 0` turns the gap off. Time is `ImageRecord.time`, or `frame / fps`; if
+  asks for more). Then, for every video, the gap shrinks a frame interval at a time (never below one)
+  until it leaves out at most a tenth of the video's frames, so a short clip cut into many segments
+  keeps the split asked for. `gap_seconds: 0` turns the gap off. Time is `ImageRecord.time`, or `frame / fps`; if
   a frame of the video has neither, its gap is one frame in frame order (the frames directly next to a
   protected segment are left out; `gap_seconds` stays 0). The distance is inclusive. Between folds
   there is no gap. Left-out frames are counted per video and in `stats.gap`.

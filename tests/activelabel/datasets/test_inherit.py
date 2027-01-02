@@ -138,7 +138,7 @@ def test_new_frames_of_a_cut_video_follow_the_nearest_segment():
 
 
 def test_a_version_from_a_cut_video_keeps_the_gap_out(tmp_path):
-    pdir, project = video_case(tmp_path)  # 2 fps: a gap of 1 s = 2 frames
+    pdir, project = video_case(tmp_path)  # 2 fps: a gap of 1 s = 2 frames, shrunk in this short clip
     v1 = plan(pdir, project, gap_seconds=1.0)
     DatasetStore(pdir).create(v1)
     gap_v1 = {i for i in Manifest(pdir).load() if i.startswith("f") and i not in part_of(v1)}
@@ -150,7 +150,8 @@ def test_a_version_from_a_cut_video_keeps_the_gap_out(tmp_path):
         assert all(where[i] == part for i, part in part_of(v1).items())
         (video,) = p.videos
         assert video["split"] and video["gap"] == p.stats["gap"] >= len(gap_v1)
+        reach = round(video["gap_seconds"] * 2)  # the gap used, in frames
         protected = [k for k in range(50) if where.get(f"f{k:02d}") in ("val", "test")]
         for k in range(50):  # no train frame within the gap of a val/test frame
             if where.get(f"f{k:02d}") == "train":
-                assert all(abs(k - m) > 2 for m in protected)
+                assert reach >= 1 and all(abs(k - m) > reach for m in protected)

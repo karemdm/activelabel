@@ -39,7 +39,8 @@ class DatasetOptions:
         gap_seconds: least safety gap of a cut video: frames of a train part closer than this to a
             val/test segment of the same video (and val frames that close to a test segment) are left
             out of the version; the gap grows to one frame interval and to the time span of the video's
-            near duplicates, up to a tenth of the video (0 = keep every frame).
+            near duplicates, up to a tenth of the video, then shrinks so it leaves out at most a tenth of
+            the video's frames (0 = keep every frame).
         group_by: "none", "task" (the images of one task stay in one part) or "cluster" (the images of one
             group of the similarity map stay in one part; a video goes with the group of most of its
             frames), "folder" (the images of one folder of their original names stay in one part) or "csv"

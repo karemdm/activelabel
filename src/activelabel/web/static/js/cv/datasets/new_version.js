@@ -439,6 +439,16 @@ function showMsg(state, text, cl = 'muted') {
   return fill(state.previewBox, el('p', { class: cl, role: cl === 'ds-error' ? 'alert' : null }, text));
 }
 /**
+ * What moved the real shares of a preview away from the asked ones: the frames the safety gap of the cut videos left
+ * out, else the parts kept from the version it starts from, else groups and rare classes ('').
+ * @param {Record<string, any>} d The answer of the preview.
+ * @returns {''|'gap'|'inherit'} The cause.
+ */
+export function driftCause(d) {
+  if (d.stats && Number(d.stats.gap) > 0) return 'gap';
+  return d.inherit ? 'inherit' : '';
+}
+/**
  * Shows the answer of a preview: the real shares under the fields, the options that depend on it and the report.
  * @param {NewVersionState} state The dialog.
  * @param {Record<string, any>} d The answer of the preview.
@@ -450,7 +460,7 @@ function renderPreview(state, d) {
   if (limitK(state, d.max_kfold) && state.st.mode === 'kfold') { changed(state); return; } // the preview again, with the K allowed
   const asked = state.st.mode === 'split' ? [int(state.train), int(state.val), int(state.test)] : [int(state.ktestInput)];
   syncModes(state);   // the preview may have changed the most folds
-  const realSum = realSumText(sizes, asked);
+  const realSum = realSumText(sizes, asked, driftCause(d));
   if (realSum) { state.sumText.className = 'ds-sum warn'; state.sumText.textContent = realSum; } // the real shares, not the asked ones, under the fields
   state.videoOpts.hidden = !(Array.isArray(d.videos) && d.videos.length);
   noMap(state, !(d.map_groups > 0));
