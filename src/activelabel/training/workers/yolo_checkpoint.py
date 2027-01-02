@@ -25,10 +25,11 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from activelabel.training.workers import parent_watch, run_failures
-except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    from activelabel.training.workers import parent_watch
+    from activelabel.training.workers.coded_failure import CodedFailure
+except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import parent_watch  # type: ignore[no-redef]
-    import run_failures  # type: ignore[no-redef]
+    from coded_failure import CodedFailure  # type: ignore[no-redef]
 
 STATE_FILE = "yolo_state.json"
 PART = ".part"
@@ -77,7 +78,7 @@ def read_state(out: Path) -> dict[str, Any]:
         ``epoch``, ``digest`` and ``best`` (``{"epoch", "scores"}`` or empty); empty without a state file.
 
     Raises:
-        run_failures.CodedFailure: the state file cannot be read (``resume_state_unreadable``).
+        CodedFailure: the state file cannot be read (``resume_state_unreadable``).
     """
     path = out / STATE_FILE
     if not path.exists():
@@ -87,7 +88,7 @@ def read_state(out: Path) -> dict[str, Any]:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         state = None
     if not isinstance(state, dict):
-        raise run_failures.CodedFailure(
+        raise CodedFailure(
             "The saved state of this run cannot be read: start a new run.", "resume_state_unreadable"
         )
     settle(out, state)

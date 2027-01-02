@@ -10,12 +10,13 @@ from worker_loader import load_worker
 from yolo_cases import CLASSES, fake_metrics, make_spec
 
 from activelabel.training.catalog.registry import get_model
-from activelabel.training.workers import yolo_checkpoint
-from activelabel.training.workers.coco_metrics import DetectionEvaluation
-
-run_failures = pytest.importorskip("activelabel.training.workers.run_failures")
 
 torch = pytest.importorskip("torch", reason="the YOLO worker needs torch (CI job 'training workers')")
+
+from activelabel.training.workers import yolo_checkpoint  # noqa: E402
+from activelabel.training.workers.coco_metrics import DetectionEvaluation  # noqa: E402
+
+run_failures = pytest.importorskip("activelabel.training.workers.run_failures")
 
 common = pytest.importorskip("activelabel.training.workers.common", reason="common imports torch")
 
