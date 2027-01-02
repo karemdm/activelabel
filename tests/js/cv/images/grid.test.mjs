@@ -872,3 +872,33 @@ test('#4530: an empty list of ids is sent as an empty list, so the grid shows no
   const none = await withImages(1, async () => { await imageGrid({ projectId: 7, query: () => ({ ids: null }) }).reload(); });
   assert.equal(new URL(none[0], 'http://localhost').searchParams.has('ids'), false);
 });
+
+test('#4531: refresh reads the same page again and keeps only the selected images the filter still has', async () => {
+  let grid;
+  let total = 150;
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const q = new URL(url, 'http://localhost').searchParams;
+    const all = images(total);
+    if (q.get('ids_only') === 'true') return { ok: true, status: 200, text: async () => JSON.stringify({ total, ids: all.slice(1).map((i) => i.id) }) };
+    const offset = Number(q.get('offset'));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ total, items: all.slice(offset, offset + Number(q.get('limit'))) }) };
+  };
+  try {
+    grid = imageGrid({ projectId: 1, query: () => ({}), selectable: true });
+    await grid.reload(1);
+    grid.setSelected(['i0', 'i70']);
+    total = 149;   // i0 left the filter
+    asked.length = 0;
+    await grid.refresh();
+    assert.equal(grid.page(), 1, 'the page stays');
+    assert.equal(new URL(asked[0], 'http://localhost').searchParams.get('offset'), '60');
+    assert.deepEqual([...grid.selected], ['i70'], 'the image that left the filter leaves the selection');
+    asked.length = 0;
+    grid.setSelected([]);
+    await grid.refresh();
+    assert.equal(asked.filter((u) => u.includes('ids_only')).length, 0, 'no selection: the ids are not asked');
+  } finally { globalThis.fetch = real; }
+});
