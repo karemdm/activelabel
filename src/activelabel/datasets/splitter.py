@@ -34,7 +34,7 @@ from activelabel.images.curation_record import curation_path, load_duplicate_of
 from activelabel.images.manifest import ImageRecord, Manifest, frame_order
 from activelabel.labels.in_progress import in_progress_ids
 from activelabel.labels.model import Label, load_annotations_readonly, reviewed_images
-from activelabel.labels.provenance import teaches
+from activelabel.labels.provenance import person_boxes_win, teaches
 from activelabel.labels.tasks import Task
 from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
@@ -488,9 +488,8 @@ def _candidates(
     """
     annotations = load_annotations_readonly(project_dir)  # only read: no copy of every label (#1951)
     every = annotations.images if annotations else {}
-    people = reviewed = reviewed_images(
-        every
-    )  # an image with a pending suggestion is not ground truth yet (#1806)
+    # a pending suggestion is not ground truth yet (#1806); a person's box beats a filled one (#4495)
+    people = reviewed = {i: person_boxes_win(v) for i, v in reviewed_images(every).items()}
     if not project.batch_teaches:  # accepted in a batch and not checked: left out like a pending one (#4072)
         people = {i: v for i, v in people.items() if teaches(v, False)}
     chosen: list[str] = list(

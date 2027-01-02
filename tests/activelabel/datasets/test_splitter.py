@@ -260,6 +260,25 @@ def test_4162_labels_accepted_in_a_batch_teach_but_never_measure_a_model(tmp_pat
     assert unchecked <= {i for fold in folds.folds for i in fold}
 
 
+def test_4495_boxes_filled_between_keyframes_go_into_the_version_and_a_box_of_a_person_wins(tmp_path):
+    box, moved = [0, 0, 0.5, 0.5], [0.1, 0, 0.5, 0.5]
+    spec = {f"i{k:02d}": [Label("a" if k % 2 else "b", bbox=box)] for k in range(12)}
+    spec["filled"] = [Label("a", bbox=box, track=3, interpolated=True)]
+    spec["both"] = [
+        Label("a", bbox=box, track=3, interpolated=True),
+        Label("a", bbox=moved, track=3),
+        Label("b", bbox=box, track=4, interpolated=True),
+    ]
+    pdir, project = build_with(tmp_path, "detection", spec)
+    p = plan(pdir, project)
+    assert {"filled", "both"} <= {i for ids in p.parts.values() for i in ids}
+    assert [lb.get("interpolated") for lb in p.labels["filled"]] == [True]
+    assert [(lb["bbox"], lb.get("track"), lb.get("interpolated")) for lb in p.labels["both"]] == [
+        (moved, 3, None),
+        (box, 4, True),
+    ]
+
+
 def test_images_in_progress_stay_out_of_the_split_until_complete(tmp_path):
     """#3671: an image with shapes not marked complete in the annotator went to the split and the training."""
     box = [0, 0, 0.5, 0.5]

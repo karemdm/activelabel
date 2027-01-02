@@ -33,6 +33,7 @@ from activelabel.labels.model import (
     is_preannotation,
     load_annotations_readonly,
 )
+from activelabel.labels.provenance import person_boxes_win
 from activelabel.labels.tasks import Task
 
 FRESH = {"changed_images": 0, "added": 0, "removed": 0, "excluded": 0, "restored": 0, "outside": 0}
@@ -121,16 +122,16 @@ def _frozen_in(path: Path) -> Frozen | None:
 
 
 def _people(labels: dict[str, list[Label]], image_id: str) -> list[Label]:
-    """The human labels of an image now (pre-annotations left out).
+    """The human labels of an image now, as the split takes them (pre-annotations left out).
 
     Args:
         labels: image id -> its labels, as saved.
         image_id: the image.
 
     Returns:
-        Its labels that are not pre-annotations.
+        Its labels that are not pre-annotations, a box of a person beating a filled box of its track (#4495).
     """
-    return [lb for lb in labels.get(image_id, []) if not is_preannotation(lb)]
+    return person_boxes_win([lb for lb in labels.get(image_id, []) if not is_preannotation(lb)])
 
 
 def _expected_points(frozen: Frozen, labels: dict[str, list[Label]], ids: set[str]) -> int | None:

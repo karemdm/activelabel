@@ -1,7 +1,7 @@
 """The ``stale`` counts of the dataset versions, kept between requests (#1953)."""
 
 import pytest
-from dataset_cases import balanced, build, plan
+from dataset_cases import balanced, build, build_with, plan
 
 from activelabel.core import storage
 from activelabel.datasets import stale
@@ -122,3 +122,14 @@ def test_the_images_behind_the_counts_are_listed_with_their_kind(tmp_path):
 def test_a_version_file_gone_lists_nothing(tmp_path):
     pdir, _ = build(tmp_path, balanced(4), tasks=None)
     assert stale.stale_images(pdir, pdir / "datasets" / "v9.json") is None
+
+
+def test_4495_a_version_with_filled_boxes_is_fresh_when_made(tmp_path):
+    box, moved = [0, 0, 0.5, 0.5], [0.1, 0, 0.5, 0.5]
+    spec = {f"i{k:02d}": [Label("a" if k % 2 else "b", bbox=box)] for k in range(8)}
+    spec["filled"] = [Label("a", bbox=box, track=3, interpolated=True)]
+    spec["both"] = [Label("a", bbox=box, track=3, interpolated=True), Label("a", bbox=moved, track=3)]
+    pdir, project = build_with(tmp_path, "detection", spec)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    assert stale.stale_images(pdir, store._file(1)) == {}

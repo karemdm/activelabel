@@ -6,6 +6,7 @@ import zipfile
 from functools import partialmethod
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree as ET
 
 import pytest
 import yaml
@@ -31,7 +32,7 @@ from activelabel.exporting.version import (
     groups_of,
 )
 from activelabel.images.manifest import ImageRecord
-from activelabel.labels.model import Label
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 
 CLASSES = ["gato preto", "cão"]  # an accent and a space: names must survive the trip
@@ -665,6 +666,33 @@ def test_the_tracks_of_a_video_come_back_when_the_export_is_imported(tmp_path, f
         filled = [lb.interpolated for lb in want] if fmt == "cvat_video" else [None] * len(want)
         assert [lb.interpolated for lb in got] == filled, n  # MOT cannot mark them
     assert check_export(project_dir, 1, fmt) == summary
+
+
+def test_4495_boxes_filled_between_keyframes_of_a_split_are_exported_as_annotations(tmp_path):
+    """A version made by the split keeps the filled boxes: keyframe="0" in CVAT for video, normal in MOT."""
+    frames = [f"f{k}" for k in range(5)]
+    pdir, project = build(tmp_path, dict.fromkeys(frames, ["a"]), videos=dict.fromkeys(frames, "v1"), fps=1)
+    clip = {"id": "v1", "name": "clip.mp4", "fps": 1.0, "frames": 5, "duration": 5.0}
+    write_json(pdir / "videos.json", [clip | {"width": 8, "height": 8, "size_bytes": 1}])
+    box = [0.1, 0.1, 0.4, 0.4]
+    labels = {f: [Label("a", bbox=box, track=5, interpolated=True)] for f in frames[1:4]}
+    labels |= {"f0": [Label("a", bbox=box, track=5)], "f4": [Label("a", bbox=box, track=5)]}
+    labels["f2"] = [*labels["f2"], Label("a", bbox=[0.2, 0.1, 0.4, 0.4], track=5)]  # the person's box wins
+    save_annotations(pdir, AnnotationSet(Task.DETECTION, project.classes, labels, {}))
+    whole = plan(pdir, project, videos="whole", split={"train": 100, "val": 0, "test": 0})
+    made = DatasetStore(pdir).create(whole)
+    assert made["sizes"]["train"] == 5
+    export_version(pdir, made["version"], "cvat_video", tmp_path / "v.zip", with_images=False)
+    export_version(pdir, made["version"], "mot", tmp_path / "m.zip", with_images=False)
+    with zipfile.ZipFile(tmp_path / "v.zip") as zf:
+        track = ET.fromstring(zf.read("clip/annotations.xml")).find("track")
+    assert track is not None
+    keys = [(b.get("frame"), b.get("keyframe")) for b in track.iter("box") if b.get("outside") == "0"]
+    assert keys == [("0", "1"), ("1", "0"), ("2", "1"), ("3", "0"), ("4", "1")]
+    with zipfile.ZipFile(tmp_path / "m.zip") as zf:
+        lines = zf.read("clip/gt/gt.txt").decode().split()
+    assert [line.split(",")[:2] for line in lines] == [[str(k), "5"] for k in range(1, 6)]
+    assert {line.split(",")[6] for line in lines} == {"1"}
 
 
 def test_an_export_of_tracks_without_images_holds_only_the_track_files(tmp_path):
