@@ -50,9 +50,9 @@ def offer(project_dir: Path, model_number: int) -> dict[str, Any]:
     """
     models = fold_models(project_dir, model_number)
     try:
-        folds = DatasetStore(project_dir).read(int(ModelStore(project_dir).get(model_number)["dataset"]))[
-            "folds"
-        ]
+        folds = DatasetStore(project_dir).read_kept(
+            int(ModelStore(project_dir).get(model_number)["dataset"])
+        )["folds"]
         folds = folds or []
     except (DatasetNotFound, KeyError, TypeError, ValueError):
         folds = []
@@ -84,4 +84,6 @@ def plan(project_dir: Path, model_number: int) -> dict[int, list[str]]:
         )
     version = int(ModelStore(project_dir).get(model_number)["dataset"])
     store = DatasetStore(project_dir)
-    return {number: store.image_ids(version, "val", fold) for fold, number in sorted(state["models"].items())}
+    return {
+        number: store.kept_image_ids(version, "val", fold) for fold, number in sorted(state["models"].items())
+    }

@@ -411,7 +411,7 @@ def curation_distributions(
     members: Collection[str] | None = None
     if dataset is not None:
         try:
-            members = DatasetStore(project_dir).image_ids(dataset, part, fold)
+            members = DatasetStore(project_dir).kept_image_ids(dataset, part, fold)
         except ValueError as error:
             raise bad_request(error) from None
     scope = _scope(state, project_id, task)

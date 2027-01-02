@@ -11,7 +11,7 @@ class Version:
     def __call__(self, project_dir):
         return self
 
-    def read(self, number):
+    def read_kept(self, number):
         if number != 1:
             raise dataset_store.DatasetNotFound(number)
         return self.data
@@ -46,6 +46,11 @@ def test_a_version_that_is_gone_or_a_card_without_one_knows_nothing(monkeypatch,
     assert lp.parts_of(tmp_path, {"dataset": 9}) == {}
     assert lp.parts_of(tmp_path, {}) == {}
     assert lp.parts_of(tmp_path, {"dataset": None}) == {}
+
+
+def test_the_parts_are_read_from_the_kept_copy_so_a_deleted_version_still_gives_them(monkeypatch, tmp_path):
+    use(monkeypatch, parts={"train": ["a"], "val": ["b"], "test": ["c"]}, folds=None, deleted="2027-01-01")
+    assert lp.parts_of(tmp_path, {"dataset": 1}) == {"a": "train", "b": "val", "c": "test"}
 
 
 def test_an_image_not_in_the_version_is_outside_and_without_a_version_it_is_unknown():

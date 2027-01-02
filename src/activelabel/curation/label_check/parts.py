@@ -5,7 +5,7 @@ label check rates them too well. The row of each image therefore says what the i
 ``train`` (learnt from), ``val`` (not learnt from, but used to choose the weights), ``test`` (kept apart) or
 ``outside`` (not in the data split version, for instance a later image). With a K-fold version a model made of
 fold ``i`` has fold ``i`` as ``val`` and the other folds as ``train``; a model of ``all`` the folds has seen
-every fold. When the version was deleted nothing is known and :func:`parts_of` gives an empty dict.
+every fold. A deleted version is read from its kept parts (:meth:`DatasetStore.read_kept`).
 """
 
 from __future__ import annotations
@@ -26,10 +26,11 @@ def parts_of(project_dir: Path, card: dict[str, Any]) -> dict[str, str]:
         card: The card of the saved model (``dataset``: the version, ``fold``: None, ``all`` or the fold).
 
     Returns:
-        Image id to ``train``, ``val`` or ``test``; empty when the model has no version or it was deleted.
+        Image id to ``train``, ``val`` or ``test``; empty when the model has no version
+        (or one deleted before its parts were kept).
     """
     try:
-        data = DatasetStore(project_dir).read(int(card["dataset"]))
+        data = DatasetStore(project_dir).read_kept(int(card["dataset"]))
     except (DatasetNotFound, KeyError, TypeError, ValueError):
         return {}
     parts, folds, fold = data.get("parts") or {}, data.get("folds"), card.get("fold")
