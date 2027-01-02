@@ -118,3 +118,17 @@ def test_an_export_or_a_thumbnail_rebuild_does_not_move_updated_but_other_jobs_d
     assert touched == []
     state.job_finished(SimpleNamespace(kind="similarity", project_id=project.id))  # type: ignore[arg-type]
     assert touched == [project.id]
+
+
+def test_existing_holds_the_admission_lock_and_refuses_a_missing_project(state: AppState) -> None:
+    """A small write of a project's files runs under the lock a delete takes, or answers 404 (#4533)."""
+    project = state.store.create("Cats", "", "classification", ["cat"])
+    held: list[bool] = []
+    with state.existing(project.id):
+        lock = state.jobs.admission(project.id)
+        other = threading.Thread(target=lambda: held.append(lock.acquire(timeout=0.05)))
+        other.start()
+        other.join(5)
+    assert held == [False]
+    with pytest.raises(ProjectNotFound), state.existing(99):
+        pytest.fail("the block runs only for a project that exists")

@@ -862,13 +862,25 @@ test('#4120: the lightbox closed after a tag changed: the grid reads its page ag
   });
 });
 
-test('#4530: an empty list of ids is sent as an empty list, so the grid shows no image instead of the whole project', async () => {
-  const asked = await withImages(0, async () => {
+test('#4530, #4533: a list of ids goes in the body of a POST, an empty one as an empty list, so the grid shows no image instead of the whole project', async () => {
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url, method: init && init.method, body: init && init.body ? JSON.parse(init.body) : null });
+    const all = new URL(url, 'http://localhost').searchParams.get('ids_only') === 'true';
+    return { ok: true, status: 200, text: async () => JSON.stringify(all ? { total: 0, ids: [] } : { total: 0, items: [] }) };
+  };
+  try {
     const grid = imageGrid({ projectId: 7, query: () => ({ ids: [] }), selectable: true });
     await grid.reload();
     await grid.allIds();
-  });
-  for (const u of asked) assert.equal(new URL(u, 'http://localhost').searchParams.get('ids'), '');
+  } finally { globalThis.fetch = real; }
+  assert.equal(sent.length, 2);
+  for (const s of sent) {
+    assert.ok(s.url.startsWith('/api/projects/7/images/list?') && !s.url.includes('ids='), 'no id in the address');
+    assert.equal(s.method, 'POST');
+    assert.deepEqual(s.body, { ids: [] });
+  }
   const none = await withImages(1, async () => { await imageGrid({ projectId: 7, query: () => ({ ids: null }) }).reload(); });
   assert.equal(new URL(none[0], 'http://localhost').searchParams.has('ids'), false);
 });

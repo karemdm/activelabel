@@ -56,3 +56,16 @@ def test_a_long_name_says_its_length_and_the_most_allowed(tmp_path):
     assert answer.status_code == 400
     assert answer.json()["code"] == "view_name_too_long"
     assert answer.json()["params"] == {"max": 60, "length": 61}
+
+
+def test_a_filter_of_a_deleted_project_is_a_404_and_does_not_make_its_folder_again(tmp_path):
+    """Saving, renaming or deleting a filter of a deleted project answers 404 and writes nothing (#4533)."""
+    test_client = project(tmp_path)
+    assert test_client.post(URL, json={"name": "Night", "filter": FILTER}).status_code == 200
+    assert test_client.request("DELETE", "/api/projects/1", json={"confirm_name": "P"}).status_code == 200
+    folder = tmp_path / "ws" / "projects" / "1"
+    assert not folder.exists()
+    assert test_client.post(URL, json={"name": "Dusk", "filter": FILTER}).status_code == 404
+    assert test_client.patch(f"{URL}/v001", json={"name": "Dusk"}).status_code == 404
+    assert test_client.delete(f"{URL}/v001").status_code == 404
+    assert not folder.exists()

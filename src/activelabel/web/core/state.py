@@ -224,6 +224,23 @@ class AppState:
             yield
 
     @contextmanager
+    def existing(self, project_id: int) -> Iterator[None]:
+        """Hold the project's admission lock with the project known to exist, for a small write of its files.
+
+        A delete moves the project folder under the same lock, so a tag or a saved filter written inside this
+        block never makes the folder of a deleted project again (#4533); it answers 404 instead.
+
+        Args:
+            project_id: Id of the project.
+
+        Yields:
+            Nothing: the block runs with the lock held and the project known to exist.
+        """
+        with self.jobs.admission(project_id):
+            self.project(project_id)
+            yield
+
+    @contextmanager
     def starting(self, project_id: int) -> Iterator[None]:
         """Hold the project's admission lock to start a training run, an export or a pre-annotation.
 

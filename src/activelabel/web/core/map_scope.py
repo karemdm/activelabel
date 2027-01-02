@@ -5,7 +5,7 @@ from __future__ import annotations
 from pydantic import Field
 
 from activelabel.curation.similarity import scope as map_scope
-from activelabel.web.core.api_common import Body, task_image_ids
+from activelabel.web.core.api_common import ID_LIST_MAX, Body, task_image_ids
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState
 
@@ -20,7 +20,7 @@ class Scope(Body):
     group: int | None = Field(None, ge=-1)
     drawn: str = ""
     task: int | None = None
-    ids: list[str] | None = Field(None, max_length=200_000)
+    ids: list[str] | None = Field(None, max_length=ID_LIST_MAX)
 
 
 def _scope_ids(

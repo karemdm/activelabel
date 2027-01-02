@@ -2,6 +2,7 @@
 /* Step 3, Curation: what the buttons of the grid do on the server: exclude, restore and delete images, and the
  * FiftyOne view of the problems. Each one asks the step to read itself again when it is done. */
 import { excludeIds } from '../images/bulk_exclude.js';
+import { deleteImpact } from '../images/id_lists.js';
 import { api, errorParams } from '../../shell/api.js';
 import { confirmDialog, once } from '../../shell/dialogs.js';
 import { el } from '../../shell/dom.js';
@@ -159,7 +160,7 @@ export async function remove(state) {
   const ids = [...state.grid.selected];
   let deleted = 0;
   try {
-    const impact = await api('POST', `/projects/${state.projectId}/images/delete-impact`, { json: { ids } });
+    const impact = await deleteImpact(state.projectId, ids);   // in parts for a long selection (#4533)
     const ok = await confirmDialog({
       title: t('cur.delete_title'), text: deleteText(ids.length, impact || {}), confirmLabel: t('cur.delete_confirm'),
       /* in parts, so that the button says how far it went instead of only "Working…" */

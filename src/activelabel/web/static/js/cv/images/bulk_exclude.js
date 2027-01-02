@@ -6,6 +6,7 @@ import { once, openModal } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { closeToast, toast, toastError } from '../../shell/toast.js';
+import { sendInParts } from './id_lists.js';
 
 /** How many images the confirmation shows. */
 export const PREVIEW = 8;
@@ -91,7 +92,7 @@ export async function excludeWithUndo(o) {
   const undo = el('button', { type: 'button', class: 'btn small', 'data-act': 'undo-exclude', onclick: once(async (button) => {
     closeToast(button);   // its Undo is spent: the message must not stay next to "restored"
     try {
-      const back = await api('POST', `/projects/${o.projectId}/images/restore`, { json: { ids } });
+      const back = await sendInParts(ids, (part) => api('POST', `/projects/${o.projectId}/images/restore`, { json: { ids: part } }));
       toast(tn('cur.restored_n', (back && back.changed) ?? ids.length), 'success', 5000);
     } catch (err) { toastError(err); }
     await o.done();
@@ -115,6 +116,6 @@ export async function excludeIds(o) {
   }
   return excludeWithUndo({
     projectId: o.projectId, done: o.done, extra: o.extra, text: o.text,
-    send: () => api('POST', `/projects/${o.projectId}/images/exclude`, { json: { ids: o.ids, reason: o.reason } }),
+    send: () => sendInParts(o.ids, (part) => api('POST', `/projects/${o.projectId}/images/exclude`, { json: { ids: part, reason: o.reason } })),   // a long selection in parts (#4533)
   });
 }

@@ -11,6 +11,7 @@ import { excludeIds } from './bulk_exclude.js';
 import { mayHoldFrames, openKeepOneIn } from './keep_one_in.js';
 import { openSelectionExport } from './selection_export.js';
 import { renamedTags } from './gallery_stale.js';
+import { inParts } from './id_lists.js';
 import { createTagEditor } from './tag_editor.js';
 import { api } from '../../shell/api.js';
 import { menuButton, once, openModal } from '../../shell/dialogs.js';
@@ -61,7 +62,10 @@ function clearButton(step) {
 export async function openSelectionTags(step) {
   const ids = [...step.grid.selected];
   let found;
-  try { found = await api('POST', `/projects/${step.projectId}/images/tags/of`, { json: { ids } }); } catch (err) { toastError(err); return; }
+  try {
+    found = { images: {} };
+    for (const part of inParts(ids)) Object.assign(found.images, (await api('POST', `/projects/${step.projectId}/images/tags/of`, { json: { ids: part } })).images || {});   // in parts (#4533)
+  } catch (err) { toastError(err); return; }
   const images = ids.map((id) => ({ id, tags: [...((found.images || {})[id] || [])] }));
   let changed = false;
   const editor = createTagEditor({ projectId: step.projectId, known: () => knownTags(step), onChange: (change) => { changed = true; followRename(step, change); } });

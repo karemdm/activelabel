@@ -19,6 +19,9 @@ from activelabel.workspace import task_images
 STATE = Depends(get_state)
 UPLOADS = Annotated[list[UploadFile], File()]
 OFFSET_MAX = 2**31 - 1  # the largest offset of a page: more is a 422, as every list is far shorter
+#: The most image ids one request carries, the same in every body and in the interface (``ID_LIST_MAX`` of
+#: ``cv/images/id_lists.js``), which sends a longer list in parts (#4533).
+ID_LIST_MAX = 200_000
 OffsetQuery = Annotated[int, Query(ge=0, le=OFFSET_MAX)]  # the ``offset`` query of a paged route
 
 

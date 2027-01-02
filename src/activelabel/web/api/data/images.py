@@ -25,7 +25,7 @@ from activelabel.web.api.data.image_tags import router as tags_router
 from activelabel.web.api.data.images_export import router as export_router
 from activelabel.web.api.data.saved_filters import router as views_router
 from activelabel.web.core.annotation_check import keep_uploaded_annotations
-from activelabel.web.core.api_common import STATE, UPLOADS, Body
+from activelabel.web.core.api_common import ID_LIST_MAX, STATE, UPLOADS, Body
 from activelabel.web.core.dataset_usage import versions_using_images
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.fiftyone_follow import follow_images
@@ -51,7 +51,7 @@ class FolderImport(Body):
 class ImageIds(Body):
     """Body of the exclude / restore / delete calls."""
 
-    ids: list[str] = Field(max_length=100_000)
+    ids: list[str] = Field(max_length=ID_LIST_MAX)
     reason: str = Field("", max_length=500)
     confirm: bool = False
 
@@ -59,7 +59,7 @@ class ImageIds(Body):
 class KeepOneIn(Body):
     """Body of POST /projects/{id}/images/keep-one-in: the selected images, N, and whether to exclude them."""
 
-    ids: list[str] = Field(max_length=100_000)
+    ids: list[str] = Field(max_length=ID_LIST_MAX)
     every: int = Field(ge=EVERY_MIN, le=EVERY_MAX)
     apply: bool = False
 

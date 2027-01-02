@@ -30,6 +30,14 @@ function makePage(hasImages) {
   return { page, selected };
 }
 
+
+/** A POST of the image list with its ids in the body, written as the GET it replaces (`/images?...&ids=a%2Cb`, #4533). */
+function asGet(url, init) {
+  if (!String(url).includes('/images/list?') || !init || !init.body) return url;
+  const ids = JSON.parse(init.body).ids.join(',');
+  return `${String(url).replace('/images/list?', '/images?')}&${new URLSearchParams({ ids })}&post=1`;
+}
+
 test('the Images step opens on its tasks when the project has no images, and loads tasks and images', async () => {
   const { page, selected } = makePage(false);
   const panel = imagesPanel(page);
@@ -485,8 +493,8 @@ test('the worst images of a model filter the gallery by id, with a chip that cle
   document.body.appendChild(panel.node);
   const asked = [];
   const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    asked.push(url);
+  globalThis.fetch = async (url, init) => {
+    asked.push(asGet(url, init));   // #4533: a list of ids goes in the body of POST /images/list
     const body = url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
@@ -494,7 +502,7 @@ test('the worst images of a model filter the gallery by id, with a chip that cle
     panel.showIds(['a', 'b'], 3);
     await settle();
     assert.deepEqual(selected, ['gallery']);
-    assert.ok(asked.some((u) => u.includes('/images?') && u.includes('ids=a%2Cb')));
+    assert.ok(asked.some((u) => u.includes('/images?') && u.includes('ids=a%2Cb') && u.includes('post=1')), '#4533: the ids go in the body of a POST');
     const chip = document.getElementById('filter-ids-chip');
     assert.equal(chip.textContent, 'Worst of m3 · 2');
     document.getElementById('filter-ids-clear').click();
@@ -518,8 +526,8 @@ test('a list of ids named by its own text (a round of the next images, #149) sho
   document.body.appendChild(panel.node);
   const asked = [];
   const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    asked.push(url);
+  globalThis.fetch = async (url, init) => {
+    asked.push(asGet(url, init));   // #4533: a list of ids goes in the body of POST /images/list
     const body = url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
@@ -545,8 +553,8 @@ test('#3984: the best matches of a search of Curation show with the chip of the 
   document.body.appendChild(panel.node);
   const asked = [];
   const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    asked.push(url);
+  globalThis.fetch = async (url, init) => {
+    asked.push(asGet(url, init));   // #4533: a list of ids goes in the body of POST /images/list
     const body = url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
@@ -944,8 +952,8 @@ test('#3224: the classes under the goal filter the gallery by class, also when t
   document.body.appendChild(panel.node);
   const asked = [];
   const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    asked.push(url);
+  globalThis.fetch = async (url, init) => {
+    asked.push(asGet(url, init));   // #4533: a list of ids goes in the body of POST /images/list
     const body = url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };

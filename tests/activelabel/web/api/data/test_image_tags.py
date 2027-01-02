@@ -40,3 +40,12 @@ def test_a_renamed_tag_follows_in_the_saved_filters(tmp_path):
     add_view(state.store.dir(1), "Other", {"tags": ["x"]})
     assert test_client.patch(URL, json={"tag": "night", "to": "dark"}).status_code == 200
     assert [v["filter"]["tags"] for v in list_views(state.store.dir(1))] == [["dark", "day"], ["x"]]
+
+
+def test_a_tag_of_a_deleted_project_is_a_404_and_does_not_make_its_folder_again(tmp_path):
+    """Renaming a tag after the project is deleted writes nothing (#4533)."""
+    test_client, state, _ = project(tmp_path)
+    folder = state.store.dir(1)
+    assert test_client.request("DELETE", "/api/projects/1", json={"confirm_name": "P"}).status_code == 200
+    assert test_client.patch(URL, json={"tag": "night", "to": "dark"}).status_code == 404
+    assert not folder.exists()

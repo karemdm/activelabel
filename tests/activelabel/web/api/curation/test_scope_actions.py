@@ -124,3 +124,14 @@ def test_a_tag_is_taken_off_a_scope_and_the_image_list_shows_and_filters_the_tag
     assert test_client.get("/api/projects/1/images", params={"tags": "night"}).json()["total"] == 0
     comma = test_client.post(f"{URL}/tag", json={"group": 1, "tag": "a,b"})
     assert (comma.status_code, comma.json()["code"]) == (400, "tag_invalid")
+
+
+def test_tagging_a_selection_of_a_deleted_project_is_a_404_and_does_not_make_its_folder_again(tmp_path):
+    """Tag and untag check the project under the lock a delete takes (#4533)."""
+    test_client, state = make_client(tmp_path)
+    test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
+    folder = state.store.dir(1)
+    assert test_client.request("DELETE", "/api/projects/1", json={"confirm_name": "P"}).status_code == 200
+    for action in ("tag", "untag"):
+        assert test_client.post(f"{URL}/{action}", json={"ids": ["a"], "tag": "night"}).status_code == 404
+    assert not folder.exists()
