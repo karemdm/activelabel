@@ -347,7 +347,9 @@ fold (`fold_1`...) and `test`.
   `id` -1 for a box without a track, `conf` 1 for every box: MOT cannot mark a box filled by interpolation and
   reads `conf` 0 as an ignored region), `<video>/gt/labels.txt` and
   `<video>/seqinfo.ini`; CVAT for video 1.1 is `<video>/annotations.xml` (one `<track>` per track, a box without a
-  track in the `<image>` of its frame) and `<video>/images/frame_000120.jpg...`. The frames keep their number in
+  track in the `<image>` of its frame; a track ends with `outside="1"` on the next frame of the video in the
+  project, a frame the version left out included, and starts again with a keyframe) and
+  `<video>/images/frame_000120.jpg...`. The frames keep their number in
   the video (MOT from 1), so importing the files into a video task of the same video (docs/IMPORT.md) gives the
   same frames, boxes and tracks. Refused: `export_tracks_detection` (another task), `export_no_video` (no frame
   of a video in the version).
