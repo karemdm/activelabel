@@ -98,3 +98,16 @@ def test_4495_a_box_of_a_person_beats_a_filled_box_of_its_track_and_is_never_dro
     assert person_boxes_win([filled, person, other, free]) == [person, other, free]
     alone = [filled, other, free]
     assert person_boxes_win(alone) is alone
+
+
+def test_4496_the_confirmation_of_a_filled_box_can_be_taken_back():
+    confirmed = Label("cat", bbox=BOX, track=3)
+    back, moved, untracked = settle_sources(
+        [confirmed, Label("dog", bbox=BOX)],
+        [
+            Label("cat", bbox=BOX, track=3, interpolated=True),
+            Label("cat", bbox=MOVED, track=3, interpolated=True),
+            Label("dog", bbox=BOX, interpolated=True),
+        ],
+    )
+    assert (back.interpolated, moved.interpolated, untracked.interpolated) == (True, None, None)

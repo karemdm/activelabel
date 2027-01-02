@@ -15,8 +15,9 @@ A pre-annotation (a ``score`` or a ``model``) has no origin: it is not ground tr
 replaces a label a person made or reviewed: it only turns the pending suggestions into labels. A box that
 interpolation filled between the keyframes of a track (``interpolated``, #4362) is an annotation, as in CVAT:
 it teaches and goes into versions and exports (#4495), and keeps its mark until a person moves, resizes,
-reclassifies or confirms it; a client never makes a box interpolated. On a frame where a track also has a box
-of a person, the box of the person wins (:func:`person_boxes_win`).
+reclassifies or confirms it; a client never makes a box interpolated, it only takes a confirmation back (Undo,
+#4496). On a frame where a track also has a box of a person, the box of the person wins
+(:func:`person_boxes_win`).
 """
 
 from __future__ import annotations
@@ -58,6 +59,7 @@ def settle_sources(stored: list[Label], incoming: list[Label]) -> list[Label]:
 
     A label stays ``interpolated`` only when it is sent with the mark and exactly as an interpolated label
     stored now: moved, resized, reclassified, or sent with ``interpolated: false`` (confirmed), it loses it.
+    A box of a track stored exactly so without the mark may get it back: the Undo of its confirmation (#4496).
 
     Args:
         stored: the labels of the image as they are now.
@@ -69,6 +71,11 @@ def settle_sources(stored: list[Label], incoming: list[Label]) -> list[Label]:
     kept = {shape_key(lb): lb.source for lb in stored if not is_preannotation(lb)}
     suggested = {shape_key(lb) for lb in stored if is_preannotation(lb)}
     filled = {shape_key(lb) for lb in stored if lb.interpolated}
+    filled |= {
+        shape_key(replace(lb, interpolated=True))
+        for lb in stored
+        if lb.track is not None and lb.bbox is not None and not lb.interpolated and not is_preannotation(lb)
+    }
     return [
         replace(
             label,

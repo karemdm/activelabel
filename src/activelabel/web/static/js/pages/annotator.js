@@ -61,6 +61,7 @@ import { DELETE_LIST, followSelection, shapeHelp, toolBindings, toolsFor } from 
 import { addPoints, addPolygons, addShapes, addTools, pickTool } from '../cv/annotator/annotator_layers.js';
 import { createShapeCopy } from '../cv/annotator/shapes/shape_copy.js';
 import { createFrameRuler } from '../cv/annotator/frame_ruler.js';
+import { createBulkSteps } from '../cv/annotator/bulk_steps.js';
 import { createFrameRange } from '../cv/annotator/frame_range.js';
 import { createTrackPanel, refreshItems, waitSaves } from '../cv/annotator/track_panel.js';
 import { createGeometryStrip, shownIssues } from '../cv/annotator/shapes/geometry_strip.js';
@@ -174,8 +175,9 @@ function build(root, project, queue, scope, back) {
   a.geo = a.shapes && ['detection', 'segmentation'].includes(project.task) ? createGeometryStrip({ projectId: project.id, shapes: a.shapes, canvas: a.canvas, limits: () => projectLimits(a.project), ignored: (id) => a.items.find((i) => i.id === id)?.geometry_ignored ?? [], onIgnored: (id, list) => keepIgnored(a, id, list) }) : null;   // geometry checks, with the limits of the settings and the findings ignored kept with the image (#4079)
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo'), redo: () => travel(a, 'redo'), onQueue: () => toggleQueue(a), goTo: (at) => goTo(a, at), rail: a.tools?.element, copy: a.copy?.element, edit: a.shapes ? { duplicate: () => { a.shapes.duplicate(); }, remove: () => removeSelected(a), whole: a.shapes.removePose ? (a.shapes.insertVertex ? 'polygon' : 'pose') : undefined } : undefined, clear: a.shapes ? undefined : () => clearClass(a), fill: a.shapes && project.task !== 'keypoints' ? () => a.view?.stepFill() : undefined });
   a.frames = createFrameRuler({ list: () => (narrowed(a) ? rows(a).map((at) => a.items[at]) : a.items), current: () => a.items[a.at] ?? null, labelled: isLabelled, open: (id) => go(a, a.items.findIndex((i) => i.id === id)) });   // the frame ruler of a frame of a video (#4296)
-  a.range = a.shapes ? null : createFrameRange({ ruler: a.frames, projectId: project.id, scope: () => a.scope, current: () => a.items[a.at] ?? null, onDone: (done, name) => rangeGiven(a, done.ids, name) });   // the class of a frame given to a range of frames (#4361)
-  a.tracks = project.task === 'detection' ? createTrackPanel({ projectId: project.id, scope: () => a.scope, current: () => a.items[a.at] ?? null, labels: () => a.shapes.labels(), selected: () => a.shapes.selected(), editable: () => a.shapes.editable(), replace: (labels) => a.shapes.replace(labels), ruler: a.frames, beforeFill: async () => { a.shapes.flush(); await waitSaves(() => a.session.queued() > 0); }, onChanged: (ids) => tracksChanged(a, ids) }) : null;   // the Track of a box on a frame of a video (#4362)
+  a.bulk = createBulkSteps({ projectId: project.id, depth: () => a.session.depth(), onUndone: (ids) => bulkUndone(a, ids), undoable: () => a.float?.setUndo(undoable(a), a.session.canRedo()) });   // a range or a fill of a track is one step of Undo (#4496)
+  a.range = a.shapes ? null : createFrameRange({ ruler: a.frames, projectId: project.id, scope: () => a.scope, current: () => a.items[a.at] ?? null, onDone: (done, name) => rangeGiven(a, done.ids, name), steps: a.bulk });   // the class of a frame given to a range of frames (#4361)
+  a.tracks = project.task === 'detection' ? createTrackPanel({ projectId: project.id, scope: () => a.scope, current: () => a.items[a.at] ?? null, labels: () => a.shapes.labels(), selected: () => a.shapes.selected(), editable: () => a.shapes.editable(), replace: (labels) => a.shapes.replace(labels), ruler: a.frames, beforeFill: async () => { a.shapes.flush(); await waitSaves(() => a.session.queued() > 0); }, onChanged: (ids) => tracksChanged(a, ids), steps: a.bulk }) : null;   // the Track of a box on a frame of a video (#4362)
   a.list = a.shapes ? createShapeList({ colorOf: (name) => classColour(project, name).color, onSelect: (place) => selectRow(a, place), onDelete: (place) => { a.shapes.select(place); removeSelected(a); }, onEye: (place, alone) => pressEye(a, place, alone), onEyeAll: () => a.view?.toggleHidden(), onDuplicate: (place) => { a.shapes.select(place); a.shapes.duplicate(); }, boxes: project.task === 'detection', extra: a.tracks?.element ?? null }) : null;
   a.hide = a.list ? createShapeVisibility(a.list.element) : null;
   const onAdvance = (/** @type {boolean} */ on) => { a.advance = on; writeItem(ADVANCE_KEY, on ? 'on' : 'off'); };   // a class picked for a shape never moves on; Mark as complete does
@@ -530,6 +532,17 @@ async function tracksChanged(a, ids) {
 }
 
 /**
+ * The frames a range or a fill put back (#4496): they are read again, with the tracks of the video.
+ * @param {any} a The state of the screen.
+ * @param {string[]} ids The frames.
+ * @returns {Promise<void>} Once shown.
+ */
+async function bulkUndone(a, ids) {
+  await tracksChanged(a, ids);
+  await a.tracks?.reload();
+}
+
+/**
  * The name of the list the place of the image counts in, for the line of its name (#4084): the chip pressed and the
  * class chosen in the queue, or all the images while the image is outside them.
  * @param {any} a The state of the screen.
@@ -827,7 +840,7 @@ function showStaged(a, labels, selected) {
  */
 export async function travel(a, way, show = go) {
   a.shapes?.flush();
-  if (way === 'undo' && (a.copy?.drop() || a.check?.undoLast())) return;   // a copy not kept yet (#4080) or a check of the labels (#4077) is undone in its turn
+  if (way === 'undo' && (a.copy?.drop() || a.check?.undoLast() || a.bulk?.undoLast())) return;   // a copy not kept yet (#4080), a check of the labels (#4077), a range or a fill (#4496) is undone in its turn
   const id = way === 'undo' ? await a.session.undo() : await a.session.redo();
   a.float.setUndo(undoable(a), a.session.canRedo());   // the save reported before the change moved to the other list
   if (!id) return;

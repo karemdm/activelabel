@@ -4,8 +4,9 @@
  * then opens another frame of the same video (a click on the strip, or "," and ".") that has a class, and "Give
  * {class} to frames a–b" asks, then gives that class to every frame of the video between the two, both included
  * (POST /projects/{id}/labels/frame-range, web/api/data/labels_frame_range.py). Only frames without a label take it: a
- * frame that already has one keeps it. The start goes when the range is given, when the person cancels it (the same
- * button on the start frame) or when another video opens. */
+ * frame that already has one keeps it. The toast says what it did; its Undo, or Ctrl+Z, takes the range back in one
+ * step (bulk_steps.js, #4496). The start goes when the range is given, when the person cancels it (the same button on
+ * the start frame) or when another video opens. */
 import { api } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { el } from '../../shell/dom.js';
@@ -14,8 +15,11 @@ import { toast, toastError } from '../../shell/toast.js';
 
 /**
  * @typedef {{id: string, video?: string, frame?: number|null, classes?: string[]}} RangeItem
- * @typedef {{changed: number, labelled: number, ids: string[]}} RangeDone
+ * @typedef {{changed: number, labelled: number, ids: string[], undo?: string}} RangeDone
  */
+
+/** How long the toast with Undo stays, in ms (as after a fill of a track, track_panel.js). */
+const UNDO_MS = 8000;
 
 /**
  * The class of a frame a range can give: its only class.
@@ -58,6 +62,7 @@ export function rangeReport(done, name) {
  * @param {() => {task?: number|null, job?: number|null}} o.scope The queue of the screen (its task and job).
  * @param {() => RangeItem|null} o.current The image on screen.
  * @param {(done: RangeDone, name: string) => void} o.onDone Called once a range is given (the queue takes the class).
+ * @param {import('./bulk_steps.js').BulkSteps} o.steps The changes of many frames Undo takes back (a range is one).
  * @returns {{element: HTMLElement, show: () => void}} `show()` paints the buttons for the image on screen (and drops
  *   the start when another video opened).
  */
@@ -150,7 +155,9 @@ async function apply(s) {
     const done = await api('POST', `/projects/${s.projectId}/labels/frame-range`, { json });
     setStart(s, null);
     s.onDone(done, name);
-    toast(rangeReport(done, name), 'success');
+    s.steps.add(done.undo ?? '', done.ids ?? []);
+    const text = rangeReport(done, name);
+    toast(done.undo ? el('span', { class: 'frame-range-toast' }, text, ' ', s.steps.button(done.undo, 'frame-range-undo')) : text, 'success', UNDO_MS);
   } catch (err) {
     toastError(err);   // the start stays, so the person can try again
   } finally {
