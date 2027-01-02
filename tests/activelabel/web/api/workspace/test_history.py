@@ -8,6 +8,7 @@ from api_client import make_client
 from raisers import Raises
 
 from activelabel.jobs.jobs import Job
+from activelabel.web.api.workspace import history as history_api
 from activelabel.web.core.api_common import OFFSET_MAX
 
 
@@ -170,6 +171,20 @@ def test_a_project_in_the_trash_gives_its_name_first_and_one_deleted_for_good_fa
     items = {e["id"]: e for e in client.get("/api/activity/history").json()["items"]}
     assert (items["j3"]["project_name"], items["j3"]["project_trashed"]) == ("B", False)
     assert (items["j2"]["project_name"], items["j2"]["project_trashed"]) == ("", False)
+
+
+def test_4485_the_trash_is_read_only_when_a_job_names_a_project_that_is_gone(tmp_path, monkeypatch):
+    client, _ = _setup(tmp_path)
+    reads = []
+    real = history_api.project_trash.list_trash
+    monkeypatch.setattr(
+        history_api.project_trash, "list_trash", lambda *a, **k: reads.append(1) or real(*a, **k)
+    )
+    assert client.get("/api/activity/history").status_code == 200
+    assert reads == [], "every project of the jobs is there"
+    assert client.request("DELETE", "/api/projects/2", json={"confirm_name": "B"}).status_code == 200
+    items = {e["id"]: e for e in client.get("/api/activity/history").json()["items"]}
+    assert reads == [1] and items["j2"]["project_trashed"]
 
 
 def test_an_import_that_made_a_project_belongs_to_it(tmp_path):

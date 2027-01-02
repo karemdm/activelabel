@@ -7,7 +7,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { readItem, writeItem, removeItem, readJson, writeJson } = await import('../../../src/activelabel/web/static/js/shell/storage.js');
+const { readItem, writeItem, removeItem, readJson, writeJson, storedKeys } = await import('../../../src/activelabel/web/static/js/shell/storage.js');
 
 const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
 
@@ -17,6 +17,15 @@ test('a text is kept, read and forgotten', () => {
   assert.equal(readItem('k'), 'v');
   removeItem('k');
   assert.equal(readItem('k'), null);
+});
+
+test('#4441: the keys kept are listed, none from a blocked storage', () => {
+  localStorage.clear();
+  writeItem('a', '1');
+  writeItem('b', '2');
+  assert.deepEqual(storedKeys().sort(), ['a', 'b']);
+  assert.deepEqual(storedKeys(blocked), []);
+  localStorage.clear();
 });
 
 test('JSON is kept and read, and a broken text gives the fallback', () => {

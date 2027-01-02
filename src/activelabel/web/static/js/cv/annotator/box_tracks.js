@@ -20,7 +20,8 @@ import { t, tn } from '../../shell/i18n.js';
  */
 export const isFilled = (label) => label?.interpolated === true;
 
-/** The first number a track made here takes: above every CVAT id (annotations/tracks.py, #4424). */
+/** The first number a track made here takes: above every CVAT id (`CVAT_ID_MAX` + 1 of annotations/tracks.py, #4424;
+ * tests/activelabel/annotations/test_tracks.py keeps the two equal, #4461). */
 export const LOCAL_TRACK_BASE = 2 ** 31;
 
 /**

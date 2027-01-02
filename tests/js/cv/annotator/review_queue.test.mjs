@@ -6,6 +6,17 @@ const q = await import('../../../../src/activelabel/web/static/js/cv/annotator/r
 const item = (id, predictions) => ({ id, name: `${id}.png`, pending: predictions.length });
 const pred = (index, label, score, model = 'm1') => ({ index, label, score, model });
 
+test('#4441: the thresholds of a deleted model or project are forgotten, and no other', () => {
+  const store = new Map();
+  const storage = { get length() { return store.size; }, key: (i) => [...store.keys()][i] ?? null, getItem: (k) => store.get(k) ?? null, removeItem: (k) => store.delete(k) };
+  for (const key of [q.thresholdKey(1), q.thresholdKey(1, 'm2'), q.thresholdKey(1, 'm3'), q.writeKey(1), q.thresholdKey(12), q.thresholdKey(12, 'm2'), 'al-theme']) store.set(key, '0.5');
+  q.forgetThresholds(1, 'm2', storage);
+  assert.equal(store.has(q.thresholdKey(1, 'm2')), false);
+  assert.equal(store.size, 6, 'only that model');
+  q.forgetThresholds(1, '', storage);
+  assert.deepEqual([...store.keys()], [q.thresholdKey(12), q.thresholdKey(12, 'm2'), 'al-theme'], 'project 12 is not project 1');
+});
+
 test('#1422: the mode, and the address of the other mode', () => {
   assert.equal(q.isReviewMode('?mode=review'), true);
   assert.equal(q.isReviewMode('?task=2'), false);

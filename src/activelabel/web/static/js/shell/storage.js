@@ -53,6 +53,20 @@ export function removeItem(key, store = undefined) {
 }
 
 /**
+ * The keys kept.
+ * @param {Store} [store] Where they are kept (default: localStorage).
+ * @returns {string[]} The keys (none when the storage is blocked).
+ */
+export function storedKeys(store = undefined) {
+  try {
+    const kept = resolve(store);
+    return Array.from({ length: kept.length }, (_, i) => kept.key(i)).filter((key) => key !== null);
+  } catch {
+    return [];   // storage blocked
+  }
+}
+
+/**
  * Reads a value kept as JSON.
  * @param {string} key The key.
  * @param {any} fallback What to give when nothing valid is kept or the storage is blocked.

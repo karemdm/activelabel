@@ -324,31 +324,45 @@ def _job_project_id(job: dict[str, Any]) -> int:
     return int(job.get("project_id") or made or 0)
 
 
-def _trashed_names(state: AppState) -> dict[int, str]:
-    """The name each project in the Trash keeps, by the id it had (no disk size is added up).
+def _trashed_names(
+    state: AppState, projects: dict[int, Project], jobs: list[dict[str, Any]]
+) -> dict[int, str]:
+    """The name each deleted project of a finished job keeps in the Trash, by the id it had.
+
+    The Trash is read only when a finished job names a project that is gone (#4485): most pages of the
+    Activity have none, and each copy in the Trash is a file to read (no disk size is added up).
 
     Args:
         state: The shared state of the application.
+        projects: The existing projects by id.
+        jobs: Every job known (:meth:`AppState.job_records`).
 
     Returns:
         ``{project id: name}``; a copy whose file cannot be read (its name is ``#<id>``) is left out.
     """
+    gone = {
+        number
+        for job in jobs
+        if job.get("status") in FINISHED and (number := _job_project_id(job)) and number not in projects
+    }
+    if not gone:
+        return {}
     return {
         item.project_id: item.name
         for item in project_trash.list_trash(state.store, sizes=False)
-        if item.name and item.name != f"#{item.project_id}"
+        if item.project_id in gone and item.name and item.name != f"#{item.project_id}"
     }
 
 
 def _job_events(
-    state: AppState, projects: dict[int, Project], trashed: dict[int, str]
+    jobs: list[dict[str, Any]], projects: dict[int, Project], trashed: dict[int, str]
 ) -> list[dict[str, Any]]:
     """Finished jobs of every kind (in memory or in the history on disk), including those of deleted projects.
 
     Trainings are left out: their runs are in the project and outlive the job.
 
     Args:
-        state: The shared state of the application.
+        jobs: Every job known, in memory or in the history on disk (:meth:`AppState.job_records`).
         projects: The existing projects by id.
         trashed: The names of the projects in the Trash by id (:func:`_trashed_names`).
 
@@ -373,7 +387,7 @@ def _job_events(
             project_name=job.get("project_name", ""),
             trashed_name=trashed.get(_job_project_id(job), ""),
         )
-        for job in state.job_records()
+        for job in jobs
         if job.get("status") in FINISHED and job.get("kind") != "training"
     ]
 
@@ -442,7 +456,8 @@ def activity_history(
         name was kept and a project no longer in the Trash).
     """
     projects = {p.id: p for p in state.store.list()}
-    events = _job_events(state, projects, _trashed_names(state))
+    jobs = state.job_records()
+    events = _job_events(jobs, projects, _trashed_names(state, projects, jobs))
     sources = _sources(event_type, status)
     for owner in projects.values():
         if project in (None, owner.id) and any(sources):

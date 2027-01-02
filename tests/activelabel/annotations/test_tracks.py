@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 from activelabel.annotations.tracks import (
     CVAT_ID_MAX,
     between,
@@ -70,3 +73,10 @@ def test_a_fill_replaces_the_old_interpolated_box_and_never_touches_a_keyframe_o
     assert with_fill([Label("cat", bbox=A, score=0.5)], 1, ("cat", B)) is None, (
         "a suggestion waits for review"
     )
+
+
+def test_4461_the_annotator_numbers_local_tracks_from_the_same_base():
+    """box_tracks.js names a track "new 1" from ``LOCAL_TRACK_BASE``: the first number given here."""
+    script = Path(__file__).resolve().parents[3] / "src/activelabel/web/static/js/cv/annotator/box_tracks.js"
+    found = re.search(r"export const LOCAL_TRACK_BASE = 2 \*\* (\d+);", script.read_text(encoding="utf-8"))
+    assert found and 2 ** int(found.group(1)) == CVAT_ID_MAX + 1 == next_track({})

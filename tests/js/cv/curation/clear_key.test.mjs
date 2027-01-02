@@ -161,3 +161,32 @@ test('#4478: one guard says when Esc belongs to a text field, an open dialog or 
   document.body.append(dialog);
   assert.equal(escapeTaken(on(outside)), true, 'an open dialog');
 });
+
+test('#4470: one listener on the page serves every panel, a panel mounted again adds none, and it goes with the last panel', () => {
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  const added = new Set();
+  const removed = [];
+  const { addEventListener: add, removeEventListener: remove } = document;
+  document.addEventListener = (type, fn) => { if (type === 'keydown') added.add(fn); add.call(document, type, fn); };
+  document.removeEventListener = (type, fn) => { if (type === 'keydown') removed.push(fn); remove.call(document, type, fn); };
+  try {
+    const grids = [];
+    for (let i = 0; i < 3; i += 1) {   // the curation mounts a new panel each time
+      document.querySelectorAll('section.mounted').forEach((n) => n.remove());
+      const node = document.createElement('section');
+      node.className = 'mounted';
+      document.body.append(node);
+      const grid = { selected: new Set(['a']), setSelected(ids) { this.selected = new Set(ids); } };
+      grids.push(grid);
+      clearOnEscape({ node, grid });
+    }
+    assert.equal(added.size, 1, 'one listener, whatever the number of panels');
+    document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.deepEqual(grids.map((g) => g.selected.size), [1, 1, 0], 'only the panel on the page clears');
+    document.querySelectorAll('section').forEach((n) => n.remove());
+    document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'x', bubbles: true }));
+    assert.deepEqual(removed, [...added], 'no panel left: the listener goes');
+  } finally {
+    Object.assign(document, { addEventListener: add, removeEventListener: remove });
+  }
+});

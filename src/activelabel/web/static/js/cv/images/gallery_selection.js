@@ -165,19 +165,29 @@ export function clearSelection(step) {
   step.grid.setSelected([]);
   step.gridTitle.focus();
 }
+/** The galleries Esc clears: one listener on the page serves them all (#4465).
+ *  @type {Set<ImagesStep>} */
+const galleries = new Set();
 /** Makes Esc clear the selection from anywhere on the page while the gallery is shown (#4426), not only with the focus in the
  *  grid: the × is gone when everything is marked (#4399), so Esc is the way out. It leaves alone a text field, an open
- *  dialog or menu (Esc closes that first) and a key the grid already took. The listener goes when the gallery leaves the page.
+ *  dialog or menu (Esc closes that first) and a key the grid already took. One listener on the page serves every gallery; a
+ *  gallery that left the page is dropped when another one comes and at the next key, so none adds a listener (#4465).
  *  @param {ImagesStep} step */
 export function clearOnPageEscape(step) {
-  const onKey = (/** @type {KeyboardEvent} */ e) => {
-    if (!step.grid.node.isConnected) { document.removeEventListener('keydown', onKey); return; }
-    if (e.key !== 'Escape' || e.defaultPrevented || !step.grid.selected.size || step.grid.node.closest('[hidden]')) return;
-    if (escapeTaken(e)) return;
+  for (const shown of [...galleries]) if (!shown.grid.node.isConnected) galleries.delete(shown);
+  galleries.add(step);
+  document.addEventListener('keydown', onPageKey);   // the same function: added once
+}
+/** Esc on the page: the gallery on it clears its selection.
+ *  @param {KeyboardEvent} e The key press. */
+function onPageKey(e) {
+  for (const step of [...galleries]) {
+    if (!step.grid.node.isConnected) { galleries.delete(step); continue; }
+    if (e.key !== 'Escape' || e.defaultPrevented || !step.grid.selected.size || step.grid.node.closest('[hidden]') || escapeTaken(e)) continue;
     e.preventDefault();
     clearSelection(step);
-  };
-  document.addEventListener('keydown', onKey);
+  }
+  if (!galleries.size) document.removeEventListener('keydown', onPageKey);
 }
 /** The steps that show the images (Explore, Curation) read them again once the images changed
  *  @param {ImagesStep} step */
