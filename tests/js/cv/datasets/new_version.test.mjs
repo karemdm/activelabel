@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { openNewVersion } = await import('../../../../src/activelabel/web/static/js/cv/datasets/new_version.js');
+const { openNewVersion, driftCause } = await import('../../../../src/activelabel/web/static/js/cv/datasets/new_version.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
 /** Opens the dialog with the API answering the tasks of the project; returns what the dialog asked of the step. */
@@ -336,4 +336,10 @@ test('#2350: the new-version form asks before Esc or Cancel lose a changed choic
   dialog.querySelector('#ds-seed').value = '7';
   assert.equal(isDirty(dialog), true, 'a changed seed is a change');
   dialog.close();
+});
+
+test('#4569: driftCause names the safety gap first, then the source version', () => {
+  assert.equal(driftCause({ stats: { gap: 12 }, inherit: { version: 1 } }), 'gap');
+  assert.equal(driftCause({ stats: { gap: 0 }, inherit: { version: 1 } }), 'inherit');
+  assert.equal(driftCause({ stats: {} }), '');
 });

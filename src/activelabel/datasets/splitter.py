@@ -24,6 +24,7 @@ from activelabel.datasets.target_stats import target_stats, target_warnings
 from activelabel.datasets.video_gaps import (
     chunks,
     find_video_gaps,
+    fit_gaps,
     gap_ids,
     seconds_in_video,
     segments_per_video,
@@ -754,7 +755,8 @@ def _gap(
 ) -> tuple[dict[str, set[str]], dict[str, Any]]:
     """The frames of cut videos left out next to a segment of a more protected part.
 
-    Train (or the folds) loses its frames near val and test, and val near test. A video whose frames have no
+    Train (or the folds) loses its frames near val and test, and val near test; a short video's gap shrinks
+    so it leaves out only a small share of the video (see :func:`fit_gaps`). A video whose frames have no
     time loses the frames directly next to a segment of a more protected part (one frame, in frame order).
 
     Args:
@@ -771,12 +773,13 @@ def _gap(
     """
     cut_frames = {v: frames_of[v] for v in final.split}
     times = {i: seconds_in_video(manifest[i], fps) for ids in cut_frames.values() for i in ids}
-    gaps = find_video_gaps(cut_frames, times, duplicate_of, gap_seconds)
+    guards = _guards(final)
+    gaps = fit_gaps(cut_frames, times, guards, find_video_gaps(cut_frames, times, duplicate_of, gap_seconds))
     by_order = {  # no time for some frame: the gap is one frame in frame order
         v for v, ids in cut_frames.items() if gap_seconds > 0 and any(times[i] is None for i in ids)
     }
     gap: dict[str, set[str]] = {}
-    for kept, losing in _guards(final):
+    for kept, losing in guards:
         for video, near in gap_ids(cut_frames, times, kept, losing, gaps, by_order).items():
             gap.setdefault(video, set()).update(near)
     for video, ids in base_gap.items():

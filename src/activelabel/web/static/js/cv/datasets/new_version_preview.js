@@ -241,6 +241,7 @@ export function drawReport(host, d, sizes, items, driftSaid = false) {
   const { table, head } = buildClassTable(host.cls, items, d, d.stats || {}, can(host.step.ctx.project, 'numeric_targets'));
   const few = fewWarning(table.ranked, items);
   const { warns, infos } = warningLines(host, d, items, blocked, driftSaid);
+  const quiet = !driftSaid && !infos.length && !sharedVideos(d.warnings) && !few;   // "no warnings" only when nothing above warns
   const leftOut = (d.warnings || []).filter((w) => ['unlabelled_left_out', 'unreviewed_left_out', 'in_progress_left_out'].includes(w.code)).reduce((a, w) => a + (w.images || 0), 0);
   const backgroundOut = (d.warnings || []).filter((w) => w.code === 'background_left_out').reduce((a, w) => a + (w.images || 0), 0);
   const batchOut = (d.warnings || []).filter((w) => w.code === 'batch_left_out').reduce((a, w) => a + (w.images || 0), 0);
@@ -258,6 +259,6 @@ export function drawReport(host, d, sizes, items, driftSaid = false) {
     pixelPanel(d.stats && d.stats.pixels, items),
     sharedAlert(sharedVideos(d.warnings)),
     leakPanel(d.leaks, host.step.projectId),
-    warns.length || emptyNote ? el('ul', { class: 'ds-warns', 'aria-label': t('ds.warnings') }, emptyNote, ...warns) : el('p', { class: 'report-line ds-ok' }, icon('check'), t('ds.no_warnings')),
+    warns.length || emptyNote ? el('ul', { class: 'ds-warns', 'aria-label': t('ds.warnings') }, emptyNote, ...warns) : quiet ? el('p', { class: 'report-line ds-ok' }, icon('check'), t('ds.no_warnings')) : null,
     infos.length ? el('ul', { class: 'ds-warns ds-infos' }, ...infos) : null);
 }

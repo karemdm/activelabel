@@ -18,6 +18,7 @@ SEGMENTS_PER_VIDEO = 10  # a split video gives at least about this many segments
 MAX_SEGMENTS_PER_VIDEO = 20  # ...more when its classes need them (see segments_per_video), up to this...
 SEGMENT_MIN_FRAMES = 2  # ...of at least this many frames...
 SEGMENT_MAX_FRAMES = 30  # ...and at most this many (long videos give more segments)
+MAX_GAP_SHARE = 0.1  # the safety gap of a cut video leaves out at most about this share of its frames
 
 
 def segments_per_video(classes: int, smallest: float) -> int:
@@ -156,7 +157,7 @@ def find_video_gaps(
     duplicate_of: dict[str, str],
     seconds: float,
 ) -> dict[str, float]:
-    """The safety gap of each cut video, in seconds: never less than the requested one.
+    """The safety gap of each cut video, in seconds, before :func:`fit_gaps` shrinks it for a short video.
 
     The gap grows to one frame interval (the median time between consecutive frames: a sparse video
     still loses its direct neighbors) and to the longest time between two frames of the video that the
@@ -181,8 +182,7 @@ def find_video_gaps(
             out[video] = 0.0 if seconds > 0 else seconds  # no time for a frame: no gap is applied
             continue
         known = [float(t) for t in at if t is not None]
-        steps = sorted(b - a for a, b in zip(known, known[1:], strict=False) if b > a)
-        step = steps[len(steps) // 2] if steps else 0.0
+        step = frame_step(known)
         members = set(ids)
         spans = [
             abs(float(times[a] or 0.0) - float(times[b] or 0.0))
@@ -191,6 +191,86 @@ def find_video_gaps(
         ]
         cap = (known[-1] - known[0]) / SEGMENTS_PER_VIDEO if len(known) > 1 else 0.0
         out[video] = max(seconds, min(max([step, *spans]), max(cap, seconds)))
+    return out
+
+
+def frame_step(known: list[float]) -> float:
+    """The frame interval of a video: the median time between consecutive frames.
+
+    Args:
+        known: the times of its frames, in time order.
+
+    Returns:
+        The interval in seconds (0 without two frames at different times).
+    """
+    steps = sorted(b - a for a, b in zip(known, known[1:], strict=False) if b > a)
+    return steps[len(steps) // 2] if steps else 0.0
+
+
+def _left_out(
+    video: str,
+    ids: list[str],
+    times: dict[str, float | None],
+    guards: list[tuple[set[str], set[str]]],
+    seconds: float,
+) -> int:
+    """How many frames of a video a gap of ``seconds`` leaves out, for every pair of parts it guards.
+
+    Args:
+        video: id of the video.
+        ids: its candidate frames, in time order.
+        times: image id -> time in its video in seconds.
+        guards: ``(protected frames, frames that lose their neighbors)`` pairs.
+        seconds: the gap.
+
+    Returns:
+        The number of frames left out.
+    """
+    out: set[str] = set()
+    for kept, losing in guards:
+        out |= gap_ids({video: ids}, times, kept, losing, {video: seconds}).get(video, set())
+    return len(out)
+
+
+def fit_gaps(
+    frames_of: dict[str, list[str]],
+    times: dict[str, float | None],
+    guards: list[tuple[set[str], set[str]]],
+    gaps: dict[str, float],
+) -> dict[str, float]:
+    """The gaps shrunk, video by video, so each leaves out at most ``MAX_GAP_SHARE`` of the video's frames.
+
+    In a short clip cut into many segments, a gap of half a second around every val/test segment could take
+    most of the training frames. The gap then shrinks, a frame interval at a time, to the largest one that
+    leaves out at most that share; it never goes below one frame interval (the frames right next to a
+    segment of another part still go). The same rule holds for every video: a long one keeps its gap.
+
+    Args:
+        frames_of: video id -> its candidate frames, in time order.
+        times: image id -> time in its video in seconds (None = unknown).
+        guards: ``(protected frames, frames that lose their neighbors)`` pairs of the split.
+        gaps: video id -> its gap from :func:`find_video_gaps`.
+
+    Returns:
+        Video id -> the gap to use, in seconds.
+    """
+    out = dict(gaps)
+    for video, ids in frames_of.items():
+        seconds = gaps.get(video, 0.0)
+        if seconds <= 0 or any(times.get(i) is None for i in ids):
+            continue
+        step = frame_step([float(times[i] or 0.0) for i in ids])
+        limit = MAX_GAP_SHARE * len(ids)
+        if step <= 0 or seconds <= step or _left_out(video, ids, times, guards, seconds) <= limit:
+            continue
+        best, low, high = 1, 2, math.floor(seconds / step + 1e-9)
+        while low <= high:  # the largest gap, in whole frame intervals, within the limit
+            middle = (low + high) // 2
+            if _left_out(video, ids, times, guards, middle * step) <= limit:
+                best, low = middle, middle + 1
+            else:
+                high = middle - 1
+        out[video] = min(seconds, best * step)
     return out
 
 

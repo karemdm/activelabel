@@ -76,3 +76,11 @@ test('#1092: the line under the fields gives the real shares when the split move
   assert.equal(realSumText({ folds: [18, 18, 19], test: 1 }, [2]), '');
   assert.equal(realSumText({ train: 0, val: 0, test: 0 }, [70, 20, 10]), '', 'no images: nothing to say');
 });
+
+test('#4569: the line under the fields names the safety gap or the source version when they moved the shares', () => {
+  setMessages({ 'ds.sum_real_split': 'Asked {asked}%: got {real}%.', 'ds.sum_real_split_gap': 'Asked {asked}%: got {real}% (gap).', 'ds.sum_real_split_inherit': 'Asked {asked}%: got {real}% (source).', 'ds.sum_real_kfold_gap': 'Test asked {asked}%: got {real}% (gap).' }, 'en');
+  assert.equal(realSumText({ train: 62, val: 29, test: 9 }, [70, 20, 10], 'gap'), 'Asked 70/20/10%: got 62/29/9% (gap).');
+  assert.equal(realSumText({ train: 62, val: 29, test: 9 }, [70, 20, 10], 'inherit'), 'Asked 70/20/10%: got 62/29/9% (source).');
+  assert.equal(realSumText({ train: 62, val: 29, test: 9 }, [70, 20, 10], ''), 'Asked 70/20/10%: got 62/29/9%.');
+  assert.equal(realSumText({ folds: [13, 12, 15], test: 16 }, [10], 'gap'), 'Test asked 10%: got 29% (gap).');
+});

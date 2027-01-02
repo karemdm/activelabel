@@ -18,7 +18,7 @@ from dataset_cases import (
 )
 
 from activelabel.core.storage import write_json
-from activelabel.datasets.video_gaps import gap_ids, video_meta
+from activelabel.datasets.video_gaps import MAX_GAP_SHARE, fit_gaps, gap_ids, video_meta
 from activelabel.images.curation_record import curation_path
 from activelabel.workspace.tasks_store import ImageTask
 
@@ -63,9 +63,11 @@ def test_big_video_is_cut_into_spread_segments(tmp_path):
 
 
 def test_gap_frames_are_left_out_and_counted(tmp_path):
-    pdir, project = video_case(tmp_path)  # 2 fps: a gap of 1 s = 2 frames
+    pdir, project = video_case(tmp_path)  # 2 fps: a gap of 1 s = 2 frames, shrunk in this short clip
     p = plan(pdir, project, gap_seconds=1.0)
     (video,) = p.videos
+    reach = round(video["gap_seconds"] * 2)  # the gap used, in frames
+    assert 1 <= reach <= 2
     where = part_of(p)
     frames = {k: f"f{k:02d}" for k in range(50)}
     protected = [n for n, i in frames.items() if where.get(i) in ("val", "test")]
@@ -73,7 +75,7 @@ def test_gap_frames_are_left_out_and_counted(tmp_path):
         n
         for n, i in frames.items()
         if i not in where or where[i] == "train"
-        if any(abs(n - m) <= 2 for m in protected)
+        if any(abs(n - m) <= reach for m in protected)
     }
     left_out = {n for n, i in frames.items() if i not in where}
     assert left_out and left_out <= expected
@@ -82,12 +84,45 @@ def test_gap_frames_are_left_out_and_counted(tmp_path):
     assert sum(p.sizes().values()) == 52 - video["gap"]
     for n, i in frames.items():  # no train frame left within the gap of a val/test frame
         if where.get(i) == "train":
-            assert all(abs(n - m) > 2 for m in protected)
+            assert all(abs(n - m) > reach for m in protected)
     none = plan(pdir, project, gap_seconds=0)
     assert none.videos[0]["gap"] == 0 and sum(none.sizes().values()) == 52
     assert (
         none.stats["gap"] == 0 and sum(len(v) for v in none.parts.values()) == 52
     )  # 0 = off: no frame dropped
+
+
+def test_short_clips_keep_the_requested_split_with_a_smaller_gap(tmp_path):
+    spec = {f"v{v}f{f:03d}": ["a"] for v in range(2) for f in range(100)}
+    videos = {i: i[:2] for i in spec}
+    pdir, project = build(tmp_path, spec, videos=videos, fps=10)  # two clips of 10 s at 10 fps
+    p = plan(pdir, project, gap_seconds=0.5, train=70, val=20, test=10)
+    sizes = p.sizes()
+    assert p.stats["gap"] <= 2 * MAX_GAP_SHARE * 100  # a small share of the frames, not most of train
+    assert sizes["train"] / sum(sizes.values()) >= 0.6
+    for video in p.videos:
+        assert video["split"] and 0.1 - 1e-9 <= video["gap_seconds"] < 0.5 and video["gap"] <= 10
+    assert gap_violations(p, videos) == 0
+
+
+def test_a_long_video_keeps_the_requested_gap(tmp_path):
+    spec = {f"v0f{f:04d}": ["a"] for f in range(1200)} | {"x1": ["a"], "x2": ["b"]}
+    videos = {i: "v0" for i in spec if i.startswith("v0")}
+    pdir, project = build(tmp_path, spec, videos=videos, fps=10)  # 2 min: the gap is a small share
+    (video,) = plan(pdir, project, gap_seconds=0.5).videos
+    assert video["split"] and video["gap_seconds"] == 0.5 and video["gap"] <= MAX_GAP_SHARE * 1200
+
+
+def test_fit_gaps_shrinks_to_the_largest_gap_within_the_share_and_never_below_one_frame():
+    ids = [f"f{k:02d}" for k in range(20)]
+    times = {i: k * 1.0 for k, i in enumerate(ids)}
+    guards = [({"f05", "f15"}, set(ids) - {"f05", "f15"})]
+    one = fit_gaps({"v": ids}, times, guards, {"v": 1.0})
+    assert one == {"v": 1.0}  # 4 frames of 20: over 10%, but never below one frame
+    wide = fit_gaps({"v": ids}, times, [({"f10"}, set(ids) - {"f10"})], {"v": 3.0})
+    assert wide == {"v": 1.0}  # 3 s drops 6 frames of 20, 1 s drops 2 = 10%
+    assert fit_gaps({"v": ids}, times, guards, {"v": 0.0}) == {"v": 0.0}  # off stays off
+    assert fit_gaps({"v": ids}, {}, guards, {"v": 2.0}) == {"v": 2.0}  # no times: nothing to measure
 
 
 def test_frames_without_time_get_a_gap_of_one_frame_in_frame_order(tmp_path):
@@ -233,15 +268,17 @@ def test_only_the_videos_holding_a_lacking_class_are_cut(tmp_path):
 
 
 def test_gap_grows_to_the_frame_interval_and_the_near_duplicates(tmp_path):
-    spec = {f"v0f{f:03d}": ["a"] for f in range(100)} | {"x1": ["a"], "x2": ["b"]}
+    spec = {f"v0f{f:03d}": ["a"] for f in range(900)} | {"x1": ["a"], "x2": ["b"]}
     videos = {i: "v0" for i in spec if i.startswith("v0")}
-    pdir, project = build(tmp_path, spec, videos=videos, fps=1)  # one frame per second
+    pdir, project = build(tmp_path, spec, videos=videos, fps=1)  # one frame per second, 15 min
     (video,) = plan(pdir, project).videos
     assert video["split"] and video["gap_seconds"] == 1.0  # at least the next frame
     write_json(curation_path(pdir), {"duplicate_of": {"v0f010": "v0f014", "v0f050": "v0f053"}})
     assert plan(pdir, project).videos[0]["gap_seconds"] == 4.0  # the longest near-duplicate span
-    write_json(curation_path(pdir), {"duplicate_of": {"v0f000": "v0f090"}})
-    assert plan(pdir, project).videos[0]["gap_seconds"] == pytest.approx(9.9)  # at most a tenth of 99 s
+    write_json(curation_path(pdir), {"duplicate_of": {"v0f000": "v0f890"}})
+    wide = plan(pdir, project).videos[0]
+    assert wide["gap_seconds"] <= 89.9  # at most a tenth of 899 s...
+    assert wide["gap"] <= MAX_GAP_SHARE * 900  # ...then within the share of the frames
     assert plan(pdir, project, gap_seconds=0).stats["gap"] == 0
 
 
