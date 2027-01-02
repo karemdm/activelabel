@@ -116,6 +116,7 @@ test('#3993: the panel lists the saved filters; one is applied with a click; Sav
   panel.querySelector('.saved-filters-apply').click();
   assert.equal(panel.hidden, true);
   assert.deepEqual(g.f.tags, ['night']);
+  await tick();   // the filters put, the chip follows them
   g.chip.sync();
   assert.equal(window.location.search, '?view=v001');
   button.click();
