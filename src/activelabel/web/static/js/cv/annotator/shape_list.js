@@ -114,7 +114,7 @@ function rowActions(s, row, number, tab) {
 
 /**
  * Where a shape came from, after its name: the icon of its origin, or the word "suggestion" for a model's suggestion
- * ("filled" for a box filled between keyframes, with why it does not teach yet in its tooltip).
+ * ("filled" for a box filled between keyframes, with what it counts as and how to make it a keyframe in its tooltip).
  * @param {ShapeRow} row The row.
  * @returns {HTMLElement} The mark.
  */
