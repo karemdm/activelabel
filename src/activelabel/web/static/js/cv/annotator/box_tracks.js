@@ -3,7 +3,8 @@
  * components/boxes/box-track-panel.js of Continuous Learning): the number that names one object across the frames of
  * its video (`track`, the id of a CVAT track or one given here), and the mark of a box that interpolation filled
  * between two keyframes of its track and that no person has moved, resized, reclassified or confirmed yet
- * (`interpolated`: it does not teach until then, labels/provenance.py). How a box gets or loses its track, loses its
+ * (`interpolated`: an annotation of the track that teaches and goes into versions and exports, as in CVAT; a box of
+ * a person of the same track on that frame wins, labels/provenance.py). How a box gets or loses its track, loses its
  * mark, and says both in words; which tracks a box can take and which frames of a track are keyframes. */
 import { t, tn } from '../../shell/i18n.js';
 

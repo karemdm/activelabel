@@ -68,7 +68,8 @@ class Label:
             project allows it, see :mod:`activelabel.labels.provenance`); None for a label a person made, or
             one saved before the origin was kept, and for a pre-annotation.
         interpolated: True for a box of a ``track`` that interpolation filled between two keyframes of the
-            track (#4362, see :mod:`activelabel.annotations.tracks`): it does not teach until a person moves,
+            track (#4362, see :mod:`activelabel.annotations.tracks`): an annotation that teaches and goes into
+            versions and exports (:mod:`activelabel.labels.provenance`), a keyframe once a person moves,
             resizes, reclassifies or confirms it; None for every other label, so labels without tracks are
             stored as before.
     """

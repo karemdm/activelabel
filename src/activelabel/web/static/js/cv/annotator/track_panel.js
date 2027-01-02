@@ -5,8 +5,9 @@
  * "Fill between keyframes" asks and puts a box on every frame between two keyframes of the same class
  * (POST /projects/{id}/videos/{video}/tracks/{track}/interpolate, web/api/data/tracks.py), in the task or job of the
  * queue; the toast says what it did and its Undo, or Ctrl+Z, puts those frames back in one step (bulk_steps.js). A
- * filled box is drawn with a dashed line inside its outline and does not teach until a person moves, resizes,
- * reclassifies or confirms it (Confirm here, one change Ctrl+Z takes back). The keyframes of the track of the selected box are raised on the frame
+ * filled box is drawn with a dashed line inside its outline; it is an annotation of the track that teaches and goes
+ * into versions and exports (a box of a person of the same track on that frame wins), and becomes a keyframe once a
+ * person moves, resizes, reclassifies or confirms it (Confirm here, one change Ctrl+Z takes back). The keyframes of the track of the selected box are raised on the frame
  * ruler (frame_ruler.js), as on the timeline of CVAT. Nothing shows for an image that is not a frame of a video. The
  * tracks are read again on each frame of the video and once a track given here is saved, so the list, the number of
  * "New track" and the keyframes follow what was saved; a track made here counts until the server has it (#4432), and
@@ -262,7 +263,7 @@ async function saved(s) {
 }
 
 /**
- * Confirms the selected filled box as it is: it is a keyframe of its track from now on, and teaches.
+ * Confirms the selected filled box as it is: it is a keyframe of its track from now on.
  * @param {any} s The state of the group.
  */
 function confirmBox(s) {

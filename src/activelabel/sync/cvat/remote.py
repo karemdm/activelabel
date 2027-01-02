@@ -332,10 +332,10 @@ class CvatRemote(CvatMedia, CvatUpload):
         """Every frame of every task of the project (or of ``task_ids``) with its shapes/tags converted.
 
         Tracks give one label per frame where the object is visible (see :func:`track_frames`); a box CVAT
-        fills (not a keyframe) is ``interpolated`` (:func:`filled_frames`), so it does not teach until
-        a person touches it; the polygon tracks of one group are one object (see :func:`track_groups`). What
-        cannot be converted is counted per item in ``not_converted`` (see :func:`not_converted_reason`; tracks
-        that are not read count once, on their first frame).
+        fills (not a keyframe) is ``interpolated`` (:func:`filled_frames`), an annotation that becomes a
+        keyframe once a person touches it; the polygon tracks of one group are one object (see
+        :func:`track_groups`). What cannot be converted is counted per item in ``not_converted`` (see
+        :func:`not_converted_reason`; tracks that are not read count once, on their first frame).
 
         Args:
             settings: Address and login of the CVAT server.
