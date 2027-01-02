@@ -16,6 +16,9 @@ setMessages({
   'shapes.clean_specks_one': '{n} speck', 'shapes.clean_specks_other': '{n} specks', 'shapes.clean_shapes_one': '{n} polygon', 'shapes.clean_shapes_other': '{n} polygons',
   'shapes.clean_nothing': 'Nothing', 'shapes.clean_size_invalid': 'Enter 1 to {max}', 'shapes.clean_scope_all_one': 'In the polygon',
   'shapes.clean_scope_all_other': 'In every polygon ({n})', 'shapes.clean_scope_selected_one': 'In the selected polygon', 'shapes.clean_scope_selected_other': 'In {n} selected',
+  'shapes.clean_found_one': '{what} in {shapes}', 'shapes.clean_regions_one': '{n} region', 'shapes.clean_regions_other': '{n} regions',
+  'shapes.clean_title': 'Clean up polygons', 'shapes.clean_title_regions': 'Clean up regions', 'shapes.clean_scope_all_regions_other': 'In every region ({n})',
+  'shapes.clean_scope_selected_regions_one': 'In the selected region',
 }, 'en');
 
 /** A square ring, relative to the image. */
@@ -81,4 +84,27 @@ test('#4469: applying hands over the cleaned labels once and keeps the size for 
 test('#4469: an image without a polygon opens nothing', () => {
   assert.equal(c.openCleanUp({ labels: [{ label: 'cat', bbox: [0, 0, 0.1, 0.1] }], selection: [], size: SIZE, apply: () => {}, store: memory() }), null);
   assert.equal(c.planText(null), `Enter 1 to ${c.CLEAN_MAX.toLocaleString('en')}`);
+});
+
+test('#4492: the count leaves out what is zero', () => {
+  const plan = (holes, specks) => ({ changes: new Map([[0, {}]]), holes, specks });
+  assert.equal(c.planText(plan(1, 0)), '1 hole in 1 polygon');
+  assert.equal(c.planText(plan(0, 2)), '2 specks in 1 polygon');
+  assert.equal(c.planText(plan(2, 1)), '2 holes and 1 speck in 1 polygon');
+  assert.equal(c.planText(plan(1, 0), true), '1 hole in 1 region');
+});
+
+test('#4492: in a semantic project the dialog speaks of regions', () => {
+  const view = c.openCleanUp({ labels: [SPECKED, CLEAN], selection: [], size: SIZE, apply: () => {}, regions: true, store: memory() });
+  assert.equal(view.dialog.querySelector('h2').textContent, 'Clean up regions');
+  assert.equal(view.dialog.getAttribute('aria-label'), 'Clean up regions');
+  assert.equal(view.dialog.querySelector('.dialog-body > p').textContent, 'In every region (2)');
+  assert.equal(view.status.textContent, '1 hole and 1 speck in 1 region');
+  view.dialog.close();
+  const one = c.openCleanUp({ labels: [SPECKED, CLEAN], selection: [0], size: SIZE, apply: () => {}, regions: true, store: memory() });
+  assert.equal(one.dialog.querySelector('.dialog-body > p').textContent, 'In the selected region');
+  one.dialog.close();
+  const plain = c.openCleanUp({ labels: [SPECKED], selection: [], size: SIZE, apply: () => {}, store: memory() });
+  assert.equal(plain.dialog.querySelector('h2').textContent, 'Clean up polygons');
+  plain.dialog.close();
 });

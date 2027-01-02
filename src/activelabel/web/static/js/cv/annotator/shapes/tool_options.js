@@ -25,7 +25,7 @@ const OWN_OPTIONS = [...BRUSH_TOOLS, 'sam'];
  * name (none: only in the tooltip) and the shortcut told to assistive technology. */
 const PIECES = /** @type {const} */ ([
   ['merge', 'shapes.merge', 'shapes.merge_named', 'J', 'J'],
-  ['split', 'shapes.split', 'shapes.split_named', null, 'Shift+J'],
+  ['split', 'shapes.split', 'shapes.split_named', 'Shift + J', 'Shift+J'],
   ['holes', 'shapes.holes_fill', 'shapes.holes_named', null, 'Shift+F'],
   ['clean', 'shapes.clean', 'shapes.clean_hint', null, null],
 ]);
@@ -48,12 +48,14 @@ function modeButton(id, text, hint, pick, key) {
 
 /**
  * The buttons of the actions on the polygons that the screen gives, hidden until they can act.
- * @param {Partial<Record<'merge'|'split'|'holes'|'clean', () => void>>} pieces What each does (none: no such button).
+ * @param {{merge?: () => void, split?: () => void, holes?: () => void, clean?: () => void, regions?: boolean}} pieces What
+ *   each does (none: no such button) and whether the shapes are the regions of a semantic project (#4492).
  * @returns {Array<[string, HTMLButtonElement]>} Each action and its button, in the order of the strip.
  */
 function pieceButtons(pieces) {
+  const hintOf = (/** @type {string} */ id, /** @type {string} */ hint) => (id === 'clean' && pieces.regions ? 'shapes.clean_hint_regions' : hint);
   return PIECES.filter(([id]) => pieces[id]).map(([id, text, hint, kbd, keys]) => [id, /** @type {HTMLButtonElement} */ (el('button', {
-    type: 'button', class: `btn btn-sm tool-${id}`, hidden: true, title: t(hint), 'aria-keyshortcuts': keys, onclick: pieces[id],
+    type: 'button', class: `btn btn-sm tool-${id}`, hidden: true, title: t(hintOf(id, hint)), 'aria-keyshortcuts': keys, onclick: pieces[id],
   }, t(text), kbd ? el('kbd', { 'aria-hidden': 'true' }, kbd) : null))]);
 }
 
@@ -63,9 +65,10 @@ function pieceButtons(pieces) {
  * @param {(id: string) => void} o.pick Picks a tool (as its key does).
  * @param {{setSnapEdges?: (on: boolean) => void}|null} [o.shapes] The polygon editor ("Snap to edges").
  * @param {{panel: HTMLElement}|null} [o.brush] The brush, whose options show with Brush and Eraser (it shows and hides them).
- * @param {{merge?: () => void, split?: () => void, holes?: () => void, clean: () => void}|null} [o.pieces] The actions
- *   on the polygons (#4469, #4489): no such buttons without it, no Merge nor Split without `merge` and `split` (a semantic
- *   region is one per class), no Fill holes without `holes`.
+ * @param {{merge?: () => void, split?: () => void, holes?: () => void, clean: () => void, regions?: boolean}|null} [o.pieces]
+ *   The actions on the polygons (#4469, #4489): no such buttons without it, no Merge nor Split without `merge` and
+ *   `split` (a semantic region is one per class), no Fill holes without `holes`; `regions`: the tooltip of Clean up
+ *   speaks of regions (#4492).
  * @param {import('../../../shell/storage.js').Store} [o.store] Where the choices are kept (default: localStorage).
  * @returns {{element: HTMLElement, setTool: (id: string) => void, snapEdges: () => boolean,
  *   setPieces: (on: {merge?: boolean, split: boolean, holes?: boolean, clean: boolean}) => void}} The strip, what follows

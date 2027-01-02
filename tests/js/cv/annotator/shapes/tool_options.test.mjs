@@ -115,6 +115,7 @@ test('#4489: Merge, Split, Fill holes and Clean up sit side by side in the strip
   assert.deepEqual(buttons.map((b) => b.className), ['btn btn-sm tool-merge', 'btn btn-sm tool-split', 'btn btn-sm tool-holes', 'btn btn-sm tool-clean'], 'the order of Continuous Learning, then Fill holes before the dialog');
   assert.deepEqual(buttons.map((b) => b.getAttribute('aria-keyshortcuts')), ['J', 'Shift+J', 'Shift+F', null]);
   assert.equal(buttons[0].querySelector('kbd').textContent, 'J', 'Merge shows its key beside its name, as Cut a hole shows M');
+  assert.equal(buttons[1].querySelector('kbd').textContent, 'Shift + J', '#4492: Split shows its key too');
   o.setTool('select');
   o.setPieces({ merge: true, split: false, holes: false, clean: true });
   assert.deepEqual(buttons.map((b) => b.hidden), [false, true, true, false]);
@@ -147,4 +148,11 @@ test('#4491: in segmentation the strip is a row that stays with every tool, empt
   const boxes = createToolOptions({ pick: () => {}, store: memory() });
   boxes.setTool('box');
   assert.deepEqual([boxes.element.hidden, boxes.element.classList.contains('is-kept')], [true, false], 'a project without such options keeps no row');
+});
+
+test('#4492: in a semantic project the tooltip of Clean up speaks of regions', () => {
+  const o = createToolOptions({ pick: () => {}, pieces: { clean: () => {}, regions: true }, store: memory() });
+  assert.equal(o.element.querySelector('.tool-clean').title, 'shapes.clean_hint_regions');
+  const plain = createToolOptions({ pick: () => {}, pieces: { clean: () => {} }, store: memory() });
+  assert.equal(plain.element.querySelector('.tool-clean').title, 'shapes.clean_hint');
 });
