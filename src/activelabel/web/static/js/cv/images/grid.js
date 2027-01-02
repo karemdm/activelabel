@@ -378,7 +378,7 @@ function infoLine(img, project) {
  *   of a grid that shows the class dots without the rest of the gallery's cards.
  * @param {boolean} [options.jump] Whether a field beside the range goes to the image at a position (#4122).
  * @returns {*} The grid: its `node`, `selected`, `reload(page)` (the first page, or the one an address names; a page past the end
- *   shows the last), `facets()` (the facets read again without drawing the page), `page()`, `goTo(position)` and the
+ *   shows the last), `refresh()` (the same page after an action, the selection kept to the images the filter still has), `facets()` (the facets read again without drawing the page), `page()`, `goTo(position)` and the
  *   other handles.
  */
 export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null, single = null, quiet = null, cardInfo = null, jump = false }) {
@@ -386,7 +386,7 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
   const grid = /** @type {*} */ ({ projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors, single, quiet, cardInfo });
   grid.jumper = jump ? gridJump((position) => goTo(grid, position)) : null;
   buildGrid(grid);
-  return { node: grid.node, reload: (page = 0) => load(grid, true, page), facets: () => readFacets(grid), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items, open: (index) => openCard(grid, index), goTo: (position) => goTo(grid, position) };
+  return { node: grid.node, reload: (page = 0) => load(grid, true, page), refresh: () => refresh(grid), facets: () => readFacets(grid), page: () => grid.page, selected: grid.selected, allIds: () => allIds(grid), setSelected: (ids) => setSelected(grid, ids), items: () => grid.items, open: (index) => openCard(grid, index), goTo: (position) => goTo(grid, position) };
 }
 
 /** the list, its line of facts and its pager, the page size remembered, and the keys of the cards
@@ -534,13 +534,14 @@ function clickCard(grid, index, e) {
  * What the lightbox needs to go on past this page: where the page is, the same filter frozen as it is now (a
  * filter change meanwhile does not skip images), and what to do when it closes (#851).
  * @param {ImageGrid} grid
- * @returns {{offset: number, total: number, size: number, onClose: (shown: {position: number, id: string, tagged?: boolean}) => Promise<void>, fetchPage: (offset: number) => Promise<{items: any[], total: number}>}} The opening.
+ * @returns {{offset: number, total: number, size: number, listStatus: string, onClose: (shown: {position: number, id: string, tagged?: boolean}) => Promise<void>, fetchPage: (offset: number) => Promise<{items: any[], total: number}>}} The opening.
  */
 function openingAt(grid) {
   const q = grid.query();
   const pageSize = grid.size;
   return {
     offset: grid.page * grid.size, total: grid.total, size: pageSize, onClose: (shown) => showAt(grid, shown),
+    listStatus: q.status || 'active',   // an image excluded in the window leaves this list: the next page starts one earlier (#4531)
     fetchPage: async (offset) => {
       const data = await api('GET', `/projects/${grid.projectId}/images?${filterParams(q, offset, pageSize)}`);
       return { items: data.items || [], total: data.total || 0 };
@@ -746,6 +747,23 @@ async function load(grid, reset, page = 0) {
   drawInfo(grid);
   renderPager(grid);
   if (grid.onLoad) grid.onLoad(grid.total, grid.facets);
+}
+/**
+ * Reads the page shown again after an action (#4531): the same page (the last one when it got shorter), and the
+ * selection kept to the images the filter still has, so an image that left it is never acted on unseen.
+ * @param {ImageGrid} grid
+ * @returns {Promise<void>} Settles when the page is drawn and the selection is set.
+ */
+async function refresh(grid) {
+  const keep = [...grid.selected];
+  await load(grid, true, grid.page);
+  if (!keep.length) return;
+  const mine = grid.token;
+  let still = null;
+  try { still = await allIds(grid); } catch (err) { toastError(err); }
+  if (!still || mine !== grid.token) return;   // the filter changed meanwhile: the selection of the old one is not applied
+  const shown = new Set(still);
+  setSelected(grid, keep.filter((id) => shown.has(id)));
 }
 /**
  * Ids of every image of the current filter, in one request that answers only the ids (#855); null when the

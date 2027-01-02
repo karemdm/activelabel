@@ -30,7 +30,7 @@ function makeStep(ids, total) {
     refreshCounts: () => { step.counted = (step.counted || 0) + 1; }, ctx: { panels: {} },
   };
   step.gridTitle.tabIndex = -1;
-  step.grid = { selected: new Set(ids), items: () => ids.map((id) => ({ id, video: '' })), setSelected: (list) => { step.grid.selected = new Set(list); }, page: () => 2, reload: (page) => { step.reloaded = (step.reloaded || 0) + 1; step.reloadedPage = page; step.grid.selected = new Set(); } };
+  step.grid = { selected: new Set(ids), items: () => ids.map((id) => ({ id, video: '' })), setSelected: (list) => { step.grid.selected = new Set(list); }, page: () => 2, refresh: () => { step.refreshed = (step.refreshed || 0) + 1; return Promise.resolve(); }, reload: (page) => { step.reloaded = (step.reloaded || 0) + 1; step.reloadedPage = page; step.grid.selected = new Set(); } };
   document.body.replaceChildren(step.selBar, step.selLead, step.selActions, step.gridTitle);
   return step;
 }
@@ -177,13 +177,11 @@ test('#4119: Tags opens a dialog with the tags of the selected images; a change 
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.deepEqual(asked.map((a) => a[0]), ['/api/projects/3/images/tags/of', '/api/projects/3/curation/scope/untag']);
     assert.deepEqual(asked[0][1], { ids: ['a', 'b'] });
-    assert.equal(step.reloaded, undefined, 'not while the dialog is open');
+    assert.equal(step.refreshed, undefined, 'not while the dialog is open');
     dlg.close();
-    assert.equal(step.reloaded, 1);
-    assert.equal(step.reloadedPage, 2, 'the page shown stays');
+    assert.equal(step.refreshed, 1, '#4531: the grid reads the same page again and keeps the selection it still shows');
+    assert.equal(step.reloaded, undefined, 'never back to the first page');
     assert.equal(step.counted, 1);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.deepEqual([...step.grid.selected], ['a', 'b'], 'the selection stays after the reload');
     assert.equal(document.querySelector('dialog'), null);
   } finally { globalThis.fetch = real; }
 });
@@ -198,7 +196,7 @@ test('#4119: a dialog closed without a change reads nothing again, and the tags 
     assert.deepEqual(knownTags(makeStep(['a'], 1)), []);
     await openSelectionTags(step);
     document.querySelector('dialog').close();
-    assert.equal(step.reloaded, undefined);
+    assert.equal(step.refreshed, undefined);
   } finally { globalThis.fetch = real; }
 });
 
@@ -218,9 +216,9 @@ test('#4119: Delete N images asks first, deletes them for good and reads the gri
     while (!document.querySelector('dialog')) await settle();
     assert.deepEqual(asked, ['/projects/3/images/delete-impact'], 'nothing is deleted before the question');
     document.querySelector('dialog form').dispatchEvent(new window.Event('submit', { cancelable: true }));
-    while (step.reloaded === undefined) await settle();
+    while (step.refreshed === undefined) await settle();
     assert.deepEqual(asked, ['/projects/3/images/delete-impact', '/projects/3/images/delete']);
-    assert.equal(step.grid.selected.size, 0);
+    assert.equal(step.reloaded, undefined, '#4531: the grid stays on its page');
     assert.equal(step.counted, 1);
   } finally { globalThis.fetch = real; }
 });

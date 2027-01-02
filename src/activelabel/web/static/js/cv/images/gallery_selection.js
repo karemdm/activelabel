@@ -75,9 +75,9 @@ export async function openSelectionTags(step) {
   dlg.addEventListener('close', () => {
     dlg.remove();
     if (!changed) return;
-    // the chips of the thumbnails and the Tags filter show the change; the page and the selection stay
-    const keep = [...step.grid.selected];
-    Promise.resolve(step.grid.reload(step.grid.page())).then(() => step.grid.setSelected(keep));
+    // the chips of the thumbnails and the Tags filter show the change; the page stays, and the selection keeps only the
+    // images the filter still shows (#4531)
+    step.grid.refresh();
     step.refreshCounts();
   });
   document.body.appendChild(dlg);
@@ -98,8 +98,7 @@ export function followRename(step, change) {
  *  @param {ImagesStep} step */
 async function deleteSelected(step) {
   await remove(/** @type {any} */ ({ projectId: step.projectId, grid: step.grid, after: async () => {
-    step.grid.setSelected([]);
-    step.grid.reload();
+    step.grid.refresh();   // the same page (#4531); the deleted images leave the selection
     step.refreshCounts();
     refreshDataSteps(step);
   } }));
@@ -144,7 +143,7 @@ function annotateAction(step, n) {
  *  @param {ImagesStep} step */
 async function excludeSelected(step) {
   await excludeIds({ projectId: step.projectId, ids: [...step.grid.selected], reason: 'manual', done: () => {
-    step.grid.reload();
+    step.grid.refresh();   // the same page (#4531); the excluded images leave the selection
     step.refreshCounts();
     refreshDataSteps(step);
   } });
@@ -153,8 +152,7 @@ async function excludeSelected(step) {
  *  @param {ImagesStep} step */
 function keepOneIn(step) {
   openKeepOneIn({ projectId: step.projectId, ids: [...step.grid.selected], done: () => {
-    step.grid.setSelected([]);
-    step.grid.reload();
+    step.grid.refresh();   // the same page (#4531); the frames left out leave the selection
     step.refreshCounts();
     refreshDataSteps(step);
   } });
