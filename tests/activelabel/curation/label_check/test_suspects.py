@@ -1,24 +1,6 @@
 """The list of the images the label check puts under suspicion (#1742)."""
 
-import pytest
-
 from activelabel.curation.label_check import suspects
-
-
-@pytest.mark.parametrize(
-    ("row", "expected"),
-    [
-        ({"mistakenness": 0.5}, True),
-        ({"mistakenness": 0.49}, False),
-        ({"mistakenness": 0.1, "issue": True}, True),
-        ({"missing": 1}, True),
-        ({"spurious": 2}, True),
-        ({}, False),
-        (None, False),
-    ],
-)
-def test_a_row_is_suspect_by_its_score_its_issue_or_its_objects(row, expected):
-    assert suspects.is_suspect(row) is expected
 
 
 def test_the_open_rows_leave_out_kept_accepted_excluded_and_clean_images_and_sort_by_score():

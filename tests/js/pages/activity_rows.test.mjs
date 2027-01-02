@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { durationText, fromEvent, fromQueue, jobRow, patchRow } = await import('../../../src/activelabel/web/static/js/pages/activity_rows.js');
+const { durationText, fromEvent, fromQueue, jobRow, patchRow, stateBadge } = await import('../../../src/activelabel/web/static/js/pages/activity_rows.js');
 
 setMessages({
   'job.kind.training': 'Training', 'activity.type_map': 'Map', 'activity.status_failed': 'Failed', 'activity.status_done': 'Done',
@@ -37,7 +37,7 @@ test('a waiting job says its place; a failed event never shows its raw kind and 
   assert.equal(failed.querySelector('.act-name').textContent, 'Map');
   assert.ok(!failed.textContent.includes('curation_map'));
   assert.equal(failed.querySelector('.act-state [title]').getAttribute('title'), 'boom');
-  assert.equal(failed.querySelector('.act-state .act-status.st-failed').textContent, 'Failed');
+  assert.equal(failed.querySelector('.act-state .act-badge.st-failed').textContent, 'Failed');
 });
 
 test('#2963: a failure with a known code shows its sentence in the interface language as the title, not the raw English output', () => {
@@ -98,15 +98,25 @@ test('#2528: a finished row shows what it gave and how long it took, the time to
   assert.equal(live.querySelector('.act-result').textContent, '');
 });
 
-test('#4067: the name, under it the project and the details, then the action and the status at the right edge, as in the CL', () => {
+test('#4581: the name with the details under it, then the project, the status and the action, as the columns of the CL', () => {
   const done = fromEvent({ id: 'd', kind: 'curation_map', type: 'map', status: 'done', when: '2026-12-01T10:00:00Z', project_id: 3, project_name: 'Cats', project_deleted: false, duration: 125 });
   const row = jobRow(done, () => [{ label: 'Details and log', onclick: noop }], noop);
-  assert.deepEqual([...row.children].map((c) => c.className), ['act-main', 'act-actions', 'act-state']);
+  assert.deepEqual([...row.children].map((c) => c.className), ['act-main', 'act-project', 'act-state', 'act-actions']);
   const details = [...row.querySelectorAll('.act-details > span')].map((c) => c.className);
-  assert.deepEqual(details, ['act-project', 'act-result', 'act-duration', 'act-left', 'act-when']);
-  assert.equal(row.querySelector('.act-details .act-project').textContent, 'Cats');
+  assert.deepEqual(details, ['act-result', 'act-duration', 'act-left', 'act-when']);
+  assert.equal(row.querySelector(':scope > .act-project').textContent, 'Cats');
   assert.equal(row.querySelector('.act-duration').textContent, '2m 05s', 'every finished line says how long it took');
   assert.equal(row.querySelector('.act-bar').children.length, 0, 'no bar for a finished line');
+});
+
+test('#4581: the status is a badge with its icon and its word, a waiting job without an icon', () => {
+  const done = stateBadge('done', 'Done');
+  assert.equal(done.className, 'badge act-badge st-done');
+  assert.ok(done.querySelector('.icon-check'), 'done: a check');
+  assert.equal(done.textContent, 'Done');
+  assert.ok(stateBadge('failed', 'Failed').querySelector('.icon-warning'));
+  assert.ok(stateBadge('paused', 'Paused').querySelector('.icon-pause'));
+  assert.equal(stateBadge('queued', 'Position 2').querySelector('.icon'), null, 'a waiting job has no clock');
 });
 
 test('#4067: a running line says "Running · 25%" in its status, has its bar under the details and the time left, and patches them', () => {

@@ -1,4 +1,4 @@
-/* The Activity page (#1590): Clear finished processes in the head, the chips and the project select, one list of rows (the name, under it the project and the details, then the action and the status, #4067) and the drawer (a modal dialog). */
+/* The Activity page (#1590): Clear finished processes in the head, the chips and the project select, one list of rows and the drawer (a modal dialog). A row as in the CL's `.activity-page-list` (its shell.css, #4581): the name (a link) with the details under it, the project, the status badge and the action. */
 .activity { display: flex; flex-direction: column; gap: var(--space-4); }
 .act-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); }
 .act-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -11,28 +11,33 @@
 .act-panel:has(.menu) { overflow: visible; }   /* the menu of the last row opens over the panel (#1634) */
 .act-note { margin: 0; padding: var(--space-4); }
 .act-list { margin: 0; padding: 0; list-style: none; }
-.act-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--space-4); min-height: 56px; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }   /* the action and the status on the right, the status at the right edge (#4067) */
+.act-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(8rem, 2fr) 11rem 8.5rem; align-items: baseline; column-gap: var(--space-4); min-height: 56px; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }   /* the columns of the CL: name, project, status, action; fixed widths line the statuses up (#4581) */
 .act-row:last-child { border-bottom: 0; }
 .act-row:hover { background: var(--bg-hover); }
 .act-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.act-details { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); }   /* the project, the result, the time taken and the date side by side */
+.act-details { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); }   /* the result, the time taken and the date side by side */
 .act-details > :empty, .act-bar:empty { display: none; }
 .act-name { font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* the name and the project read like the names of the Projects table: plain text, underlined on hover, not a column of underlined links */
-button.act-name, .act-project a { color: var(--text-primary); text-decoration: none; }
-button.act-name:hover, .act-project a:hover { text-decoration: underline; }
+button.act-name { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }   /* the name is a link, as in the CL (#4581) */
+.act-project a { color: inherit; text-decoration: none; }
+.act-project a:hover { text-decoration: underline; }
 button.act-name { margin: 0; padding: 0; min-height: 0; text-align: left; align-self: flex-start; max-width: 100%; }   /* the name is the one control of the row (#2085) */
 .act-when { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.act-project { min-width: 0; overflow-wrap: anywhere; }
+.act-project { min-width: 0; overflow-wrap: anywhere; color: var(--text-secondary); font-size: var(--text-sm); }   /* a column of its own, muted, as the CL's `.activity-project` */
 .act-progress { display: block; max-width: 28rem; margin-top: var(--space-1); }
 .act-progress .progress { width: 100%; height: 6px; }
 .act-progress.indeterminate .progress-fill { width: 40% !important; animation: act-slide 1.4s ease-in-out infinite; }
 @keyframes act-slide { from { margin-left: -40%; } to { margin-left: 100%; } }
 .act-result { min-width: 0; color: var(--text-primary); overflow-wrap: anywhere; }
 .act-duration, .act-left { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.act-actions { justify-self: end; white-space: nowrap; }   /* a button of the row stays on one line (#4067) */
-.act-actions:empty { display: none; }
-.act-state { grid-column: 3; grid-row: 1; justify-self: end; white-space: nowrap; }
+.act-actions { justify-self: end; align-self: start; white-space: nowrap; }   /* a button of the row stays on one line (#4067), level with the name like the status */
+.act-state { justify-self: end; white-space: nowrap; }
+/* the badge of a status, in the tones of the CL's `stateBadge` */
+.act-badge .icon { display: inline-flex; }
+.act-badge.st-running { background: var(--accent-soft); color: var(--accent-text); }
+.act-badge.st-done { background: var(--success-soft); color: var(--success-text); }
+.act-badge.st-failed { background: var(--danger-soft); color: var(--danger-text); }
+.act-badge.st-cancelled, .act-badge.st-paused { background: var(--warning-soft); color: var(--warning-text); }
 .act-actions .menu-wrap { display: inline-block; }
 .act-more-row { padding: var(--space-3); border-top: 1px solid var(--border-subtle); text-align: center; }
 .act-status { display: inline-flex; align-items: center; gap: 8px; }
@@ -49,10 +54,11 @@ button.act-name { margin: 0; padding: 0; min-height: 0; text-align: left; align-
 .act-fields dd { margin: 0; overflow-wrap: anywhere; }
 .act-log { max-height: 240px; overflow: auto; padding: var(--space-3); margin: 0 0 var(--space-3); background: var(--bg-sunken); border-radius: var(--radius-sm); font-size: var(--text-xs); white-space: pre-wrap; }
 @media (prefers-reduced-motion: reduce) { .act-status.st-running .act-dot, .act-progress.indeterminate .progress-fill { animation: none; } }
-@media (max-width: 767px) {   /* the status top right and the action under it (#4067) */
+@media (max-width: 767px) {   /* the status top right and the action under it, the project under the name (#4067, the CL's small screens) */
   .act-drawer { width: 100vw; border-width: 0; }
   .act-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--space-2); }
-  .act-main { grid-row: 1 / span 2; }
+  .act-main { grid-column: 1; grid-row: 1; }
+  .act-project { grid-column: 1; grid-row: 2; }
   .act-state { grid-column: 2; grid-row: 1; }
   .act-actions { grid-column: 2; grid-row: 2; }
   .act-filter, .act-pick { width: 100%; }

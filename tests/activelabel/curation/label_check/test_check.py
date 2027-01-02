@@ -247,3 +247,19 @@ def test_objects_equal_the_brain():
     for image_id, (mistakenness, missing, spurious, _) in brain(Task.DETECTION, truth, predictions).items():
         assert ours[image_id]["mistakenness"] == pytest.approx(mistakenness, abs=1e-5)
         assert (ours[image_id]["missing"], ours[image_id]["spurious"]) == (missing, spurious)
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        ({"mistakenness": 0.5}, True),
+        ({"mistakenness": 0.49}, False),
+        ({"mistakenness": 0.1, "issue": True}, True),
+        ({"missing": 1}, True),
+        ({"spurious": 2}, True),
+        ({}, False),
+        (None, False),
+    ],
+)
+def test_a_row_is_suspect_by_its_score_its_issue_or_its_objects(row, expected):
+    assert label_check.is_suspect(row) is expected
