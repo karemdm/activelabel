@@ -6619,6 +6619,7 @@
   "shapes.clean_shapes_one": "{n} polígono",
   "shapes.clean_shapes_other": "{n} polígonos",
   "shapes.clean_apply": "Limpar",
+  "shapes.clean_no_size": "O tamanho desta imagem ainda não é conhecido, então Limpar não consegue medir pixels",
   "shapes.clean_none": "Esta imagem não tem polígono para limpar",
   "shapes.cleaned": "Polígonos limpos",
   "cli.listening": "escutando em {host}: outras máquinas da rede podem acessar. Elas precisam do token de acesso desta execução; abra {url} (em localhost não precisa).",

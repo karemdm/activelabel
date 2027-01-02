@@ -136,7 +136,7 @@ export function paintOrder(labels) {
  * @param {L} label The label, already edited.
  * @returns {L} The label without `interpolated`.
  */
-function keyframe(label) {
+export function keyframe(label) {
   const { interpolated: _filled, ...rest } = /** @type {L & {interpolated?: boolean}} */ (label);
   return /** @type {L} */ (rest);
 }
