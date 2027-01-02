@@ -729,6 +729,33 @@ async function readFacets(grid) {
   }
 }
 /**
+ * The thumbnails of the cards on screen that finished loading, by image id.
+ * @param {HTMLElement} list The list of cards.
+ * @returns {Map<string, HTMLImageElement>} The `<img>` of each loaded card.
+ */
+export function loadedThumbs(list) {
+  const shown = new Map();
+  list.querySelectorAll(':scope > .thumb > .thumb-btn.is-loaded > img').forEach((img) => {
+    const id = /** @type {HTMLElement} */ (img.closest('.thumb')).dataset.id;
+    if (id) shown.set(id, /** @type {HTMLImageElement} */ (img));
+  });
+  return shown;
+}
+/**
+ * Puts the thumbnail already on screen into the new card of the same image (same file), so it shows at once instead
+ * of a placeholder that loads again (#4595; the Continuous Learning's components/image-grid.js refresh repaints its
+ * tiles in place).
+ * @param {HTMLElement} li The new card.
+ * @param {HTMLImageElement|undefined} old The loaded thumbnail of the same image, when the page had it.
+ */
+export function keepThumb(li, old) {
+  const fresh = /** @type {HTMLImageElement|null} */ (li.querySelector(':scope > .thumb-btn > img'));
+  if (!old || !fresh || old.getAttribute('src') !== fresh.getAttribute('src')) return;
+  old.alt = fresh.alt;
+  fresh.replaceWith(old);
+  old.parentElement.classList.add('is-loaded');
+}
+/**
  * Reads a page of the filter and draws its cards.
  * @param {ImageGrid} grid
  * @param {boolean} reset Whether to start again: the selection is cleared and `page` is shown.
@@ -747,6 +774,7 @@ async function load(grid, reset, page = 0) {
     grid.facets = data.facets || null;
     if (grid.page > 0 && grid.page * grid.size >= grid.total) { grid.page = Math.max(0, Math.ceil(grid.total / grid.size) - 1); return await load(grid, false); }
     grid.items.length = 0;
+    const shown = loadedThumbs(grid.list);   // the thumbnails on screen are kept: a page read again does not blink (#4595)
     fill(grid.list);
     grid.anchor = null;
     grid.list.classList.toggle('selecting', grid.selected.size > 0);
@@ -754,6 +782,7 @@ async function load(grid, reset, page = 0) {
     (data.items || []).forEach((img, i) => {
       grid.items.push(img);
       const li = card(grid, img, i);
+      keepThumb(li, shown.get(img.id));
       grid.list.appendChild(li);
       if (grid.decorate) grid.decorate(li, img);
     });
