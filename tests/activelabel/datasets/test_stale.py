@@ -1,14 +1,18 @@
 """The ``stale`` counts of the dataset versions, kept between requests (#1953)."""
 
 import pytest
-from dataset_cases import balanced, build, build_with, plan, video_case
+from dataset_cases import balanced, build, build_with, codes, plan, tasks_of, video_case
 
 from activelabel.core import storage
+from activelabel.core.storage import write_json
 from activelabel.datasets import stale
 from activelabel.datasets import store as store_module
 from activelabel.datasets.store import DatasetStore
-from activelabel.images.manifest import Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import Label, load_annotations, save_annotations
+from activelabel.labels.provenance import ACCEPTED_BATCH
+from activelabel.workspace.projects import ProjectStore
+from activelabel.workspace.tasks_store import TaskStore
 
 
 @pytest.fixture
@@ -150,3 +154,67 @@ def test_4494_a_new_version_is_fresh_and_a_frame_it_left_out_counts_once_edited(
     annotations.images[edited] = [Label("rare", bbox=[0, 0, 1, 1])]
     save_annotations(pdir, annotations)
     assert stale.stale_images(pdir, store._file(1)) == {edited: "outside" if left else "changed_images"}
+
+
+def _legacy(store, number):
+    """Make a version look made before it kept what it left out (#4494): no ``left_out_at_creation``."""
+    data = store.read(number)
+    data.pop(stale.LEFT_OUT)
+    write_json(store._file(number), data, indent=None)
+
+
+@pytest.mark.parametrize("old", [False, True])
+def test_4527_a_version_of_one_task_ignores_the_images_of_the_others(tmp_path, old):
+    pdir, project = build(tmp_path, balanced(40), tasks=tasks_of(2, 40))
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project, tasks=[TaskStore(pdir).load()[0].id]))
+    if old:
+        _legacy(store, 1)
+    assert stale.stale_images(pdir, store._file(1)) == {}
+    other = TaskStore(pdir).load()[1].images[0]  # the first image of task 2
+    annotations = load_annotations(pdir)
+    annotations.images[other] = [Label("rare", bbox=[0, 0, 1, 1])]
+    save_annotations(pdir, annotations)
+    assert stale.stale_images(pdir, store._file(1)) == {}, "an edit in task 2 does not touch a task-1 version"
+    TaskStore(pdir).create(images=["new"])
+    Manifest(pdir).add([ImageRecord("new", "new.png", "images/new.png", 8, 8, 1, "t")])
+    annotations.images["new"] = [Label("a", bbox=[0, 0, 0.5, 0.5])]
+    save_annotations(pdir, annotations)
+    assert stale.stale_images(pdir, store._file(1)) == {}, "an image of a new task is not in it either"
+    store.create(plan(pdir, project))  # every task
+    assert stale.stale_images(pdir, store._file(2)) == {}
+    annotations.images[other] = [Label("b", bbox=[0, 0, 1, 1])]
+    save_annotations(pdir, annotations)
+    assert stale.stale_images(pdir, store._file(2)) == {other: "changed_images"}
+
+
+@pytest.mark.parametrize("old", [False, True])
+def test_4527_images_accepted_in_a_batch_stay_out_while_the_project_keeps_them_out(tmp_path, old):
+    pdir, project = build(tmp_path, balanced(30), tasks=None)
+    annotations = load_annotations(pdir)
+    for image_id in ("i000", "i001"):
+        annotations.images[image_id] = [Label("a", bbox=[0, 0, 0.5, 0.5], source=ACCEPTED_BATCH)]
+    save_annotations(pdir, annotations)
+    store = DatasetStore(pdir)
+    made = plan(pdir, project)
+    assert "batch_left_out" in codes(made)
+    store.create(made)
+    if old:
+        _legacy(store, 1)
+    assert stale.stale_images(pdir, store._file(1)) == {}
+    annotations.images["i002"] = [Label("b", bbox=[0, 0, 0.5, 0.5], source=ACCEPTED_BATCH)]
+    save_annotations(pdir, annotations)
+    assert stale.stale_images(pdir, store._file(1)) == {"i002": "changed_images"}, "in the version: changed"
+    ProjectStore(tmp_path / "projects").update(project.id, batch_teaches=True)
+    assert set(stale.stale_images(pdir, store._file(1))) == {"i000", "i001", "i002"}, "they teach now"
+
+
+def test_4527_a_version_made_before_it_kept_its_gap_leaves_the_gap_out(tmp_path):
+    pdir, project = video_case(tmp_path, tasks=None)
+    store = DatasetStore(pdir)
+    made = plan(pdir, project, videos="auto")
+    store.create(made)
+    assert store.read(1)[stale.LEFT_OUT], "the case cuts the video"
+    _legacy(store, 1)
+    assert stale.stale_images(pdir, store._file(1)) == {}
+    assert stale.LEFT_OUT not in store.read(1), "a check does not write the version"

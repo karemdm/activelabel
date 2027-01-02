@@ -21,7 +21,14 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import ACTIVE
-from activelabel.core.storage import RACY_NANOSECONDS, cached_read, file_stamp
+from activelabel.core.storage import (
+    PROJECT_FILE,
+    RACY_NANOSECONDS,
+    cached_read,
+    file_stamp,
+    read_json,
+    read_json_object,
+)
 from activelabel.datasets.plan import common_count, usable_items
 from activelabel.datasets.version_digest import label_hash, read_digest
 from activelabel.images.manifest import Manifest
@@ -33,11 +40,12 @@ from activelabel.labels.model import (
     is_preannotation,
     load_annotations_readonly,
 )
-from activelabel.labels.provenance import person_boxes_win
+from activelabel.labels.provenance import person_boxes_win, teaches
 from activelabel.labels.tasks import Task
 
 FRESH = {"changed_images": 0, "added": 0, "removed": 0, "excluded": 0, "restored": 0, "outside": 0}
 LEFT_OUT = "left_out_at_creation"  # the images a version left out when made, with their labels' hash (#4494)
+TASKS_FILE = "tasks.json"  # the tasks of a project and their images (``TaskStore``)
 MAX_PROJECTS = 8  # projects whose current label hashes are kept (the least recently used leaves first)
 
 Stamp = tuple[int, int] | None
@@ -56,6 +64,9 @@ class Frozen:
         left_out_at_creation: image id -> hash of its usable labels, for the active images with labels the
             split left out by its own rules (the safety gap of a cut video, a task not chosen, a label
             accepted in a batch): they count as ``outside`` only once their labels change (#4494).
+        tasks: the tasks the version was made from (empty: every task of the project).
+        gap_spans: for a version made before ``left_out_at_creation`` was kept, video id -> first and last
+            frame of each video it cut, whose frames it left out for the safety gap; None for a newer one.
     """
 
     type: str
@@ -64,6 +75,8 @@ class Frozen:
     hashes: dict[str, bytes]
     excluded_at_creation: tuple[str, ...]
     left_out_at_creation: dict[str, bytes] = field(default_factory=dict)
+    tasks: frozenset[int] = frozenset()
+    gap_spans: dict[str, tuple[int, int]] | None = None
 
 
 @dataclass
@@ -71,19 +84,25 @@ class _Current:
     """The current state of a project, as long as its labels and images keep their stamps.
 
     Attributes:
-        stamps: the stamps of ``annotations.json``, ``images.json`` and ``in_progress.json`` this state was
-            built from.
+        stamps: the stamps of ``annotations.json``, ``images.json``, ``in_progress.json``, ``tasks.json`` and
+            ``project.json`` this state was built from.
         trusted: False when one of them had just changed (see :func:`_racy`): the state is used once only.
         status: image id -> ``active`` / ``excluded``.
         drawing: the images in progress in the annotator: not counted until they are complete (#3671).
+        tasks: task id -> its images (empty when the project has no ``tasks.json``).
+        batch_teaches: the project lets the labels accepted in a batch teach (else the split leaves them out).
+        frames: image id -> (video id, frame number) for the frames of videos.
         hashes: (task, points) -> image id -> hash of its usable labels now.
         counts: version number -> (stamp of the version file, its counts).
     """
 
-    stamps: tuple[Stamp, Stamp, Stamp]
+    stamps: tuple[Stamp, ...]
     trusted: bool
     status: dict[str, str]
     drawing: frozenset[str] = frozenset()
+    tasks: dict[int, frozenset[str]] = field(default_factory=dict)
+    batch_teaches: bool = False
+    frames: dict[str, tuple[str, int]] = field(default_factory=dict)
     hashes: dict[tuple[str, int | None], dict[str, bytes]] = field(default_factory=dict)
     counts: dict[int, tuple[Stamp, dict[str, int]]] = field(default_factory=dict)
 
@@ -124,7 +143,27 @@ def _frozen_in(path: Path) -> Frozen | None:
         hashes=found.hashes,
         excluded_at_creation=tuple(data.get("excluded_at_creation") or []),
         left_out_at_creation={i: bytes.fromhex(h) for i, h in (data.get(LEFT_OUT) or {}).items()},
+        tasks=frozenset((data.get("options") or {}).get("tasks") or ()),
+        gap_spans=None if LEFT_OUT in data else _gap_spans(data.get("videos") or []),
     )
+
+
+def _gap_spans(videos: list[dict[str, Any]]) -> dict[str, tuple[int, int]]:
+    """The frames each cut video of a version spans, from its ``videos`` report.
+
+    Args:
+        videos: the ``videos`` of the version (``split``, and ``first_frame`` / ``last_frame`` per segment).
+
+    Returns:
+        Video id -> (first frame, last frame), for the videos the version cut.
+    """
+    spans: dict[str, tuple[int, int]] = {}
+    for video in videos:
+        segments = video.get("segments") or []
+        if video.get("split") and segments:
+            first = min(int(s["first_frame"]) for s in segments)
+            spans[str(video["video"])] = (first, max(int(s["last_frame"]) for s in segments))
+    return spans
 
 
 def _people(labels: dict[str, list[Label]], image_id: str) -> list[Label]:
@@ -170,6 +209,8 @@ def _current(project_dir: Path) -> tuple[_Current, dict[str, list[Label]]]:
         file_stamp(annotations_path(project_dir)),
         file_stamp(manifest.path),
         file_stamp(in_progress_path(project_dir)),
+        file_stamp(project_dir / TASKS_FILE),
+        file_stamp(project_dir / PROJECT_FILE),
     )
     annotations = load_annotations_readonly(project_dir)
     labels = annotations.images if annotations else {}
@@ -180,7 +221,16 @@ def _current(project_dir: Path) -> tuple[_Current, dict[str, list[Label]]]:
             _PROJECTS.move_to_end(key)
             return state, labels
     drawing = frozenset(in_progress_ids(project_dir, labels, labels))
-    state = _Current(stamps, not _racy(stamps), {r.id: r.status for r in manifest.all_readonly()}, drawing)
+    records = manifest.all_readonly()
+    state = _Current(
+        stamps,
+        not _racy(stamps),
+        {r.id: r.status for r in records},
+        drawing,
+        _tasks_of(project_dir),
+        bool(read_json_object(project_dir / PROJECT_FILE).get("batch_teaches")),
+        {r.id: (r.video, r.frame) for r in records if r.video and r.frame is not None},
+    )
     if not state.trusted:
         return state, labels
     with _GUARD:
@@ -189,6 +239,21 @@ def _current(project_dir: Path) -> tuple[_Current, dict[str, list[Label]]]:
         while len(_PROJECTS) > MAX_PROJECTS:
             _PROJECTS.popitem(last=False)
     return state, labels
+
+
+def _tasks_of(project_dir: Path) -> dict[int, frozenset[str]]:
+    """The images of each task of a project, as saved (read only: a project without tasks.json stays so).
+
+    Args:
+        project_dir: the project's folder.
+
+    Returns:
+        Task id -> its image ids; empty when the project has no ``tasks.json``.
+    """
+    data = cached_read(project_dir / TASKS_FILE, read_json)
+    if not isinstance(data, dict):
+        return {}
+    return {int(t["id"]): frozenset(t.get("images") or ()) for t in data.get("tasks") or []}
 
 
 def _racy(stamps: tuple[Stamp, ...]) -> bool:
@@ -278,7 +343,10 @@ def _outside(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) ->
 
     These are images imported after the version, or left out of it for having no labels and annotated since.
     An image excluded when the version was made counts as ``restored`` instead, and one the split left out
-    by its own rules counts only once its labels change (#4494).
+    by its own rules counts only once its labels change (#4494). The rules of the split apply as when it was
+    made again (#4527): only the images of the tasks the version chose, without those with a label accepted
+    in a batch and not checked when the project keeps them out. A version made before it kept what it left
+    out also leaves out the frames inside the videos it cut (the safety gap).
 
     Args:
         frozen: what the version froze.
@@ -293,16 +361,54 @@ def _outside(frozen: Frozen, state: _Current, labels: dict[str, list[Label]]) ->
     skipped = frozen.ids.union(frozen.excluded_at_creation)
     hashes = state.hashes.setdefault((frozen.type, points), {})
     left = frozen.left_out_at_creation
+    chosen = _chosen(frozen, state)
     return [
         image_id
         for image_id in labels
         if state.status.get(image_id) == ACTIVE
         and image_id not in skipped
+        and (chosen is None or image_id in chosen)  # another task: not in the version made again (#4527)
         and image_id not in state.drawing  # not complete yet: the split leaves it out (#3671)
         and not has_pending(labels[image_id])  # a suggestion waiting for review is not ground truth yet
+        and teaches(labels[image_id], state.batch_teaches)  # accepted in a batch, kept out (#4072, #4527)
+        and not _in_gap(frozen, state, image_id)
         and (after := _hash_now(hashes, task, labels, image_id, points))
         and left.get(image_id) != after
     ]
+
+
+def _chosen(frozen: Frozen, state: _Current) -> frozenset[str] | None:
+    """The images a version made again would take from: those of the tasks it chose (#4527).
+
+    Args:
+        frozen: what the version froze (its chosen tasks; none: every task).
+        state: the project now (its tasks).
+
+    Returns:
+        Their ids, or None when the version took every task (every image counts: an image of no task yet
+        joins one when the tasks are read, #4527).
+    """
+    if not frozen.tasks:
+        return None
+    return frozenset().union(*(state.tasks.get(t, frozenset()) for t in frozen.tasks))
+
+
+def _in_gap(frozen: Frozen, state: _Current, image_id: str) -> bool:
+    """Whether a frame lies inside a video the version cut, for a version that did not keep what it left out.
+
+    Args:
+        frozen: what the version froze (``gap_spans``: None for a version that kept them).
+        state: the project now (the frames of videos).
+        image_id: the image.
+
+    Returns:
+        True for a frame between the first and last frames of a cut video of an older version.
+    """
+    if not frozen.gap_spans or image_id not in state.frames:
+        return False
+    video, frame = state.frames[image_id]
+    span = frozen.gap_spans.get(video)
+    return span is not None and span[0] <= frame <= span[1]
 
 
 def left_out_now(project_dir: Path, data: dict[str, Any]) -> dict[str, str]:
@@ -323,6 +429,7 @@ def left_out_now(project_dir: Path, data: dict[str, Any]) -> dict[str, str]:
         ids=frozenset(version_ids(data)),
         hashes={},
         excluded_at_creation=tuple(data.get("excluded_at_creation") or []),
+        tasks=frozenset((data.get("options") or {}).get("tasks") or ()),
     )
     state, labels = _current(project_dir)
     points = _expected_points(frozen, labels, {i for i in frozen.ids if state.status.get(i) == ACTIVE})
