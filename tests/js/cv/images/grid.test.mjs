@@ -914,3 +914,29 @@ test('#4531: refresh reads the same page again and keeps only the selected image
     assert.equal(asked.filter((u) => u.includes('ids_only')).length, 0, 'no selection: the ids are not asked');
   } finally { globalThis.fetch = real; }
 });
+
+test('#4598: with a pager the range is shown once, by the pager; the line over the grid only reads it out, and shows the name of the filter', async () => {
+  setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.pages': 'Pages', 'grid.per_page': 'Per page' }, 'en');
+  let grid;
+  await withImages(70, async () => {
+    grid = imageGrid({ projectId: 7, query: () => ({ status: 'active', label: 'Dark' }) });
+    await grid.reload();
+  });
+  const info = grid.node.querySelector('.grid-info');
+  assert.equal(info.querySelector('.sr-only').textContent, '1–60 of 70 · ');
+  assert.equal(info.textContent, '1–60 of 70 · Dark');
+  assert.equal([...info.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(''), 'Dark', 'only the name is on screen');
+  assert.equal(grid.node.querySelector('.pager-range').textContent, '1–60 of 70');
+  await withImages(3, async () => { await grid.reload(); });
+  assert.equal(grid.node.querySelector('.pager'), null, 'one page: no pager');
+  assert.equal(info.querySelector('.sr-only'), null, 'so the line shows the range');
+  assert.equal(info.textContent, '1–3 of 3 · Dark');
+});
+
+test('#4582 #4598: a new page brings the head of the grid under the top bar, and the bar of tools starts from the left', async () => {
+  const { readFileSync } = await import('node:fs');
+  const gallery = readFileSync(new URL('../../../../src/activelabel/web/static/css/gallery.css', import.meta.url), 'utf8');
+  assert.match(gallery, /\.grid-wrap \{ scroll-margin-top: calc\(var\(--topbar-h\) \+ var\(--space-3\)\); \}/);
+  const tasks = readFileSync(new URL('../../../../src/activelabel/web/static/css/tasks.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(tasks.match(/\.gf-tools \{[^}]*\}/)[0], /margin-left: auto/);
+});

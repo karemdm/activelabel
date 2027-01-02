@@ -136,7 +136,8 @@
 .tag-user { background: var(--bg-sunken); color: var(--text-primary); border-color: var(--border-strong); font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* a tag the person put on the image (#2520) */
 .tag-excluded { background: var(--danger-soft); color: var(--danger-text); border-color: var(--danger-text); }
 .grid-info { margin: var(--space-2) 0 0; }
-.grid-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-2); }   /* the range, and "Go to image" at the right (#4122) */
+.grid-wrap { scroll-margin-top: calc(var(--topbar-h) + var(--space-3)); }   /* a new page of the pager brings its head under the bar at the top, not behind it (#4582) */
+.grid-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-2); }   /* the name of the filter, and "Go to image" at the right (#4122); the range is said once, by the pager (#4598) */
 .grid-head .grid-info { margin: 0; }
 .grid-jump { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
 .grid-jump[hidden] { display: none; }
