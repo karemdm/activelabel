@@ -13,7 +13,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { MAX_DOTS, imageGrid, neighbour } = await import('../../../../src/activelabel/web/static/js/cv/images/grid.js');
+const { MAX_DOTS, imageGrid, neighbour, keepThumb, loadedThumbs } = await import('../../../../src/activelabel/web/static/js/cv/images/grid.js');
 const { openLightbox } = await import('../../../../src/activelabel/web/static/js/cv/images/lightbox.js');
 
 setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.empty': 'No images', 'tag.dark': 'Dark', 'issue.dark': 'Dark', 'grid.finding_one': 'Finding: {names}', 'grid.finding_other': 'Findings: {names}', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next',
@@ -963,4 +963,43 @@ test('#4593 #4592: the tags of an image are one chip on the corner of its card, 
   const name = tagged.querySelector(':scope > .thumb-name');
   assert.deepEqual([name.querySelector('.thumb-name-head').textContent, name.querySelector('.thumb-name-tail').textContent], ['carnation/train_', '00068.jpg']);
   assert.equal(name.dataset.tip, 'carnation/train_00068.jpg');
+});
+
+test('#4595: a page read again keeps the thumbnails that had loaded, so the grid does not blink', async () => {
+  let grid;
+  await withImages(3, async () => {
+    grid = imageGrid({ projectId: 7, query: () => ({ status: 'active' }) });
+    await grid.reload();
+    const [first, second] = grid.node.querySelectorAll('.thumb-btn');
+    first.classList.add('is-loaded');   // the first thumbnail arrived, the second not yet
+    const before = first.querySelector('img');
+    assert.deepEqual([...loadedThumbs(grid.node.querySelector('.thumb-grid')).keys()], ['i0']);
+    await grid.refresh();
+    const [again, other] = grid.node.querySelectorAll('.thumb-btn');
+    assert.notEqual(again, first, 'the card is new');
+    assert.equal(again.querySelector('img'), before, 'with the same thumbnail');
+    assert.ok(again.classList.contains('is-loaded'), 'and no placeholder');
+    assert.notEqual(other.querySelector('img'), second.querySelector('img'));
+    assert.equal(other.classList.contains('is-loaded'), false, 'a thumbnail not loaded yet loads as before');
+  });
+});
+
+test('#4595: keepThumb takes only the thumbnail of the same file', () => {
+  const card = (src) => {
+    const li = document.createElement('li');
+    li.className = 'thumb';
+    const btn = document.createElement('button');
+    btn.className = 'thumb-btn';
+    const img = document.createElement('img');
+    img.setAttribute('src', src);
+    btn.append(img);
+    li.append(btn);
+    return li;
+  };
+  const other = card('/api/projects/7/images/b/thumb').querySelector('img');
+  const li = card('/api/projects/7/images/a/thumb');
+  keepThumb(li, other);
+  assert.notEqual(li.querySelector('img'), other);
+  keepThumb(li, undefined);
+  assert.equal(li.querySelector('.thumb-btn').classList.contains('is-loaded'), false);
 });
