@@ -13,15 +13,17 @@ one part; the images suggested for exclusion are those of the map flagged ``near
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Iterator, Mapping
+import threading
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import read_json, write_json
+from activelabel.core.storage import json_object_lock, read_json, update_json_object
 from activelabel.images.manifest import ImageRecord
 from activelabel.images.similarity_index import PAIR_LIMIT
 
@@ -181,6 +183,46 @@ def curation_path(project_dir: Path) -> Path:
     return project_dir / "curation.json"
 
 
+def locked(project_dir: Path) -> threading.RLock:
+    """The lock of ``curation.json``, for a change computed from what the file holds (read, change, save).
+
+    Every writer of the file holds it (:func:`update_curation`), so an analysis saving the duplicate map and
+    a person keeping an image at the same time both stay in the file.
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        The reentrant lock of the file: :func:`update_curation` can be called while holding it.
+    """
+    return json_object_lock(curation_path(project_dir))
+
+
+def _merged(data: dict[str, Any], updates: Mapping[str, Any], dropped: Collection[str]) -> dict[str, Any]:
+    """The content of ``curation.json`` with some entries set and others taken out.
+
+    Args:
+        data: what the file holds.
+        updates: the entries to set.
+        dropped: the keys to take out.
+
+    Returns:
+        The new content (the other entries as they were).
+    """
+    return {**{k: v for k, v in data.items() if k not in dropped}, **updates}
+
+
+def update_curation(project_dir: Path, updates: Mapping[str, Any], dropped: Collection[str] = ()) -> None:
+    """Set and take out entries of ``curation.json`` under its lock, keeping the entries of other writers.
+
+    Args:
+        project_dir: folder of the project.
+        updates: the entries to set (``thresholds``, ``duplicate_of``...).
+        dropped: the keys to take out.
+    """
+    update_json_object(curation_path(project_dir), partial(_merged, updates=updates, dropped=dropped))
+
+
 def load_thresholds(project_dir: Path) -> Thresholds:
     """Thresholds of a project: the defaults with the saved overrides applied.
 
@@ -219,10 +261,9 @@ def save_thresholds(project_dir: Path, thresholds: Thresholds) -> None:
         project_dir: folder of the project.
         thresholds: the limits to save.
     """
-    data = read_json(curation_path(project_dir), {})
     default = asdict(Thresholds())
-    data["thresholds"] = {k: v for k, v in asdict(thresholds).items() if v != default[k]}
-    write_json(curation_path(project_dir), data)
+    changed = {k: v for k, v in asdict(thresholds).items() if v != default[k]}
+    update_curation(project_dir, {"thresholds": changed})
 
 
 def load_duplicate_of(project_dir: Path) -> dict[str, str]:
@@ -292,11 +333,10 @@ def save_duplicate_of(
         label_conflicts: near-duplicate image id -> id of the image it repeats, for the pairs whose reviewed
             classes differ (#3633); None leaves the saved ones as they are.
     """
-    data = read_json(curation_path(project_dir), {})
-    data["duplicate_of"] = duplicate_of
+    updates: dict[str, Any] = {"duplicate_of": duplicate_of}
     if label_conflicts is not None:
-        data["label_conflicts"] = label_conflicts
-    write_json(curation_path(project_dir), data)
+        updates["label_conflicts"] = label_conflicts
+    update_curation(project_dir, updates)
 
 
 def load_label_conflicts(project_dir: Path) -> dict[str, str]:
@@ -350,12 +390,10 @@ def save_reviewed(project_dir: Path, reviewed: dict[str, list[str]]) -> None:
         project_dir: folder of the project.
         reviewed: image id -> its problems when kept; an empty map removes the key.
     """
-    data = read_json(curation_path(project_dir), {})
     if reviewed:
-        data["reviewed"] = reviewed
+        update_curation(project_dir, {"reviewed": reviewed})
     else:
-        data.pop("reviewed", None)
-    write_json(curation_path(project_dir), data)
+        update_curation(project_dir, {}, dropped=("reviewed",))
 
 
 def open_issues(record: ImageRecord, reviewed: Mapping[str, list[str]]) -> list[str]:

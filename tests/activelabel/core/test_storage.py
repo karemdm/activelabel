@@ -287,3 +287,11 @@ def test_update_json_object_leaves_the_file_alone_when_the_change_gives_nothing(
     assert storage.update_json_object(path, lambda data: None) == {} and not path.exists()
     assert storage.update_json_object(path, lambda data: {**data, "a": 1}) == {"a": 1}
     assert storage.read_json(path) == {"a": 1}
+
+
+def test_json_object_lock_is_the_reentrant_lock_update_json_object_holds(tmp_path):
+    path = tmp_path / "curation.json"
+    lock = storage.json_object_lock(path)
+    assert lock is storage.json_object_lock(path)
+    with lock:  # a caller holding it can still change the file
+        assert storage.update_json_object(path, lambda data: {**data, "a": 1}) == {"a": 1}

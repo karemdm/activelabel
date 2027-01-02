@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from activelabel.core.errors import CodedError
@@ -131,3 +133,33 @@ def test_limit_ranges_are_the_table_the_server_checks_against():
         with pytest.raises(CodedError):
             curation_record.Thresholds(**{name: high + 1})  # one above is refused
     assert ranges["min_side"]["whole"] and not ranges["blur_relative"]["whole"]
+
+
+def test_each_writer_of_curation_json_keeps_the_entries_of_the_others(tmp_path):
+    """An analysis saving the duplicate map while a person keeps images dropped one of the two."""
+    save_duplicate_of(tmp_path, {"b": "a"}, {"c": "a"})
+    curation_record.save_reviewed(tmp_path, {"b": ["dark"]})
+    save_thresholds(tmp_path, Thresholds(min_side=100))
+    curation_record.update_curation(tmp_path, {"kept_by_hand": ["a"]})
+    assert load_duplicate_of(tmp_path) == {"b": "a"}
+    assert curation_record.load_label_conflicts(tmp_path) == {"c": "a"}
+    assert curation_record.load_reviewed(tmp_path) == {"b": ["dark"]}
+    assert curation_record.load_kept_by_hand(tmp_path) == ["a"]
+    curation_record.save_reviewed(tmp_path, {})
+    assert "reviewed" not in read_json(curation_path(tmp_path)) and load_thresholds(tmp_path).min_side == 100
+
+
+def test_writers_at_the_same_time_all_stay_in_curation_json(tmp_path):
+    keys = [f"k{n}" for n in range(16)]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda key: curation_record.update_curation(tmp_path, {key: 1}), keys))
+    assert set(keys) <= set(read_json(curation_path(tmp_path)))
+
+
+def test_update_curation_takes_out_the_keys_dropped(tmp_path):
+    curation_record.update_curation(tmp_path, {"duplicate_of": {"b": "a"}, "thresholds": {}})
+    curation_record.update_curation(tmp_path, {}, dropped=("duplicate_of",))
+    assert read_json(curation_path(tmp_path)) == {"thresholds": {}}
+    with curation_record.locked(tmp_path):  # reentrant: a writer holding it still saves
+        save_duplicate_of(tmp_path, {"c": "a"})
+    assert load_duplicate_of(tmp_path) == {"c": "a"}
