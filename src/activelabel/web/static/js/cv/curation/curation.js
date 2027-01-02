@@ -25,7 +25,7 @@ import { analysisJob, analysisProgress, analyzed, excludedCount, flaggedCount } 
 import { ANY, curationFromSearch, curationToUrl } from './curation_address.js';
 import { scopeBar, withTask } from './curation_scope.js';
 import { tagFilter } from './curation_tag.js';
-import { actionIds, exclusionItems, keep, openFiftyOne, pullExclusions, remove, restore, unkeep } from './curation_actions.js';
+import { actionIds, exclusionItems, keepButton, keepCount, openFiftyOne, pullExclusions, remove, restore, unkeep } from './curation_actions.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog, menuButton, once } from '../../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../../shell/dom.js';
@@ -108,8 +108,10 @@ const SETTLE_MS = 600;
  * @property {() => Promise<void>} after Reads the project and the step again after a change.
  * @property {() => void} draw Draws the step again.
  * @property {ReturnType<typeof selectionLine>} selLine The selection line.
- * @property {{projectId: number, line: {parts: (text: string) => void}, last: string}} partsRead What the selection
- *   holds is read for the line once per selection (#3977).
+ * @property {{projectId: number, line: {parts: (text: string) => void}, last: string, onData: (data: object|null) => void}} partsRead
+ *   What the selection holds is read for the line once per selection (#3977).
+ * @property {number|null} toKeep The images of the selection "Keep" keeps, null while not read (#4574).
+ * @property {string} mapVersion The version of the map the tiles were read with (#4574).
  * @property {ReturnType<typeof labelCheckBlock>} labelCheck The label check block.
  * @property {ReturnType<typeof imageGrid>} grid The grid of images.
  * @property {string} analyzing Where the analysis going on is (status and counts), empty without one: the notice is drawn again when it changes.
@@ -155,6 +157,8 @@ export function curationPanel(page) {
     tabs: el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') }),
     filterTotal: 0, // the images of the filter now shown
     mapHooked: false,
+    toKeep: null,
+    mapVersion: '',
     head: el('div', { class: 'cur-top' }),
     partCounts: { similar: null, leaks: null },
     mapPicked: 0,
@@ -177,7 +181,7 @@ export function curationPanel(page) {
  */
 function buildParts(state) {
   state.selLine = selectionLine({ scope: () => (state.view === 'excluded' ? t('sel.excluded') : searchOn(state) ? searchSource(state.searchShown.query) : state.explore && state.explore.query() ? state.explore.sourceText() : scopeLabel(state.scope.name(), ALL, null)), shown: () => shownTile(state) }); // above the grid (#1293)
-  state.partsRead = { projectId: state.projectId, line: state.selLine, last: '' };   // what the selection holds (#3977)
+  state.partsRead = { projectId: state.projectId, line: state.selLine, last: '', onData: (data) => keepCount(state, data) };   // what the selection holds (#3977)
   state.labelCheck = labelCheckBlock({
     projectId: state.projectId, onChange: () => load(state), classification: () => !state.ctx.project || can(state.ctx.project, 'single_class'),
     task: () => (state.ctx.project ? state.ctx.project.task : ''),
@@ -615,8 +619,22 @@ function suggestedButton(state) {
 /** @param {CurationState} state The step. */
 async function loadMap(state) {
   const map = state.explore;
-  if (!state.mapHooked) { state.mapHooked = true; map.onMap(() => { drawToolbar(state); state.labelCheck.refresh(); }); }
+  if (!state.mapHooked) { state.mapHooked = true; map.onMap(() => { newMap(state); drawToolbar(state); state.labelCheck.refresh(); }); }
   try { await map.loadMap(); } finally { drawToolbar(state); state.labelCheck.refresh(); }
+}
+/**
+ * A map computed again (another model, #4574): its near pairs flag other near duplicates and other groups leak, so the
+ * tiles are read again; the first map read changes nothing.
+ * @param {CurationState} state The step.
+ */
+function newMap(state) {
+  if (!state.explore.mapReady() || state.explore.mapBusy()) return;   // a map being computed: the last version counts
+  const version = state.explore.mapVersion();
+  const before = state.mapVersion;
+  state.mapVersion = version;
+  if (!before || !version || before === version) return;
+  load(state);
+  state.leaks.load();
 }
 /** @param {CurationState} state The step. */
 function draw(state) {
@@ -869,7 +887,7 @@ function selectionButtons(state, n) {
     !analyzed(state) ? null
       : state.issue === KEPT   // the images kept: the way back, so they count as problems again (#2939)
         ? el('button', { type: 'button', class: 'btn', 'data-act': 'unkeep', title: t('cur.unkeep_hint'), onclick: once(() => unkeep(state)) }, t('cur.unkeep'))
-        : el('button', { type: 'button', class: 'btn', 'data-act': 'keep', title: t('cur.keep_hint'), onclick: once(() => keep(state)) }, tn('cur.keep_n', n, { n: num(n) })),
+        : keepButton(state),
     excludeMenu(state, n),
   ];
 }
@@ -916,7 +934,9 @@ function drawToolbar(state) {
  * @returns {{name: string, n: number}|null} Its name and images.
  */
 function shownTile(state) {
-  const name = (state.explore && state.explore.query()) || searchOn(state) ? '' : filterName(state);
+  /* a tile with its own panel (Leaks, Similar…) does not filter the grid: the grid is not its images (#4574) */
+  const panel = PANEL_TILES.includes(state.issue);
+  const name = panel || (state.explore && state.explore.query()) || searchOn(state) ? '' : filterName(state);
   return name ? { name, n: state.filterTotal } : null;
 }
 /**

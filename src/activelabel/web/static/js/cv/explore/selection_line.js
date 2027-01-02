@@ -102,9 +102,9 @@ export function selectionLine(o) {
 
 /**
  * Reads what a selection holds and writes it on the line (#3977); an answer that comes after the selection changed
- * again is dropped.
- * @param {{projectId: number, line: {parts: (text: string) => void}, last?: string}} o The project, the line and the
- *   key of the selection read last (kept here).
+ * again is dropped. `onData` takes the summary read (null while there is none), for the counts of the buttons (#4574).
+ * @param {{projectId: number, line: {parts: (text: string) => void}, last?: string, onData?: (data: object|null) => void}} o
+ *   The project, the line, the key of the selection read last (kept here) and what takes the summary.
  * @param {string[]} ids The images of the selection.
  * @param {number|null} task The task whose images count (none: every image).
  * @returns {Promise<void>}
@@ -114,10 +114,11 @@ export async function readParts(o, ids, task) {
   if (key === o.last) return;
   o.last = key;
   o.line.parts('');   // the counts of the selection before are gone
+  if (o.onData) o.onData(null);
   if (!ids.length) return;
   try {
     const data = await api('POST', `/projects/${o.projectId}/curation/selection/summary`, { json: { ids, task } });
-    if (o.last === key) o.line.parts(partsText(data));
+    if (o.last === key) { o.line.parts(partsText(data)); if (o.onData) o.onData(data); }
   } catch { if (o.last === key) o.last = ''; }   // the line keeps the counts it has: the composition is extra
 }
 

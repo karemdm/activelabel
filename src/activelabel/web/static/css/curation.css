@@ -238,6 +238,7 @@
 /* the scope of the map (#1288): the select of the cluster, the chip of the one in use and how many images are shown */
 .cur-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; }
 .cur-scope[hidden] { display: none; }
+.toolbar .btn[data-act="keep"][hidden] { display: none; }   /* "Keep N" waits for the count of what it keeps (#4574) */
 /* the head: the scope and the search by text beside it, its line under them (#3984, as in the Continuous Learning) */
 .cur-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
 .cur-search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex: 1 1 24rem; min-inline-size: 0; margin: var(--space-2) 0; }

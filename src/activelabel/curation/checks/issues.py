@@ -31,6 +31,7 @@ from activelabel.images.curation_record import (
     SMALL,
     Thresholds,
     duplicate_group_of,
+    flagged_duplicates,
     hash_pairs,
     load_duplicate_of,
     load_kept_by_hand,
@@ -237,6 +238,10 @@ def _kept_of(
 def duplicate_groups(manifest: Manifest, members: Collection[str] | None = None) -> list[dict[str, Any]]:
     """The duplicate groups of the last analysis with the image kept and why (active images only).
 
+    A group lists the image kept and its copies flagged ``near_duplicate``, as FiftyOne shows them
+    (:func:`flagged_duplicates`): the far end of a chain and an image of another class (a label to check,
+    #3633) are not copies, so the groups count the images the Near duplicates tile counts (#4574).
+
     Args:
         manifest: images of the project.
         members: only the images of this set (a task's, #2422): a group keeps the members that are in it; when
@@ -254,11 +259,11 @@ def duplicate_groups(manifest: Manifest, members: Collection[str] | None = None)
         if r.status == ACTIVE and (members is None or r.id in members)
     }  # only read (#1959)
     groups: dict[str, list[str]] = {}
-    for image_id, kept in load_duplicate_of(project_dir).items():
+    problems = {i: r.issues for i, r in active.items()}
+    for image_id, kept in flagged_duplicates(load_duplicate_of(project_dir), problems).items():
         if image_id in active and kept in active:
             groups.setdefault(kept, []).append(image_id)
     objects = reviewed_objects(project_dir)
-    problems = {i: r.issues for i, r in active.items()}
     by_hand = set(load_kept_by_hand(project_dir))
     return [
         {
@@ -404,10 +409,39 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
         if m.get("grayscale"):
             issues.append(GRAYSCALE)
 
+    near, duplicate_of, conflicts = near_duplicates(manifest.project_dir, measured, thresholds, flags)
+    for image_id in near:
+        flags[image_id].append(NEAR_DUPLICATE)
+
+    current = {r.id: r.issues for r in measured}
+    manifest.update({i: {"issues": v} for i, v in flags.items() if v != current[i]})
+    save_duplicate_of(manifest.project_dir, duplicate_of, conflicts)
+    final = {**{r.id: r.issues for r in active}, **flags}  # unmeasured images keep their file problems
+    return {issue: sum(issue in v for v in final.values()) for issue in ISSUES}
+
+
+def near_duplicates(
+    project_dir: Path, measured: list[ImageRecord], thresholds: Thresholds, problems: dict[str, list[str]]
+) -> tuple[set[str], dict[str, str], dict[str, str]]:
+    """The near duplicates among measured images, as :func:`flag_issues` finds them (nothing is saved).
+
+    :func:`limit_counts <activelabel.curation.checks.limit_counts.limit_counts>` tries limits with it, so the
+    count under a distance limit is what the Near duplicates tile shows once the limit is saved (#4574).
+
+    Args:
+        project_dir: folder of the project.
+        measured: the active, measured images.
+        thresholds: the limits (``phash_distance``, ``embedding_distance``).
+        problems: the other issues of each image id (the image kept of a group has the fewest).
+
+    Returns:
+        The ids flagged ``near_duplicate``, ``{duplicate id: id kept}`` of every chained group (for the split)
+        and ``{image id: id kept}`` of the images of another class (labels to check, #3589, #3633).
+    """
     duplicate_of: dict[str, str] = {}
     hashed = [r for r in measured if r.phash]
     by_id = {r.id: r for r in hashed}
-    links = map_links(manifest.project_dir, thresholds.embedding_distance)
+    links = map_links(project_dir, thresholds.embedding_distance)
     groups = _group_duplicates(
         [r.id for r in hashed],
         [r.phash for r in hashed],
@@ -415,19 +449,20 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
         links,
         [r.metrics for r in hashed],
     )
-    classes = _classes_of(manifest.project_dir)
-    objects = reviewed_objects(manifest.project_dir)
-    by_hand = load_kept_by_hand(manifest.project_dir)
+    classes = _classes_of(project_dir)
+    objects = reviewed_objects(project_dir)
+    by_hand = load_kept_by_hand(project_dir)
     linked = {frozenset(pair) for pair in links}
     conflicts: dict[str, str] = {}
+    near: set[str] = set()
     for group in groups:
-        best = _kept_of([by_id[i] for i in group], objects, flags, by_hand)
+        best = _kept_of([by_id[i] for i in group], objects, problems, by_hand)
         for image_id in group:
             if image_id == best:
                 continue
             duplicate_of[image_id] = best
-            near = (by_id[image_id].phash, by_id[best].phash)
-            same = hamming(*near) <= thresholds.phash_distance and same_colors(
+            pair = (by_id[image_id].phash, by_id[best].phash)
+            same = hamming(*pair) <= thresholds.phash_distance and same_colors(
                 by_id[image_id].metrics, by_id[best].metrics
             )
             if frozenset((image_id, best)) not in linked and not same:
@@ -436,13 +471,8 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
             if mine and kept and mine != kept:
                 conflicts[image_id] = best  # a label to check, not a copy to leave out (#3589, #3633)
                 continue
-            flags[image_id].append(NEAR_DUPLICATE)
-
-    current = {r.id: r.issues for r in measured}
-    manifest.update({i: {"issues": v} for i, v in flags.items() if v != current[i]})
-    save_duplicate_of(manifest.project_dir, duplicate_of, conflicts)
-    final = {**{r.id: r.issues for r in active}, **flags}  # unmeasured images keep their file problems
-    return {issue: sum(issue in v for v in final.values()) for issue in ISSUES}
+            near.add(image_id)
+    return near, duplicate_of, conflicts
 
 
 def flag_files(manifest: Manifest, progress: Progress | None = None) -> dict[str, int]:

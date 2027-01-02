@@ -34,15 +34,22 @@ def test_trying_limits_changes_the_counts_but_no_flag(tmp_path):
     assert {r.id: list(r.issues) for r in manifest.all()} == before
 
 
-def test_the_near_duplicate_distance_counts_the_images_paired_on_the_map(tmp_path):
+def test_the_near_duplicate_distances_count_what_the_tile_shows_once_saved(tmp_path):
+    """#4574: "Map distance up to 0.02: 81 images" beside a tile of 2; both say the near duplicates now."""
     manifest = build(tmp_path)
+    measure_images(manifest)
     a, b, c, gone = (r.id for r in list(manifest.active())[:4])
     manifest.set_status([gone], "excluded", "manual")
     pairs = [[a, b, 0.01], [b, c, 0.05], [c, gone, 0.005]]
     SimilarityStore(manifest.project_dir).update(near_pairs=pairs)
-    assert limit_counts(manifest, Thresholds(embedding_distance=0.02))["embedding_distance"] == 2
-    assert limit_counts(manifest, Thresholds(embedding_distance=0.06))["embedding_distance"] == 3
-    assert limit_counts(manifest, Thresholds(embedding_distance=0))["embedding_distance"] == 0
+    names = ["phash_distance", "embedding_distance"]
+    found = []
+    for distance in (0, 0.02, 0.06):
+        limits = Thresholds(embedding_distance=distance)
+        counted = limit_counts(manifest, limits, names=names)
+        found.append(flag_issues(manifest, limits)["near_duplicate"])
+        assert counted == dict.fromkeys(names, found[-1])
+    assert found[0] < found[1]  # the map joins a and b
 
 
 def test_the_map_limit_is_not_counted_before_a_similarity_map_exists(tmp_path):

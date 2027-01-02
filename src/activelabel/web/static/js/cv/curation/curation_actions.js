@@ -105,6 +105,26 @@ export async function keep(state) {
 }
 
 /**
+ * "Keep N" (#2939): N is the images of the selection with a problem it keeps, as the server counts them (#4574); it
+ * shows once they are counted and when there is one.
+ * @param {CurationState} state The step.
+ * @returns {HTMLElement} The button.
+ */
+export function keepButton(state) {
+  const n = state.toKeep || 0;
+  return el('button', { type: 'button', class: 'btn', 'data-act': 'keep', title: t('cur.keep_hint'), hidden: !n, onclick: once(() => keep(state)) }, tn('cur.keep_n', n, { n: num(n) }));
+}
+/**
+ * Takes the summary of the selection (#4574): "Keep N" counts what it keeps.
+ * @param {CurationState} state The step.
+ * @param {{to_keep?: number}|null} data The summary, null while it is read.
+ */
+export function keepCount(state, data) {
+  state.toKeep = data && typeof data.to_keep === 'number' ? data.to_keep : null;
+  const old = state.toolbar.querySelector('[data-act="keep"]');
+  if (old) old.replaceWith(keepButton(state));
+}
+/**
  * Counts the kept images of the selection as problems again (#2939): the way back from "Keep selected" once its
  * toast is gone.
  * @param {CurationState} state The step.
