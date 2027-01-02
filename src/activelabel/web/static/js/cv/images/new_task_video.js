@@ -173,6 +173,16 @@ async function runPlan(dialog) {
   }
 }
 /**
+ * The text under a thumbnail of the strip: the frame number and its time, so two frames close in time never read the
+ * same (as the strip of Continuous Learning, #4505).
+ * @param {number} idx The number of the frame in the video.
+ * @param {number} fps The frames per second of the video.
+ * @returns {string} "frame 20 · 00:02".
+ */
+export function stripLabel(idx, fps) {
+  return `${t('video.as_frame', { n: num(idx) })} · ${fmtClock(idx / fps)}`;
+}
+/**
  * Draws a preview of the frames the plan takes.
  * @param {NewTaskDialog} dialog
  * @param {{first: number, step: number, frames: number}} p The plan the server answered.
@@ -185,7 +195,7 @@ function drawStrip(dialog, p) {
     const idx = k === 1 ? p.first : p.first + p.step * Math.round((j * (p.frames - 1)) / (k - 1));
     items.push(el('li', null,
       el('img', { src: `/api/projects/${dialog.projectId}/videos/${v.id}/frame?n=${idx}&w=160`, alt: t('video.frame_alt', { n: num(idx) }), loading: 'lazy' }),
-      el('span', { class: 'muted' }, fmtClock(idx / v.fps))));
+      el('span', { class: 'muted' }, stripLabel(idx, v.fps))));
   }
   fill(dialog.vStrip, ...items);
 }

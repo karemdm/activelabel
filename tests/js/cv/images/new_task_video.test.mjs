@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { POLL_LOST, buildVideoForm, createFromVideo, discardVideo, formProblems, loadSavedVideos, resetVideo, showNamePlaceholder } = await import('../../../../src/activelabel/web/static/js/cv/images/new_task_video.js');
+const { POLL_LOST, buildVideoForm, createFromVideo, discardVideo, formProblems, loadSavedVideos, resetVideo, showNamePlaceholder, stripLabel } = await import('../../../../src/activelabel/web/static/js/cv/images/new_task_video.js');
 
 /** The part of the dialog the Video tab needs, with the redraws of the Create button counted. */
 function makeDialog() {
@@ -133,4 +133,10 @@ test('#4294: Skip nearly equal frames is on, its hint shows only while it is on,
     const sent = bodies.find((b) => b.url.endsWith('/tasks/from-video'));
     assert.equal(sent.body.skip_similar, false);
   } finally { globalThis.fetch = real; }
+});
+
+test('#4505: each thumbnail of the strip says its frame and time, so frames close in time read differently', () => {
+  setMessages({ 'video.as_frame': 'frame {n}' }, 'en');
+  assert.equal(stripLabel(20, 10), 'frame 20 · 00:02');
+  assert.notEqual(stripLabel(16, 10), stripLabel(24, 10));
 });
