@@ -67,7 +67,7 @@ class FollowDone:
     """What following a track did.
 
     Attributes:
-        filled: the boxes put.
+        filled: the frames the box reached that hold it now (changed, or already holding that box).
         frames: the frames whose labels changed.
         skipped: the frames the box reached that were left as they were (a suggestion to review, or a save
             refused).
@@ -335,11 +335,12 @@ def _write(
             if new is not None:
                 changes[image_id] = (new, edit.revision(current))
         if not changes:
-            return FollowDone(0, 0, held, lost)
+            return FollowDone(len(plan) - held, 0, held, lost)
         backup = make_backup(project_dir, VIA)
         saved, refused = edit.save_many_image_labels(store, project_id, changes, VIA)
         before = {image_id: images.get(image_id, []) for image_id in saved}
         about = {"backup": backup, "origin": VIA, "track": track}
         token = bulk.record_undo(project_dir, before, about)[0] if before else ""
     ids = tuple(i for i in order if i in before)
-    return FollowDone(len(ids), len(ids), held + len(refused), lost, ids, token)
+    skipped = held + len(refused)
+    return FollowDone(len(plan) - skipped, len(ids), skipped, lost, ids, token)

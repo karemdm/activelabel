@@ -161,9 +161,10 @@ def post_follow(
         state: The shared state of the application.
 
     Returns:
-        ``{filled, frames, skipped, lost, ids, undo}``: the boxes put, the frames changed, the frames reached
-        that were left as they were, whether the box was lost before the last frame, the ids of the frames
-        changed and the token of ``POST /projects/{id}/labels/bulk/undo`` ("" when nothing changed).
+        ``{filled, frames, skipped, lost, ids, undo}``: the frames reached that hold the box now, the
+        frames changed, the frames reached that were left as they were (a suggestion to review), whether
+        the box was lost before the last frame, the ids of the frames changed and the token of
+        ``POST /projects/{id}/labels/bulk/undo`` ("" when nothing changed).
 
     Raises:
         ApiError: 400 ``tracks_need_boxes`` for a project that is not a detection, ``follow_needs_keyframe``

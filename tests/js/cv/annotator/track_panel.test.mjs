@@ -26,6 +26,9 @@ setMessages({
   'tracks.fill_title': 'Fill track {track} between keyframes?', 'tracks.fill_body': 'The frames between the keyframes of {name} ({track}) get a box.', 'tracks.fill_action': 'Fill',
   'tracks.done_one': '{n} box filled between keyframes.', 'tracks.done_other': '{n} boxes filled between keyframes.', 'tracks.nothing': 'Nothing to fill.',
   'tracks.skipped_one': '{n} frame left out.', 'tracks.skipped_other': '{n} frames left out.', 'annotator.undo': 'Undo',
+  'tracks.follow_back': 'Follow back', 'tracks.follow_ahead': 'Follow ahead', 'tracks.follow_hint': 'Follows this box', 'tracks.key_follow': 'Follow the track',
+  'tracks.followed_one': '{n} box followed.', 'tracks.followed_other': '{n} boxes followed.', 'tracks.follow_lost': 'The object was lost.',
+  'tracks.follow_lost_here': 'Not found on the next frame.', 'tracks.follow_nothing': 'Nothing to follow.',
   'annotator.bulk_undone_one': '{n} frame put back.', 'annotator.bulk_undone_other': '{n} frames put back.', 'common.cancel': 'Cancel', 'common.close': 'Close',
 }, 'en');
 
@@ -274,4 +277,59 @@ test('#4501: a track made here and given back, or whose box is deleted, leaves t
   for (let i = 0; i < 4; i += 1) await tick();
   assert.deepEqual(options(), ['', 'new'], 'its box deleted on frame 10: track 8 leaves the list');
   s.panel.element.remove();
+});
+
+const followButtons = (s) => [...s.panel.element.querySelectorAll('.annot-track-follow')];
+
+test('#4497: Follow back and Follow ahead show on a keyframe only, follow in the queue, say what they did and Undo puts the frames back', async () => {
+  const s = screen({ '/follow': { filled: 2, frames: 2, skipped: 0, lost: true, ids: ['f30', 'f40'], undo: 'tok2' }, '/bulk/undo': { restored: 2, revisions: { f30: 'a', f40: 'b' } } });
+  s.panel.show();
+  await tick();
+  await tick();
+  const [back, ahead] = followButtons(s);
+  assert.deepEqual([back.hidden, ahead.hidden], [true, true], 'a filled box is no keyframe');
+  s.labels = [{ label: 'cat', bbox: [0.1, 0.1, 0.2, 0.2], track: 1 }];
+  s.panel.show();
+  assert.deepEqual([back.hidden, ahead.hidden, back.textContent, ahead.textContent], [false, false, 'Follow back', 'Follow ahead']);
+  assert.equal(ahead.getAttribute('aria-keyshortcuts'), 'Shift+Period');
+  ahead.click();
+  for (let i = 0; i < 8; i += 1) await tick();
+  assert.deepEqual(s.calls.slice(1, 3), [['flush'], ['POST', '/api/projects/4/videos/v%201/tracks/1/follow', { image_id: 'f20', direction: 'forward', task: 3, job: null }]]);
+  assert.deepEqual(s.changed, [['f30', 'f40']]);
+  const toasts = document.getElementById('toasts');
+  assert.match(toasts.textContent, /2 boxes followed\. The object was lost\./);
+  toasts.querySelector('.annot-track-undo').click();
+  for (let i = 0; i < 6; i += 1) await tick();
+  assert.ok(s.calls.some((c) => c[1] === '/api/projects/4/labels/bulk/undo' && c[2].token === 'tok2'));
+  assert.deepEqual(s.changed[1], ['f30', 'f40']);
+  s.panel.element.remove();
+  toasts.replaceChildren();
+});
+
+test('#4497: Shift + , and Shift + . follow while a keyframe is selected; nothing for a box without a track or a read-only queue', async () => {
+  const s = screen({ '/follow': { filled: 0, frames: 0, skipped: 0, lost: false, ids: [], undo: '' } });
+  s.labels = [{ label: 'cat', bbox: [0.1, 0.1, 0.2, 0.2], track: 1 }, { label: 'dog', bbox: [0, 0, 0.1, 0.1] }];
+  s.panel.show();
+  await tick();
+  await tick();
+  const [key] = s.panel.bindings;
+  assert.deepEqual([key.codes, key.shift, key.listLabel(), key.description()], [['Comma', 'Period'], true, 'Shift + , / .', 'Follow the track']);
+  assert.equal(key.when(), true);
+  key.handler({ code: 'Comma' });
+  for (let i = 0; i < 8; i += 1) await tick();
+  assert.deepEqual(s.calls.find((c) => c[1]?.endsWith('/follow'))[2].direction, 'backward');
+  const toasts = document.getElementById('toasts');
+  assert.match(toasts.textContent, /Nothing to follow\./);
+  assert.equal(toasts.querySelector('.annot-track-undo'), null, 'nothing changed: no Undo');
+  s.selected = 1;
+  s.panel.show();
+  assert.equal(key.when(), false, 'a box without a track');
+  s.selected = 0;
+  s.editable = false;
+  s.panel.show();
+  assert.equal(key.when(), false, 'a queue that cannot change');
+  s.item = { id: 'img', video: null, frame: null };
+  assert.equal(key.listLabel(), '', 'not listed for an image that is no frame of a video');
+  s.panel.element.remove();
+  toasts.replaceChildren();
 });

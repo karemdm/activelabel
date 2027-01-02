@@ -909,6 +909,7 @@ function annotatorKeys(a) {
     ...a.flag.bindings,
     ...a.notes.bindings,
     ...a.frames.bindings,   // , and . open the previous and the next frame of the same video (#4296)
+    ...(a.tracks?.bindings ?? []),   // Shift + , and Shift + . follow the track of a keyframe (#4497)
     ...(a.canMerge ? [{ id: 'shapes.merge', codes: ['KeyJ'], label: 'J', description: () => t('shapes.key_merge'), handler: () => { mergeNow(a); } }, { id: 'shapes.split', codes: ['KeyJ'], shift: true, label: 'Shift + J', description: () => t('shapes.key_split'), handler: () => { splitNow(a); } }] : []),   // Split as in Continuous Learning (#4469)
     ...(a.brush ? [{ id: 'shapes.holes', codes: ['KeyF'], shift: true, label: 'Shift + F', description: () => t('shapes.key_holes'), handler: () => { a.brush.fillHoles(); } }] : []),
     ...(a.shapes ? [{ id: 'annotator.complete', codes: ['Enter'], mod: true, description: () => t('annotator.key_complete'), handler: () => complete(a) }] : []),

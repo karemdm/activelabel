@@ -686,11 +686,12 @@ export function helpGroups(rows, task) {
 
 /**
  * The keys of a shortcut, one cap per alternative ("Ctrl+Z, Ctrl+Y"), so a long one wraps between them (#2961).
+ * A comma that is itself a key (", / ." or "Shift + , / .") stays in its cap (#4497).
  * @param {string} label The keys, as the shortcuts list them.
  * @returns {Array<HTMLElement|string>} The caps, with the comma between them.
  */
 function keyCaps(label) {
-  return label.split(', ').flatMap((keys, i) => (i ? [', ', el('kbd', {}, keys)] : [el('kbd', {}, keys)]));
+  return label.split(/(?<=[^\s,+]), /).flatMap((keys, i) => (i ? [', ', el('kbd', {}, keys)] : [el('kbd', {}, keys)]));
 }
 
 /**
