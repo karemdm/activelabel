@@ -38,7 +38,13 @@ for (const { lang, locale, other } of LANGS) {
       await expect(page.locator('#panel-curation .toolbar [data-act="view"]')).toBeVisible();
 
       // the keys of the map: B and V switch the tool, Esc clears the pick
-      await page.locator(`${MAP} canvas.sim-canvas`).click({ position: { x: 3, y: 3 } });   // the keys work with the map in focus
+      // the keys work with the map in focus: the map draws again after the step opens (its poll), and a redraw can take the
+      // focus off the canvas, so the click is repeated until the canvas really holds it (#4509)
+      const canvas = page.locator(`${MAP} canvas.sim-canvas`);
+      await expect(async () => {
+        await canvas.click({ position: { x: 3, y: 3 } });
+        await expect(canvas).toBeFocused({ timeout: 1000 });
+      }).toPass({ timeout: 15_000 });
       await page.keyboard.press('b');
       await expect(page.locator('#sim-tool-box')).toHaveClass(/active/);
       await page.keyboard.press('v');
