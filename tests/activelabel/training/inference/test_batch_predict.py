@@ -1,3 +1,4 @@
+import functools
 import io
 import json
 import zipfile
@@ -193,6 +194,25 @@ def test_images_left_by_a_job_that_ended_are_deleted_when_read(project, tmp_path
     batch_predict.store(project_dir).update(status="done", uploading=False)
     assert batch_predict.state_of(runner, project_dir)["waiting"] == 0
     assert not batch_predict.input_dir(project_dir).exists()
+
+
+def keep_then_read(keep, runner, project_dir, *args):
+    """Store one uploaded file, then read the state as the polling interface does."""
+    keep(*args)
+    batch_predict.state_of(runner, project_dir)
+
+
+def test_reading_the_state_during_an_upload_keeps_the_files_being_added(project, tmp_path, monkeypatch):
+    """After a finished batch, the state read while the next upload writes its files does not delete them."""
+    state, runner, project_dir = project
+    upload(tmp_path, project_dir, runner, count=1)
+    batch_predict.store(project_dir).update(status="done", uploading=False)
+    batch_predict.state_of(runner, project_dir)  # the finished batch's leftovers go
+    monkeypatch.setattr(
+        batch_predict, "_keep", functools.partial(keep_then_read, batch_predict._keep, runner, project_dir)
+    )
+    assert upload(tmp_path, project_dir, runner, count=2)["files"] == 2
+    assert batch_predict.state_of(runner, project_dir)["waiting"] == 2
 
 
 def predicted_items(project_dir):
