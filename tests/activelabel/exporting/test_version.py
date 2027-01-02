@@ -3,6 +3,7 @@
 import json
 import os
 import zipfile
+from dataclasses import replace
 from functools import partialmethod
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from sample_images import make_image
 
 from activelabel.annotations import VideoTarget, detect_format
 from activelabel.annotations.parsing import parse
+from activelabel.annotations.tracks import CVAT_ID_MAX
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
 from activelabel.datasets.plan import DRIFT
@@ -594,7 +596,7 @@ VIDEO_LABELS = {
 }
 
 
-def _video_project(tmp_path: Path) -> tuple[Path, VideoTarget]:
+def _video_project(tmp_path: Path, boxes: dict[int, list[Label]] = VIDEO_LABELS) -> tuple[Path, VideoTarget]:
     """A project with four frames of ``clip.mp4`` in a version (frame 30 without boxes) and a still image."""
     project_dir, manifest, ids = _setup(tmp_path, ["still.png"])
     frames = {}
@@ -628,7 +630,7 @@ def _video_project(tmp_path: Path) -> tuple[Path, VideoTarget]:
             }
         ],
     )
-    labels = {frames[n].id: VIDEO_LABELS.get(n, []) for n in VIDEO_FRAMES}
+    labels = {frames[n].id: boxes.get(n, []) for n in VIDEO_FRAMES}
     _version(
         project_dir,
         "detection",
@@ -693,6 +695,23 @@ def test_4495_boxes_filled_between_keyframes_of_a_split_are_exported_as_annotati
         lines = zf.read("clip/gt/gt.txt").decode().split()
     assert [line.split(",")[:2] for line in lines] == [[str(k), "5"] for k in range(1, 6)]
     assert {line.split(",")[6] for line in lines} == {"1"}
+
+
+@pytest.mark.parametrize(("fmt", "imported"), [("mot", "mot"), ("cvat_video", "cvatvideo")])
+def test_4498_tracks_made_in_the_annotator_come_back_with_small_ids_one_per_object(tmp_path, fmt, imported):
+    local = {
+        n: [replace(lb, track=None if lb.track is None else lb.track + CVAT_ID_MAX) for lb in items]
+        for n, items in VIDEO_LABELS.items()
+    }
+    project_dir, target = _video_project(tmp_path, local)
+    export_version(project_dir, 1, fmt, tmp_path / "out.zip", with_images=False)
+    found = [p for p in _extract(tmp_path / "out.zip", tmp_path / "x") if p.suffix in {".txt", ".xml"}]
+    result = parse(found, imported, target.images(), target)
+    got = {n: result.labels.get(target.frames[n].id, []) for n in VIDEO_FRAMES}
+    for n in VIDEO_FRAMES:
+        _same(got[n], local.get(n, []))
+    tracks = {(lb.label, lb.track) for items in got.values() for lb in items if lb.track is not None}
+    assert tracks == {("cão", 1), ("gato preto", 2)}  # ids from 1, in the order the tracks first appear
 
 
 def test_an_export_of_tracks_without_images_holds_only_the_track_files(tmp_path):
