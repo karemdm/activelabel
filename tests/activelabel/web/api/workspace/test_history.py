@@ -319,3 +319,57 @@ def test_hide_internal_leaves_out_the_jobs_the_app_started_unless_they_failed(tm
     shown = _ids(client.get("/api/activity/history", params={"hide_internal": True}))
     assert "s1" not in shown and "s2" in shown  # a failure stays in sight
     assert set(every) - set(shown) == {"s1"}
+
+
+def _write_run(state, number, **fields):
+    run_dir = state.store.dir(1) / "runs" / f"r{number}"
+    run_dir.mkdir(parents=True)
+    run = {"number": number, "created": "2020-01-01T00:00:00Z", **fields}
+    (run_dir / "run.json").write_text(json.dumps(run), encoding="utf-8")
+
+
+def test_4613_a_training_says_its_best_value_and_epochs_and_a_paused_one_what_it_kept(tmp_path):
+    """#4613: a finished training line says its best value and epochs; a paused one the epochs it kept."""
+    client, state = _setup(tmp_path)
+    best = {"epoch": 7, "value": 0.81}
+    _write_run(state, 1, status="done", epoch=9, epochs=9, best=best, selection="accuracy")
+    _write_run(state, 2, status="cancelled", paused=True, checkpoint_epoch=6, epochs=40, epoch=7)
+    _write_run(state, 3, status="failed", epoch=2, epochs=9, best=best, selection="accuracy")
+    events = client.get("/api/activity/history?type=training").json()["items"]
+    results = {e["result"]["number"]: e["result"] for e in events}
+    assert results[1] == {"number": 1, "epochs": 9, "best": 0.81, "metric": "accuracy"}
+    assert results[2] == {"number": 2, "kept": 6, "epochs": 40}
+    assert results[3] == {"number": 3}  # a failure says its error, not a best value
+    stopped = client.get("/api/activity/history?status=stopped&type=training").json()["items"]
+    assert {e["result"]["number"] for e in stopped} == {
+        2,
+        3,
+    }  # the paused one is under "Failed, paused or canceled"
+
+
+class _Config:
+    """A run configuration that names a metric and a model, as a saved run does."""
+
+    metric = "macro_f1"
+    model = "resnet18"
+
+
+def test_4613_a_training_without_a_named_metric_takes_the_one_of_its_configuration(tmp_path, monkeypatch):
+    client, state = _setup(tmp_path)
+    _write_run(state, 1, status="done", epoch=2, best={"epoch": 2, "value": 0.5})
+    monkeypatch.setattr("activelabel.training.runs.store.RunStore.config", lambda self, n: _Config())
+    (event,) = client.get("/api/activity/history?type=training").json()["items"]
+    assert event["result"]["metric"] == "macro_f1"
+    monkeypatch.setattr("activelabel.training.runs.store.RunStore.config", Raises(OSError("gone")))
+    history_api.forget_runs(state.store.dir(1))
+    (event,) = client.get("/api/activity/history?type=training").json()["items"]
+    assert "best" not in event["result"] and event["result"]["epochs"] == 2  # no metric: no best value
+
+
+def test_4613_a_version_says_the_images_of_each_part(tmp_path, monkeypatch):
+    client, _ = _setup(tmp_path)
+    stats = {"train": {"images": 56}, "val": {"images": 16}, "test": {"images": 8}}
+    version = {"version": 1, "created": "2020-01-01T00:00:00Z", "stats": stats}
+    monkeypatch.setattr("activelabel.datasets.store.DatasetStore.versions", lambda self, **kw: [version])
+    events = client.get("/api/activity/history?type=version&project=1").json()["items"]
+    assert events[0]["result"] == {"version": 1, "parts": {"train": 56, "val": 16, "test": 8}}

@@ -78,3 +78,20 @@ test('#4581: the map, its clusters, the label check and the uniqueness say what 
   assert.equal(jobResult({ kind: 'uniqueness', result: { images: 92 } }), '92 images scored.');
   assert.equal(jobResult({ kind: 'similarity', result: {} }), '', 'a map recorded before has no numbers');
 });
+
+test('#4613: a training says its best value and epochs, a paused one what it kept, a version the images of each part', async () => {
+  const { savedResult } = await import('../../../src/activelabel/web/static/js/pages/job_result.js');
+  setMessages({
+    'activity.training_best': 'Best {metric}: {value}', 'tr.est_epochs_one': '{n} epoch', 'tr.est_epochs_other': '{n} epochs', 'tr.metric.accuracy': 'Accuracy',
+    'activity.training_kept_other': 'Kept {done} of {n} epochs; Resume starts at epoch {next}', 'activity.resumed_restart': 'Resumed after a restart',
+    'ds.part_train': 'Train', 'ds.part_val': 'Validation', 'ds.part_test': 'Test',
+  }, 'en');
+  const done = { kind: 'training', type: 'training', status: 'done', result: { number: 1, best: 0.8125, metric: 'accuracy', epochs: 9 } };
+  assert.equal(savedResult(done), 'Best Accuracy: 0.813 · 9 epochs');
+  assert.equal(lineResult({ ...done, params: { resumed: 'restart' } }), 'Resumed after a restart · Best Accuracy: 0.813 · 9 epochs');
+  assert.equal(savedResult({ kind: 'training', status: 'done', result: { number: 1, epochs: 1 } }), '1 epoch');
+  const paused = { kind: 'training', status: 'cancelled', params: { paused: true }, result: { number: 2, kept: 6, epochs: 40 } };
+  assert.equal(lineResult(paused), 'Kept 6 of 40 epochs; Resume starts at epoch 7');
+  assert.equal(savedResult({ kind: 'training', status: 'cancelled', params: {}, result: { kept: 6, epochs: 40 } }), '', 'canceled, not paused: nothing kept to say');
+  assert.equal(lineResult({ kind: 'version', type: 'version', status: 'done', result: { version: 1, parts: { train: 56, val: 16, test: 8 } } }), 'Train 56 · Validation 16 · Test 8');
+});
