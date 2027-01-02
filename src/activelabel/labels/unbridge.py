@@ -8,6 +8,7 @@ the import of the application give back the same object.
 
 from __future__ import annotations
 
+import cv2
 import numpy
 
 from activelabel.labels.outlines import bridged
@@ -30,21 +31,19 @@ def _area(ring: Ring) -> float:
 
 
 def _covers(ring: Ring, point: tuple[float, float]) -> bool:
-    """Whether a point is inside a ring by the even-odd rule.
+    """Whether a point is inside a ring.
 
     Args:
         ring: points ``[x, y]``.
         point: ``(x, y)``, not on an edge of the ring.
 
     Returns:
-        True when a ray to the right of the point crosses the ring an odd number of times.
+        True when the point is inside.
     """
-    x, y = point
-    inside = False
-    for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1], strict=True):
-        if (y0 > y) != (y1 > y) and x < x0 + (x1 - x0) * (y - y0) / (y1 - y0):
-            inside = not inside
-    return inside
+    moved = (numpy.asarray(ring, dtype=float) - point).astype(
+        numpy.float32
+    )  # float64 first: float32 is coarse
+    return cv2.pointPolygonTest(moved, (0.0, 0.0), False) > 0
 
 
 def _inner_point(ring: Ring) -> tuple[float, float]:
