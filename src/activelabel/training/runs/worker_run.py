@@ -256,6 +256,8 @@ class WorkerTraining(ProcessRunner):
             log.flush()
         elif kind == "resumed":
             drop_metrics_after(target.dir / "metrics.jsonl", int(event.get("epoch") or 0))
+            # the checkpoint the worker goes on from, even when the server recorded an epoch past it (#4522)
+            target.update(checkpoint_epoch=int(event.get("epoch") or 0))
             target.clock.resumed(progress, int(event.get("epoch") or 0))
             log.write(f"resumed after epoch {event.get('epoch')}\n")
             log.flush()

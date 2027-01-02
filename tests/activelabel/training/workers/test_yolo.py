@@ -10,6 +10,7 @@ from worker_loader import load_worker
 from yolo_cases import CLASSES, fake_metrics, make_spec
 
 from activelabel.training.catalog.registry import get_model
+from activelabel.training.workers import yolo_checkpoint
 from activelabel.training.workers.coco_metrics import DetectionEvaluation
 
 run_failures = pytest.importorskip("activelabel.training.workers.run_failures")
@@ -515,6 +516,35 @@ def test_resume_continues_after_the_checkpoint_and_keeps_the_best(w, fake, tmp_p
     assert model.train_kwargs == {"resume": True} and model.data_seen.endswith("data.yaml")
     assert Path(model.weights) == tmp_path / "out" / "yolo" / "weights" / "last.pt"
     assert results["best_epoch"] == 2 and results["epochs_run"] == 4  # the earlier best survives the restart
+
+
+def test_a_worker_killed_before_its_epoch_counts_resumes_from_the_one_before(
+    w, fake, tmp_path, capsys, monkeypatch
+):
+    """#4522: killed between the copy of epoch 3 (the best so far) and its state: nothing moved past 2."""
+    spec = make_spec(tmp_path, epochs=4)
+    FakeYOLO.curve = [0.2, 0.5, 0.9, 0.3]
+    commits = iter([None, None, SystemExit(3)])
+    alive = yolo_checkpoint.parent_watch.stop_if_orphan
+    monkeypatch.setattr(yolo_checkpoint.parent_watch, "stop_if_orphan", lambda: _raise(next(commits)))
+    with pytest.raises(SystemExit):
+        w.train(spec)
+    out = tmp_path / "out"
+    assert torch.load(out / "best.pt", weights_only=False)["epoch"] == 1  # Ultralytics counts from 0
+    capsys.readouterr()
+    monkeypatch.setattr(yolo_checkpoint.parent_watch, "stop_if_orphan", alive)
+    FakeYOLO.instances = []
+    results = w.train({**spec, "resume": True})
+    seen = events(capsys)
+    assert [e for e in seen if e["event"] == "resumed"] == [{"event": "resumed", "epoch": 2}]
+    assert [e["epoch"] for e in seen if e["event"] == "epoch"] == [3, 4]
+    assert results["best_epoch"] == 3 and not list(out.glob("*.part"))
+
+
+def _raise(error):
+    """Raise ``error`` when there is one (a kill at that commit)."""
+    if error is not None:
+        raise error
 
 
 def test_a_resume_after_early_stopping_trains_no_more_epochs(w, fake, tmp_path, capsys):

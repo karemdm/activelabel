@@ -633,7 +633,6 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         else:
             since_best += 1
         state = {"epoch": epoch, "best": best, "since_best": since_best, "batch": batch}
-        save_last(spec, model, meta, state, (optimizer, schedule, precision, generator, ema))
         seconds = round(time.monotonic() - started, 2)
         _report_epoch(
             epoch,
@@ -645,6 +644,8 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
             best=improved,
             selection=key,
         )
+        # recorded by the server before last.pt moves past it: killed in between, the resume drops it (#4522)
+        save_last(spec, model, meta, state, (optimizer, schedule, precision, generator, ema))
         if patience and since_best >= patience:
             emit("log", message=f"Early stopping: no improvement for {patience} epoch(s).")
             break

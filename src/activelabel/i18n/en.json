@@ -4138,6 +4138,7 @@
   "error.server_restarted": "Interrupted when ActiveLabel stopped.",
   "error.resume_no_checkpoint": "This run has no checkpoint to resume from.",
   "error.resume_config_changed": "The configuration or the data of this run changed since it stopped: start a new run.",
+  "error.resume_state_unreadable": "The saved state of this run cannot be read: start a new run.",
   "error.training_failed": "The training stopped with an error. Open the run's log to see what happened.",
   "ds.empty_blocked": "With these proportions the {parts} part would have no images (too few images or groups of images). A model cannot be trained on this version: raise the share of that part, group differently or add images.",
   "ds.allow_empty": "Create it anyway (this version cannot be used to train)",
