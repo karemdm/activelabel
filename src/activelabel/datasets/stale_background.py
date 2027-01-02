@@ -3,9 +3,9 @@
 Counting a version against the project reads every current label and hashes it: seconds for tens of thousands
 of images. In a large project the list of versions does not wait for it:
 
-- the counts of each version are saved beside it (``datasets/stale/v<N>.json``) with the stamps of the three
-  files they come from (the labels, the images and the version), so after a start nothing is counted again
-  while none of them changed;
+- the counts of each version are saved beside it (``datasets/stale/v<N>.json``) with the stamps of the
+  files they come from (the labels, the images, the tasks, the project's settings and the version), so after
+  a start nothing is counted again while none of them changed;
 - after a change the list shows the last saved counts at once with ``stale_checking``, and a worker counts
   them again (one version list at a time), as the leak check does (#3124); the page reads the list again until
   it is done.
@@ -20,8 +20,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.storage import cached_read, file_stamp, read_json, write_json
-from activelabel.datasets.stale import versions_stale
+from activelabel.core.storage import PROJECT_FILE, cached_read, file_stamp, read_json, write_json
+from activelabel.datasets.stale import TASKS_FILE, versions_stale
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import annotations_path
 
@@ -46,7 +46,7 @@ def saved_path(path: Path) -> Path:
 
 
 def _stamps(project_dir: Path, path: Path) -> Stamps:
-    """What the counts of a version are made from, as it is now: the labels, the images and the version.
+    """What the counts of a version are made from, as it is now: the labels, images, tasks, settings, version.
 
     Args:
         project_dir: folder of the project.
@@ -55,7 +55,13 @@ def _stamps(project_dir: Path, path: Path) -> Stamps:
     Returns:
         ``[mtime_ns, size]`` of each file (None for a file that does not exist), in a fixed order.
     """
-    files = (annotations_path(project_dir), Manifest(project_dir).path, path)
+    files = (
+        annotations_path(project_dir),
+        Manifest(project_dir).path,
+        project_dir / TASKS_FILE,  # the tasks a version takes from (#4527)
+        project_dir / PROJECT_FILE,  # whether the labels accepted in a batch teach (#4527)
+        path,
+    )
     return [list(stamp) if stamp else None for stamp in map(file_stamp, files)]
 
 
