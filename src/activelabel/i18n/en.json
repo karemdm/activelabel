@@ -6619,6 +6619,7 @@
   "shapes.clean_shapes_one": "{n} polygon",
   "shapes.clean_shapes_other": "{n} polygons",
   "shapes.clean_apply": "Clean up",
+  "shapes.clean_no_size": "The size of this image is not known yet, so Clean up cannot measure pixels",
   "shapes.clean_none": "This image has no polygon to clean up",
   "shapes.cleaned": "Polygons cleaned up",
   "cli.listening": "listening on {host}: other machines of the network can reach it. They need the access token of this run; open {url} (localhost needs none).",

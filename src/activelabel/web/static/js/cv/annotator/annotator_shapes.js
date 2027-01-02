@@ -155,9 +155,10 @@ export function splitNow(a) {
 export function cleanNow(a) {
   if (!a.shapes.editable()) return false;
   const item = a.items[a.at];
+  if (!item?.width || !item?.height) { toast(t('shapes.clean_no_size'), 'warning', 4000); return false; }
   const selected = a.shapes.selected();
   const view = openCleanUp({
-    labels: a.shapes.labels(), selection: a.shapes.selection?.() ?? [], size: item?.width ? item : null,
+    labels: a.shapes.labels(), selection: a.shapes.selection?.() ?? [], size: item,
     apply: (labels) => { a.shapes.add(labels); a.shapes.select(selected); toast(t('shapes.cleaned'), 'info', 4000); },
   });
   if (!view) toast(t('shapes.clean_none'), 'warning', 4000);

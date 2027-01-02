@@ -7,9 +7,18 @@ const p = await import('../../../../../src/activelabel/web/static/js/cv/annotato
 const square = (x, y, side) => [[x, y], [x + side, y], [x + side, y + side], [x, y + side]];
 const SIZE = { width: 100, height: 100 };   // one pixel is 0.0001 of the image
 
-test('#4469: the area of a ring is a share of the image, whatever its direction', () => {
-  assert.ok(Math.abs(p.ringArea(square(0, 0, 0.5)) - 0.25) < 1e-12);
-  assert.ok(Math.abs(p.ringArea(square(0, 0, 0.5).reverse()) - 0.25) < 1e-12);
+test('#4483: the union of overlapping rings, not its largest ring, sizes a piece and decides which one stays', () => {
+  const pieces = p.piecesOf({ polygons: [square(0, 0, 0.1), square(0.05, 0.05, 0.1), square(0.5, 0.5, 0.12)] });
+  assert.ok(Math.abs(pieces[0].area - 0.0175) < 1e-9, 'the union of the two squares is the largest piece');
+  assert.equal(pieces[0].polygons.length, 2);
+  assert.ok(Math.abs(pieces[1].area - 0.0144) < 1e-9);
+});
+
+test('#4483: the piece of touching rings is larger than a single loose piece (80 px of two 40 px rings)', () => {
+  const wide = { polygons: [square(0, 0, 0.1), square(0.1, 0, 0.1), square(0.5, 0.5, 0.05)] };
+  const pieces = p.piecesOf(wide);
+  assert.ok(Math.abs(pieces[0].area - 0.02) < 1e-9);
+  assert.equal(pieces[0].polygons.length, 2);
 });
 
 test('#4469: the pieces of a polygon come largest first, each with the holes inside it', () => {
@@ -35,16 +44,16 @@ test('#4469: rings that overlap, or one inside another out of every hole, are on
   assert.equal(p.canSplit(null), false);
 });
 
-test('#4469: Split keeps the place and the fields of the polygon without its track, the other pieces keep only the class', () => {
+test('#4483: Split keeps the fields of the polygon in every piece, and the track only in the largest', () => {
   const other = { label: 'dog', polygons: [square(0.9, 0, 0.05)], bbox: [0.9, 0, 0.05, 0.05] };
-  const label = { label: 'cat', id: 7, track: 3, interpolated: true, note: 'kept', polygons: [square(0.6, 0.6, 0.1), square(0, 0, 0.4)], holes: [square(0.1, 0.1, 0.1)], bbox: [0, 0, 0.7, 0.7] };
+  const label = { label: 'cat', id: 7, track: 3, interpolated: true, note: 'kept', source: 'model', score: 0.9, model: 'm1', attributes: { a: 1 }, polygons: [square(0.6, 0.6, 0.1), square(0, 0, 0.4)], holes: [square(0.1, 0.1, 0.1)], bbox: [0, 0, 0.7, 0.7] };
   const out = p.withSplit([other, label, other], 1);
   assert.equal(out.parts, 2);
   assert.equal(out.labels.length, 4);
   assert.equal(out.labels[0], other);
   assert.equal(out.labels[3], other);
-  assert.deepEqual(out.labels[1], { label: 'cat', id: 7, note: 'kept', polygons: [square(0, 0, 0.4)], holes: [square(0.1, 0.1, 0.1)], bbox: [0, 0, 0.4, 0.4] });
-  assert.deepEqual(out.labels[2], { label: 'cat', polygons: [square(0.6, 0.6, 0.1)], bbox: [0.6, 0.6, 0.1, 0.1] });
+  assert.deepEqual(out.labels[1], { label: 'cat', id: 7, track: 3, note: 'kept', source: 'model', score: 0.9, model: 'm1', attributes: { a: 1 }, polygons: [square(0, 0, 0.4)], holes: [square(0.1, 0.1, 0.1)], bbox: [0, 0, 0.4, 0.4] });
+  assert.deepEqual(out.labels[2], { label: 'cat', id: 7, note: 'kept', source: 'model', score: 0.9, model: 'm1', attributes: { a: 1 }, polygons: [square(0.6, 0.6, 0.1)], bbox: [0.6, 0.6, 0.1, 0.1] });
   assert.equal(p.withSplit([other], 0), null, 'one piece is not split');
 });
 
@@ -91,8 +100,8 @@ test('#4469: Clean up takes the selected polygons, or every polygon, and counts 
   const plan = p.cleanPlan(labels, [0, 2], 50, SIZE);
   assert.deepEqual([plan.holes, plan.specks, [...plan.changes.keys()]], [1, 1, [0, 2]]);
   assert.equal(p.cleanPlan(labels, [0, 2], 1, SIZE).changes.size, 0);
-  assert.equal(p.cleanPlan(labels, [0], 50, null).changes.size, 0, 'an image of unknown size counts as 1000 x 1000');
-  assert.equal(p.cleanPlan(labels, [0], 500, null).changes.size, 1);
+  assert.equal(p.cleanPlan(labels, [0], 500, null).changes.size, 0, 'an image of unknown size changes nothing');
+  assert.equal(p.cleanPlan(labels, [0], 500, { width: 0, height: 0 }).changes.size, 0);
   const out = p.withClean(labels, plan);
   assert.equal(out[1], box);
   assert.deepEqual(out[0].polygons, [square(0, 0, 0.3)]);

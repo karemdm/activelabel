@@ -151,4 +151,9 @@ test('#4469: Clean up applies one change and keeps the selection; an image witho
   const locked = segScreen([specked], []);
   locked.shapes.editable = () => false;
   assert.equal(s.cleanNow(locked), false);
+  const blind = segScreen([specked], []);
+  blind.items = [{}];
+  blind.at = 0;
+  assert.equal(s.cleanNow(blind), false, 'no size of the image: no dialog, no 1000 x 1000');
+  assert.equal(document.querySelector('dialog.clean-dialog'), null);
 });

@@ -3,29 +3,18 @@
  * `cleanBits`, mask-actions.js `splitSelected`, `cleanPlan` and `applyClean`). ActiveLabel keeps polygons, so a piece
  * of a label is one of its outer rings with the holes inside it: outer rings whose edges meet, or one inside another
  * and out of every hole, are one piece. The size of a piece is its area, its holes taken out; the size of a hole is the
- * area of its ring. Split makes one label per piece, the largest first: it keeps the place and the other fields of the
- * label but not its track (the parts are separate objects now), the other parts keep only the class. Clean up takes
+ * area of its ring. Split makes one label per piece, the largest first: it keeps the place and every field of the
+ * label, its track too; the other parts keep the fields but not the track (the parts are separate objects now). Clean up takes
  * out the loose pieces and fills the holes under a size in pixels of the image; the largest piece always stays, and a
  * cleaned label keeps its track but is a keyframe from then on. Pure: nothing here touches the page. */
 import { isRing, ringsBox } from './polygon_geometry.js';
+import { coveredArea } from './polygon_area.js';
+import { ringArea } from './geometry_checks.js';
+import { keyframe } from './box_geometry.js';
 import { edgesMeet, insideRing } from './polygon_holes.js';
 
 /** @typedef {import('./polygon_geometry.js').Ring} Ring */
 /** @typedef {{polygons: Ring[], holes: Ring[], area: number}} Piece One piece: its outer rings, its holes and its area, relative. */
-
-/**
- * The area of a ring, relative to the image (shoelace).
- * @param {Ring} ring The ring.
- * @returns {number} The share of the image it covers.
- */
-export function ringArea(ring) {
-  let sum = 0;
-  ring.forEach((p, i) => {
-    const q = ring[(i + 1) % ring.length];
-    sum += p[0] * q[1] - q[0] * p[1];
-  });
-  return Math.abs(sum) / 2;
-}
 
 /**
  * Whether the boxes of two rings overlap or touch (a cheap test before {@link edgesMeet}).
@@ -92,7 +81,7 @@ export function piecesOf(label) {
   const pieces = found.map((g) => ({
     polygons: g.rings.map((i) => outer[i]),
     holes: g.holes,
-    area: Math.max(0, Math.max(...g.rings.map((i) => areas[i])) - g.holes.reduce((sum, h) => sum + ringArea(h), 0)),
+    area: coveredArea(g.rings.map((i) => outer[i]), g.holes),
   })).sort((x, y) => y.area - x.area);
   if (pieces.length && homeless.length) pieces[0].holes.push(...homeless);
   return pieces;
@@ -119,18 +108,8 @@ function withPieces(base, pieces) {
 }
 
 /**
- * A label a person edited: a shape filled between keyframes loses its mark (as box_geometry.js does).
- * @param {Record<string, any>} label The label.
- * @returns {Record<string, any>} The label without `interpolated`.
- */
-function keyframe(label) {
-  const { interpolated: _filled, ...rest } = label;
-  return rest;
-}
-
-/**
  * The labels with one label split into its pieces (Split, Shift + J): the largest keeps the place and the other fields
- * of the label without its track, the others follow it with only the class. One list, so one Ctrl + Z undoes it.
+ * of the label, track included, the others follow it with the class, the origin, the attributes and the score (only the track stays with the largest piece). One list, so one Ctrl + Z undoes it.
  * @param {Record<string, any>[]} labels The labels of the image.
  * @param {number} place The place of the label.
  * @returns {{labels: Record<string, any>[], parts: number}|null} The new list and how many labels the pieces became,
@@ -140,8 +119,8 @@ export function withSplit(labels, place) {
   const label = labels[place];
   if (!canSplit(label)) return null;
   const pieces = piecesOf(label);
-  const { track: _track, ...kept } = keyframe(label);
-  const parts = pieces.map((piece, k) => withPieces(k === 0 ? kept : { label: label.label }, [piece]));
+  const { track: _track, ...kept } = keyframe(/** @type {any} */ (label));
+  const parts = pieces.map((piece, k) => withPieces(k === 0 ? { ...kept, ...(label.track == null ? {} : { track: label.track }) } : kept, [piece]));
   return { labels: [...labels.slice(0, place), ...parts, ...labels.slice(place + 1)], parts: parts.length };
 }
 
@@ -167,7 +146,7 @@ export function cleanLabel(label, least) {
     return { ...piece, holes };
   });
   if (!specks && !filled) return { label, holes: 0, specks: 0 };
-  return { label: keyframe(withPieces(label, cleaned)), holes: filled, specks };
+  return { label: keyframe(/** @type {any} */ (withPieces(label, cleaned))), holes: filled, specks };
 }
 
 /**
@@ -189,11 +168,12 @@ export function cleanTargets(labels, selection) {
  * @param {number} pixels The size in pixels of the image: smaller holes and pieces go.
  * @param {{width?: number, height?: number}|null} size The image in pixels.
  * @returns {{changes: Map<number, Record<string, any>>, holes: number, specks: number}} The new label of each place
- *   that changes, and the holes filled and pieces removed in all.
+ *   that changes, and the holes filled and pieces removed in all (nothing when the size of the image is unknown).
  */
 export function cleanPlan(labels, places, pixels, size) {
-  const least = pixels / (Math.max(1, size?.width || 1000) * Math.max(1, size?.height || 1000));
   const plan = { changes: new Map(), holes: 0, specks: 0 };
+  if (!size?.width || !size?.height) return plan;
+  const least = pixels / (size.width * size.height);
   for (const place of places) {
     const done = cleanLabel(labels[place], least);
     if (done.label === labels[place]) continue;
