@@ -56,7 +56,7 @@ test('the grid asks for one page with the filter and draws a card per image', as
   assert.equal(grid.node.querySelector('.pager-pages'), null);  // one page: no page buttons
   const name = grid.node.querySelector('.thumb-name');
   assert.equal(name.textContent, 'img0.png');
-  assert.ok(name.querySelector('wbr'), '#3645: a name may wrap after a separator, never inside the number');
+  assert.equal(name.querySelector('.thumb-name-tail').textContent, 'img0.png', '#4592: a name without a separator is one line, cut at its start');
   assert.equal(name.dataset.tip, 'img0.png', '#3856: a name cut short shows whole in the tip of the card, which takes no extra stop');
   assert.equal(name.hasAttribute('tabindex'), false);
   assert.ok(name.closest('.thumb').classList.contains('tip-row'));
@@ -939,4 +939,28 @@ test('#4582 #4598: a new page brings the head of the grid under the top bar, and
   assert.match(gallery, /\.grid-wrap \{ scroll-margin-top: calc\(var\(--topbar-h\) \+ var\(--space-3\)\); \}/);
   const tasks = readFileSync(new URL('../../../../src/activelabel/web/static/css/tasks.css', import.meta.url), 'utf8');
   assert.doesNotMatch(tasks.match(/\.gf-tools \{[^}]*\}/)[0], /margin-left: auto/);
+});
+
+test('#4593 #4592: the tags of an image are one chip on the corner of its card, and its name is on two lines, cut in the middle', async () => {
+  setMessages({ 'lightbox.tags': 'Tags' }, 'en');
+  let grid;
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 2, items: [
+    { id: 'a', name: 'carnation/train_00068.jpg', tags: ['night', 'blurry', 'batch 3'] }, { id: 'b', name: 'b.png', tags: [] }] }) });
+  try {
+    grid = imageGrid({ projectId: 7, query: () => ({ status: 'active' }), selectable: true });
+    await grid.reload();
+  } finally { globalThis.fetch = real; }
+  const [tagged, plain] = grid.node.querySelectorAll('.thumb');
+  const chip = tagged.querySelector(':scope > .thumb-user-tags');
+  assert.ok(chip, 'on the card, not in the line under the image');
+  assert.equal(tagged.querySelector('.thumb-meta .tag-user'), null);
+  assert.equal(chip.querySelector('.thumb-user-tags-name').textContent, 'night');
+  assert.equal(chip.querySelector('.thumb-user-tags-more').textContent, '+2');
+  assert.equal(chip.title, 'Tags: night, blurry, batch 3');
+  assert.equal(chip.querySelector('.sr-only').textContent, 'Tags: night, blurry, batch 3');
+  assert.equal(plain.querySelector('.thumb-user-tags'), null);
+  const name = tagged.querySelector(':scope > .thumb-name');
+  assert.deepEqual([name.querySelector('.thumb-name-head').textContent, name.querySelector('.thumb-name-tail').textContent], ['carnation/train_', '00068.jpg']);
+  assert.equal(name.dataset.tip, 'carnation/train_00068.jpg');
 });

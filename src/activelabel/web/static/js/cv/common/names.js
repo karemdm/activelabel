@@ -81,6 +81,17 @@ export function breakableName(name) {
   return pieces.flatMap((piece, i) => (i < pieces.length - 1 ? [piece, el('wbr')] : [piece]));
 }
 
+/** An image name in two parts for a narrow card (#4592): what comes before the last "/", "_" or "-", and the rest,
+ *  which holds the number and the extension that tell names apart ("carnation/train_" and "00068.jpg"). Each part is
+ *  cut on its own line (the start at its end, the rest at its start), so the name is cut in the middle, never lost.
+ *  @param {string} name The image name.
+ *  @returns {{head: string, tail: string}} The two parts; `head` is empty when the name has no separator. */
+export function nameParts(name) {
+  const text = String(name || '');
+  const at = Math.max(text.lastIndexOf('/'), text.lastIndexOf('_'), text.lastIndexOf('-'));
+  return at > 0 && at < text.length - 1 ? { head: text.slice(0, at + 1), tail: text.slice(at + 1) } : { head: '', tail: text };
+}
+
 /** Large selectable cards for the task. Returns {node, get, set, setMode}; `setMode` tells the Segmentation card
  *  which mode the project has (`semantic` describes regions by class instead of the outline of each object).
  *  @param {string} name The name of the radio group (the ids of the cards start with it).

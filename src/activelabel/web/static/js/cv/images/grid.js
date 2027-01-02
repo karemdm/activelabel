@@ -1,7 +1,7 @@
 // @ts-check
 /* The thumbnail grid of a project's images: paged, filterable and selectable, with the editable values of a
  * regression image on its card. */
-import { breakableName, issueName, issueTag } from '../common/names.js';
+import { issueName, issueTag, nameParts } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
 import { readImages } from './id_lists.js';
 import { api } from '../../shell/api.js';
@@ -27,8 +27,6 @@ const SIZES = [60, 120, 240];
 export const score = (value) => nf2.format(value);
 
 /** The most tags a card shows by name; the rest are one "+n" chip. */
-const USER_TAGS_SHOWN = 3;
-
 /**
  * The query string of one page of the grid: `q` is what query() returns.
  * @param {Record<string, any>} q The filter, the sort and the rest the grid shows.
@@ -617,12 +615,12 @@ function card(grid, img, index) {
       grid.classes ? findingIcon(img.issues) : null,
       info && info.badge),   // the state sits on the image, the same on every page that lists images (#2268, #2636)
     box,
-    fullName(el('span', { class: 'thumb-name' }, ...breakableName(img.name)), img.name, null),   // over the image on hover and focus (#4121); the image button has the stop
+    userTags(img),   // on the corner of the image: a card with a tag is as tall as the others (#4593)
+    fullName(cardName(img.name), img.name, null),   // over the image on hover and focus (#4121); the image button has the stop
     el('div', { class: 'thumb-meta' },
       info && info.spoken,
       valueLine(grid.projectId, img, grid.targets && grid.targets(), grid.onValue),
       tagsOf(grid, img),
-      userTags(img),
       img.status === 'excluded' && img.excluded_reason
         ? el('span', { class: 'thumb-uniq thumb-reason' }, exclusionReason(img.excluded_reason))   // why it left the dataset (#1742)
         : null,
@@ -653,16 +651,29 @@ function tagsOf(grid, img) {
     kept.length ? explained(el('span', { class: 'tag tag-kept' }, t('tag.kept')), t('tag.kept.help', { problems: kept.map(issueTag).join(', ') }), false) : null);
 }
 /**
- * The tags the person put on an image (Apply tag…, #2520): the first few as chips, the rest said in a "+n" chip.
- * @param {*} img The image (`tags` when it has some).
- * @returns {HTMLElement|null} The chips, or null for an image without tags.
+ * The tags the person put on an image, as one chip on the top corner of its card (#4593, as the Continuous Learning's
+ * components/image-tags.js paintTileTags): the first tag and "+n"; the whole list in its title and for a screen reader.
+ * @param {*} img The image.
+ * @returns {HTMLElement|null} The chip, or null without tags.
  */
 function userTags(img) {
   const tags = img.tags || [];
   if (!tags.length) return null;
-  return el('span', { class: 'thumb-tags', 'aria-label': t('lightbox.tags') },
-    ...tags.slice(0, USER_TAGS_SHOWN).map((tag) => fullName(el('span', { class: 'tag tag-user', translate: 'no' }, tag), tag, null)),
-    tags.length > USER_TAGS_SHOWN ? explained(el('span', { class: 'tag tag-user' }, `+${num(tags.length - USER_TAGS_SHOWN)}`), tags.join(', '), false) : null);
+  const all = tags.join(', ');
+  return el('span', { class: 'thumb-user-tags', title: `${t('lightbox.tags')}: ${all}`, translate: 'no' },
+    icon('tag', 12),
+    el('span', { class: 'thumb-user-tags-name', 'aria-hidden': 'true' }, tags[0]),
+    tags.length > 1 ? el('span', { class: 'thumb-user-tags-more', 'aria-hidden': 'true' }, `+${num(tags.length - 1)}`) : null,
+    el('span', { class: 'sr-only' }, `${t('lightbox.tags')}: ${all}`));
+}
+/**
+ * The name of a card, shown over the top of its image on hover and focus: on two lines, cut in the middle (#4592).
+ * @param {string} name The image name.
+ * @returns {HTMLElement} The name.
+ */
+function cardName(name) {
+  const { head, tail } = nameParts(name);
+  return el('span', { class: 'thumb-name' }, head ? el('span', { class: 'thumb-name-head' }, head) : null, el('span', { class: 'thumb-name-tail' }, tail));
 }
 /**
  * The line over the grid: the range ("1–60 of 1,100"), for a screen reader only when the pager shows it (#4598), in the
