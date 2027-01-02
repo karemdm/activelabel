@@ -48,7 +48,7 @@ STATE_FILE = "batch_predictions.json"
 FOLDER = "batch_predict"
 MAX_FILES = 20_000
 MAX_REJECTED = 200
-TOP = 3  # classes of a classifier written per image
+TOP = 3  # classes of a classifier written per image, whatever their confidence (#4529)
 OBJECT_KINDS = ("detection", "instance", "keypoints", "obb")
 BOX_COLUMNS = ("file", "class", "confidence", "x_min", "y_min", "x_max", "y_max")
 CLASS_COLUMNS = ("file", "class", "confidence", "class_2", "confidence_2", "class_3", "confidence_3")
@@ -262,7 +262,9 @@ def start(
         project: The project.
         project_dir: Folder of the project.
         model: Number of the saved model.
-        confidence: Lowest confidence of an object kept (the model's suggestion or the default when None).
+        confidence: Lowest confidence of an object kept (when None: the model's suggestion, else the default
+            of its kind, lower for an open-vocabulary model, as in the pre-annotation). A classifier's rows
+            list its best classes whatever their confidence (:func:`class_row`).
         device: Where the model runs (``auto``, ``cpu``, ``cuda:N`` or ``mps``).
 
     Returns:
@@ -282,6 +284,7 @@ def start(
         given,
         public_models.suggested_confidence(predictor.card),
         preannotate_options.trained_tiles(predictor.card),
+        bool(predictor.card.get("open_vocabulary")),  # its confidence starts lower (#4529)
     )
     result_file(project_dir).unlink(missing_ok=True)
     return _queue(runner, project, project_dir, model, predictor.kind, options, device, waiting)
@@ -455,9 +458,14 @@ def class_row(
 ) -> dict[str, Any]:
     """The row of a classified image: its class and confidence, then the next two.
 
+    The row ranks every class of the model, so it lists the :data:`TOP` best whatever their confidence: the
+    minimum confidence is a setting of the object kinds only (the dialog asks it only of them), and a
+    classifier's row always says what the model found most likely (#4529). Without the logits (a worker
+    that did not send them) the row has the one label the worker kept, or none.
+
     Args:
         name: The file name.
-        labels: The predicted labels (one, or none under the confidence).
+        labels: The predicted labels (one, or none under the confidence): used only without ``logits``.
         logits: Raw outputs of the network (the order of ``classes``), when the worker sent them.
         classes: The model's classes.
 

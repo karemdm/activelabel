@@ -2,6 +2,7 @@ import functools
 import io
 import json
 import zipfile
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -10,6 +11,7 @@ from training_fakes import saved_model_project, wait_for
 
 from activelabel.core.errors import CodedError, ConflictError
 from activelabel.jobs import done_parts
+from activelabel.preannotate import options as preannotate_options
 from activelabel.training.inference import batch_predict
 
 FINISHED = ("done", "failed", "cancelled")
@@ -336,3 +338,33 @@ def test_the_columns_follow_the_kind():
 
 def test_softmax_sums_to_one():
     assert sum(batch_predict.softmax([1.0, 2.0, 3.0])) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(
+    ("open_vocabulary", "expected"),
+    [(True, preannotate_options.CONFIDENCE_OPEN_VOCABULARY), (False, preannotate_options.CONFIDENCE_DEFAULT)],
+)
+def test_4529_an_open_vocabulary_model_starts_from_the_lower_confidence_of_the_pre_annotation(
+    project, tmp_path, monkeypatch, open_vocabulary, expected
+):
+    state, runner, project_dir = project
+    upload(tmp_path, project_dir, runner, count=1)
+    real = runner.predictor(1, 1)
+    card = {k: v for k, v in real.card.items() if k != "suggested_threshold"}
+    monkeypatch.setattr(
+        runner,
+        "predictor",
+        lambda *_a, **_k: replace(real, kind="detection", card={**card, "open_vocabulary": open_vocabulary}),
+    )
+    queued = {}
+    monkeypatch.setattr(batch_predict, "_queue", lambda *args: queued.update(options=args[5]))
+    batch_predict.start(runner, state.project(1), project_dir, 1)
+    assert queued["options"]["confidence"] == pytest.approx(expected)
+    batch_predict.start(runner, state.project(1), project_dir, 1, confidence=0.6)
+    assert queued["options"]["confidence"] == pytest.approx(0.6)  # a confidence given is kept
+
+
+def test_4529_a_classifier_row_lists_its_best_classes_whatever_the_confidence():
+    """The minimum confidence is a setting of the object kinds: a classifier's row ranks every class."""
+    row = batch_predict.class_row("x.jpg", [], [0.1, 0.0, 0.2, 0.05], ["a", "b", "c", "d"])
+    assert [row["class"], row["class_2"], row["class_3"]] == ["c", "a", "d"] and row["confidence"] < 0.5
