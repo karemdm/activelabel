@@ -342,7 +342,8 @@ fold (`fold_1`...) and `test`.
 - **Tracks of a video** (detection): `mot` and `cvat_video` write one folder per video whose frames are in the
   version, with every such frame in the order of the video and the track of each box; the parts do not apply.
   MOT is `<video>/img1/000121.jpg...`, `<video>/gt/gt.txt` (`frame,id,left,top,width,height,conf,class,visibility`,
-  `id` -1 for a box without a track, `conf` 0 for a box filled by interpolation), `<video>/gt/labels.txt` and
+  `id` -1 for a box without a track, `conf` 1 for every box: MOT cannot mark a box filled by interpolation and
+  reads `conf` 0 as an ignored region), `<video>/gt/labels.txt` and
   `<video>/seqinfo.ini`; CVAT for video 1.1 is `<video>/annotations.xml` (one `<track>` per track, a box without a
   track in the `<image>` of its frame) and `<video>/images/frame_000120.jpg...`. The frames keep their number in
   the video (MOT from 1), so importing the files into a video task of the same video (docs/IMPORT.md) gives the

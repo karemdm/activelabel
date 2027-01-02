@@ -9,8 +9,9 @@ A label on a frame that the task does not use is counted (``frames_not_in_task``
   ``frame_filter`` whose numbers are not all on that grid (``start_frame + k * step``) is read as task
   frames ``0..size-1`` and converted to video frames ``start + i * step``.
 * MOT ``gt.txt`` / ``det.txt``: ``frame,id,left,top,width,height,conf,class,...``; frames are 1-based and a
-  negative ``id`` (-1) is a box without a track. A tracked box with ``conf`` 0 is read as interpolated.
-  In CVAT for video, a track ``box`` with ``keyframe="0"`` is interpolated too.
+  negative ``id`` (-1) is a box without a track. A line with ``conf`` 0 is an ignored region of the
+  MOTChallenge (a distractor) and gives no box; MOT cannot say that a box was interpolated.
+  In CVAT for video, a track ``box`` with ``keyframe="0"`` is interpolated.
 * YOLO txt per frame (``frame_000120.txt``): the trailing integer of the file name.
 * COCO with ``frame_id`` / ``frame_index`` / ``frame`` in ``images``, or a trailing integer in
   ``file_name`` (COCO-VID, TAO).
@@ -359,6 +360,8 @@ def parse_mot(ctx: ParseContext, files: list[Path]) -> None:
             if frame < 0:
                 ctx.problem("invalid_annotation", where)
                 continue
+            if len(v) > 6 and v[6] == 0:  # conf 0: an ignored region of the MOTChallenge, not a box
+                continue
             seen.append(frame)
             if names:
                 cls = _int(v[7]) if len(v) > 7 else None
@@ -375,8 +378,7 @@ def parse_mot(ctx: ParseContext, files: list[Path]) -> None:
             if box is not None:
                 track = _int(v[1])
                 track = None if track is None or track < 0 else track
-                filled = track is not None and v[6] == 0  # conf 0: a box filled by interpolation
-                ctx.add_label(rec, Label(name, bbox=box, track=track, interpolated=True if filled else None))
+                ctx.add_label(rec, Label(name, bbox=box, track=track))
     if seen:
         _cover(ctx, min(seen), max(seen))
 

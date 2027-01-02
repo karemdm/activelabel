@@ -662,7 +662,8 @@ def test_the_tracks_of_a_video_come_back_when_the_export_is_imported(tmp_path, f
         got, want = result.labels.get(target.frames[n].id, []), VIDEO_LABELS.get(n, [])
         _same(got, want)
         assert [lb.track for lb in got] == [lb.track for lb in want], n
-        assert [lb.interpolated for lb in got] == [lb.interpolated for lb in want], n  # #4474
+        filled = [lb.interpolated for lb in want] if fmt == "cvat_video" else [None] * len(want)
+        assert [lb.interpolated for lb in got] == filled, n  # MOT cannot mark them
     assert check_export(project_dir, 1, fmt) == summary
 
 
