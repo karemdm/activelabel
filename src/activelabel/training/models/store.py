@@ -46,19 +46,6 @@ WEIGHTS = "best.pt"
 _lock_for = folder_lock_registry()
 
 
-def share_file(source: Path, target: Path) -> None:
-    """Give a file a second name (a hard link), or a copy where the disk has no links.
-
-    Args:
-        source: the file.
-        target: its new name, not existing yet.
-    """
-    try:
-        os.link(source, target)
-    except OSError:
-        shutil.copy2(source, target)
-
-
 class ModelNotFound(RecordNotFound):
     """No model with this number."""
 
@@ -408,7 +395,10 @@ class ModelStore:
             }
             # the weights are in the model's folder before its card, and leave the run only after it (#4525):
             # a stop in between leaves a folder no card names, or the weights twice, never a card without them
-            share_file(run_dir / WEIGHTS, folder / WEIGHTS)
+            try:  # a second name for the same file; a copy where the disk has no links
+                os.link(run_dir / WEIGHTS, folder / WEIGHTS)
+            except OSError:
+                shutil.copy2(run_dir / WEIGHTS, folder / WEIGHTS)
             if (run_dir / ENVIRONMENT_FILE).exists():  # runs before #888 have none
                 shutil.copy2(run_dir / ENVIRONMENT_FILE, folder / ENVIRONMENT_FILE)
             write_json(folder / "model.json", card)
