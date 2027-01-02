@@ -6,12 +6,15 @@ from list_index_cases import built, forget_memory, write_project
 from sample_images import make_image
 
 from activelabel.core import storage
+from activelabel.datasets.store import DatasetStore
 from activelabel.images import filters, list_index, list_snapshot
 from activelabel.images.manifest import Manifest
 from activelabel.labels import model as labels_model
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.web.core import facet_cache
 from activelabel.web.core.errors import ApiError
-from activelabel.web.core.image_listing import filtered_ids
+from activelabel.web.core.image_listing import filtered_ids, split_sizes
 
 
 def test_filtered_ids_answer_every_image_the_filter_keeps(tmp_path):
@@ -55,6 +58,7 @@ QUERIES = [
     {"task": 1, "job": 2},
     {"tags": "look", "ids_only": 1},
     {"offset": 2, "limit": 3},
+    {"facets": 1, "parts_of": 9},
 ]
 
 
@@ -139,3 +143,48 @@ def test_a_fresh_process_lists_a_page_without_parsing_the_big_files(tmp_path, mo
         assert client.get("/api/projects/1/images").json() == expected
     finally:
         list_index.uninstall()
+
+
+def _split_project(tmp_path, kfold=None):
+    """A project with a dataset version of 30 images (class ``b`` on every third), then 4 images more."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a", "b"]})
+    upload(client, 1, [make_image(tmp_path / f"in/{k}.png", seed=k) for k in range(30)])
+    ids = [r.id for r in state.manifest(1).all()]
+    images = {i: [Label("a" if k % 3 else "b", bbox=[0, 0, 0.5, 0.5])] for k, i in enumerate(ids)}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["a", "b"], images, {}))
+    body = {"kfold": kfold, "split": {"train": 0, "val": 0, "test": 10}} if kfold else {}
+    assert client.post("/api/projects/1/datasets", json=body).status_code == 200
+    upload(client, 1, [make_image(tmp_path / f"later/{k}.png", seed=100 + k) for k in range(4)])
+    return client, state, ids
+
+
+def _split_facet(client, **query):
+    answer = client.get("/api/projects/1/images", params={"facets": 1, "parts_of": 1, **query})
+    assert answer.status_code == 200, answer.text
+    return answer.json()["facets"]["split"]
+
+
+def test_the_images_outside_a_version_are_a_part_of_their_own(tmp_path):
+    client, state, ids = _split_project(tmp_path)
+    outside = client.get("/api/projects/1/images", params={"dataset": 1, "part": "none"}).json()
+    later = {r.id for r in state.manifest(1).all()} - set(ids)
+    assert outside["total"] == 4 and {i["id"] for i in outside["items"]} == later
+
+
+def test_the_parts_of_a_version_are_counted_among_the_images_the_other_filters_keep(tmp_path):
+    client, _, _ = _split_project(tmp_path)
+    assert _split_facet(client) == {"train": 21, "val": 6, "test": 3, "none": 4}
+    assert _split_facet(client, dataset=1, part="val") == {"train": 21, "val": 6, "test": 3, "none": 4}
+    picked = _split_facet(client, classes="b")  # 10 of the 30 annotated images, none of the new ones
+    assert sum(picked.values()) == 10 and picked["none"] == 0
+    assert sum(_split_facet(client, tags="nope").values()) == 0
+    assert client.get("/api/projects/1/images", params={"facets": 1}).json()["facets"].get("split") is None
+
+
+def test_the_folds_are_counted_and_a_version_that_is_gone_counts_nothing(tmp_path):
+    client, state, ids = _split_project(tmp_path, kfold=3)
+    assert _split_facet(client) == {"fold0": 9, "fold1": 9, "fold2": 9, "test": 3, "none": 4}
+    assert _split_facet(client, parts_of=9) == {}
+    DatasetStore(state.store.dir(1)).delete(1)
+    assert split_sizes(state.store.dir(1), 1, ids) == {}

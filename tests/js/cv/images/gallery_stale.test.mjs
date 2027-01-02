@@ -21,6 +21,8 @@ test('a part of a version exists only while the version and that part are there 
   assert.equal(splitExists({ n: 9, part: 'train', fold: null }, versions), false, 'a deleted version');
   assert.equal(splitExists({ n: 1, part: null, fold: 4 }, versions), false, 'a fold the version does not have');
   assert.equal(splitExists({ n: 1, part: 'test', fold: null }, versions), false, 'an empty test part');
+  assert.equal(splitExists({ n: 1, part: 'none', fold: null }, versions), true, '#4600: the images outside a version');
+  assert.equal(splitExists({ n: 9, part: 'none', fold: null }, versions), false, '#4600: outside a deleted version');
 });
 
 test('the classes the project no longer has leave the filter (#4532)', () => {

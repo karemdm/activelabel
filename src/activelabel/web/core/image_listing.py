@@ -5,6 +5,7 @@ Shared by the image list endpoint and by the endpoints that act on "every image 
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, fields, replace
 from functools import cache
 from pathlib import Path
@@ -19,7 +20,7 @@ from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import scope
 from activelabel.curation.text_search import search as text_search
 from activelabel.curation.uniqueness import scores as uniqueness
-from activelabel.datasets.store import DatasetStore
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images import curation_record, filters
 from activelabel.images import query as images_query
 from activelabel.images import tags as image_tags
@@ -38,6 +39,7 @@ from activelabel.workspace import task_images
 SIMILAR_COUNT = 24  # images shown by "Show similar" (#613)
 TEXT_COUNT = 48  # images shown by a text search (#624)
 MAX_PAGE = 500
+OUTSIDE = "none"  # the part of the images outside a dataset version (#4600)
 GEOMETRY_TASKS = (Task.DETECTION, Task.SEGMENTATION)  # the types the geometry checks read (#4079)
 
 
@@ -56,8 +58,13 @@ class ImageQuery:
         job: Keep the images of this job (1-based; needs ``task``).
         round: Keep the images of this round of active learning, in the order they were chosen.
         dataset: Keep the images of this dataset version.
-        part: With ``dataset``: ``train``, ``val`` or ``test``.
+        part: With ``dataset``: ``train``, ``val`` or ``test``; ``none`` keeps the images outside the version
+            (#4600).
         fold: With ``dataset``: keep this fold (0-based).
+        parts_of: With ``facets``: also count the images per part of this dataset version
+            (``facets.split``: ``train``, ``val``, ``test`` or ``fold0``, ``fold1``..., and ``none`` for the
+            images outside it) among the images the other filters keep, the part in use left aside (#4583);
+            empty for a version that no longer exists.
         sort: ``uniqueness_desc`` (most unique first) or ``uniqueness_asc`` (most repeated first), by the
             saved uniqueness scores, images without a score last; ``name`` (by file name), ``added`` (oldest
             first) or ``objects`` (most labels first). Empty keeps the order of the project.
@@ -110,6 +117,7 @@ class ImageQuery:
     dataset: int | None = None
     part: str | None = None
     fold: int | None = None
+    parts_of: int | None = None
     sort: str = Query("", pattern="^(|uniqueness_desc|uniqueness_asc|name|added|added_desc|objects)$")
     unique_below: float | None = Query(None, ge=0, le=1)
     group: int | None = Query(None, ge=-1)
@@ -168,20 +176,26 @@ def list_page(state: AppState, project_id: int, query: ImageQuery) -> dict[str, 
                 source,
                 counted,
             )
-        records = _restricted(state, project_id, query, source)
+        whole = _restricted(state, project_id, query, source)  # every part of a version (#4583)
         if query.unique_below is not None:
-            records = [r for r in records if r.id in scores and scores[r.id] < query.unique_below]
+            whole = [r for r in whole if r.id in scores and scores[r.id] < query.unique_below]
+        records = _in_version(project_dir, whole, query)
         if query.zero_shot or query.zero_shot_diverges:  # the most confident first (a sort below still wins)
             keep = _zero_shot_kept(project_dir, suggested, query)
             records = sorted(
                 (r for r in records if r.id in keep), key=lambda r: -float(suggested[r.id]["confidence"])
             )
+            whole = [r for r in whole if r.id in keep]
         return _ranked(
             state,
             project_id,
             query,
             wanted,
-            (_in_scope(project_dir, records, query), records),
+            (
+                _in_scope(project_dir, records, query),
+                records,
+                whole if query.facets and query.parts_of is not None else None,
+            ),
             images_query.Ranks(scores, suggested, tags=image_tags.load_tags(project_dir)),
             source,
         )
@@ -243,9 +257,10 @@ def _windowed(query: ImageQuery) -> bool:
         query: The query.
 
     Returns:
-        True when the query is plain (see :func:`_plain`) but for its facet counts and its classes.
+        True when the query is plain (see :func:`_plain`) but for its facet counts (those of the parts of a
+        version too) and its classes.
     """
-    return _plain(replace(query, facets=False, classes=""))
+    return _plain(replace(query, facets=False, classes="", parts_of=None))
 
 
 def _saved_plain_counts(project_dir: Path, source: ListSource, query: ImageQuery) -> dict[str, Any] | None:
@@ -299,7 +314,9 @@ def _index_ok(query: ImageQuery) -> bool:
 
 
 def _restricted(state: AppState, project_id: int, query: ImageQuery, source: ListSource) -> list[ImageRecord]:
-    """The images of the project that the scope filters of a query keep (task, round, dataset, status, name).
+    """The images of the project that the scope filters of a query keep (task, round, status, name).
+
+    The part of a dataset version is kept apart (:func:`_in_version`): its facet counts every part.
 
     Args:
         state: The shared state of the application.
@@ -311,7 +328,7 @@ def _restricted(state: AppState, project_id: int, query: ImageQuery, source: Lis
         The images kept, in the order the filters give.
 
     Raises:
-        ApiError: 404 ``al_round_not_found``, 404 ``dataset_not_found`` or 400 for a bad part or fold.
+        ApiError: 404 ``al_round_not_found``, or 400 ``dataset_required`` for a part or fold alone.
         CodedError: The errors of :func:`activelabel.images.query.in_task`.
     """
     project_dir = state.store.dir(project_id)
@@ -325,12 +342,6 @@ def _restricted(state: AppState, project_id: int, query: ImageQuery, source: Lis
         records = images_query.among(records, found["images"])
     if (query.part is not None or query.fold is not None) and query.dataset is None:
         raise ApiError(400, "dataset_required", "Give the dataset version of the part or fold.")
-    if query.dataset is not None:
-        try:
-            members = DatasetStore(project_dir).image_ids(query.dataset, query.part, query.fold)
-        except ValueError as error:
-            raise bad_request(error) from None
-        records = images_query.among(records, members, reorder=query.task is None)
     exact = query.issue == curation_record.EXACT_DUPLICATE  # near duplicates that are exact copies (#1735)
     issue = curation_record.NEAR_DUPLICATE if exact else query.issue
     reviewed = curation_record.load_reviewed(project_dir)
@@ -344,6 +355,62 @@ def _restricted(state: AppState, project_id: int, query: ImageQuery, source: Lis
         )
         records = [r for r in records if r.id in copies]
     return images_query.named(records, query.name)
+
+
+def _in_version(project_dir: Path, records: list[ImageRecord], query: ImageQuery) -> list[ImageRecord]:
+    """The images of the part of a dataset version a query names (every image without one).
+
+    Args:
+        project_dir: Folder of the project.
+        records: The images the other filters keep.
+        query: The query (``dataset``, ``part`` and ``fold``; part ``none``: the images outside the version).
+
+    Returns:
+        The images kept, in the order of the version unless a task or a list of ids gives one.
+
+    Raises:
+        ApiError: 400 for a bad part or fold.
+        CodedError: 404 ``dataset_not_found``.
+    """
+    if query.dataset is None:
+        return records
+    store = DatasetStore(project_dir)
+    try:
+        if query.part == OUTSIDE:  # not in the version: imported after it, or left out (#4600)
+            inside = set(store.image_ids(query.dataset))
+            return [r for r in records if r.id not in inside]
+        members = store.image_ids(query.dataset, query.part, query.fold)
+    except ValueError as error:
+        raise bad_request(error) from None
+    return images_query.among(records, members, reorder=query.task is None and query.ids is None)
+
+
+def split_sizes(project_dir: Path, number: int, ids: Iterable[str]) -> dict[str, int]:
+    """Images per part of a dataset version among some images (the ``split`` facet, #4583).
+
+    Args:
+        project_dir: Folder of the project.
+        number: The version.
+        ids: The images to count.
+
+    Returns:
+        ``{train, val, test}`` or ``{fold0, fold1, ..., test}``, plus ``none`` for the images outside the
+        version; empty when the version does not exist.
+    """
+    try:
+        data = DatasetStore(project_dir).read(number)
+    except DatasetNotFound:
+        return {}
+    parts, folds = data["parts"], data.get("folds")
+    if folds is None:
+        groups = {p: set(parts.get(p, [])) for p in ("train", "val")}
+    else:
+        groups = {f"fold{i}": set(f) for i, f in enumerate(folds)}
+    groups["test"] = set(parts.get("test", []))
+    out = dict.fromkeys([*groups, OUTSIDE], 0)
+    for image_id in ids:
+        out[next((k for k, members in groups.items() if image_id in members), OUTSIDE)] += 1
+    return out
 
 
 def _in_scope(project_dir: Path, records: list[ImageRecord], query: ImageQuery) -> list[ImageRecord]:
@@ -368,7 +435,7 @@ def _ranked(
     project_id: int,
     query: ImageQuery,
     wanted: filters.ImageFilter,
-    scoped: tuple[list[ImageRecord], list[ImageRecord]],
+    scoped: tuple[list[ImageRecord], list[ImageRecord], list[ImageRecord] | None],
     ranks: images_query.Ranks,
     source: ListSource,
 ) -> dict[str, Any]:
@@ -379,15 +446,16 @@ def _ranked(
         project_id: Id of the project.
         query: The query.
         wanted: The label filters.
-        scoped: The images the scope filters keep, and the same before the scope of the similarity map (its
-            facet counts the images of every scope).
+        scoped: The images the scope filters keep, the same before the scope of the similarity map (its
+            facet counts the images of every scope), and, when the parts of a version are counted, the same
+            before the part of the version and the scope (None otherwise).
         ranks: The scores and suggestions to show.
         source: Where the images and labels are read (the files or the index).
 
     Returns:
         The answer of :func:`list_images`.
     """
-    records, unscoped = scoped
+    records, unscoped, unsplit = scoped
     project_dir = state.store.dir(project_id)
     facts: dict[str, filters.Facts] = {}
     counted = None
@@ -397,9 +465,10 @@ def _ranked(
     if wanted.active or to_count or query.sort == "objects":  # one pass over the labels of the images kept
         # worked out once per version (#1009); with facets, also for the images of the other scopes
         # in progress: neither annotated nor not annotated (#3671)
-        facts = filters.with_tags(source.facts(r.id for r in (unscoped if to_count else records)), ranks.tags)
+        read = (unsplit or unscoped) if to_count else records  # every part of a version too (#4583)
+        facts = filters.with_tags(source.facts(r.id for r in read), ranks.tags)
     if to_count:
-        counted = _counted(state, project_id, wanted, facts, scoped)
+        counted = _counted(state, project_id, query, wanted, facts, scoped)
         facet_cache.keep(project_dir, _facet_key(query), stamps, counted)
     if wanted.active:
         records = [r for r in records if filters.keeps(wanted, facts[r.id])]
@@ -489,23 +558,27 @@ _NOT_COUNTED = frozenset({"offset", "limit", "sort", "ids_only"})
 def _counted(
     state: AppState,
     project_id: int,
+    query: ImageQuery,
     wanted: filters.ImageFilter,
     facts: dict[str, filters.Facts],
-    scoped: tuple[list[ImageRecord], list[ImageRecord]],
+    scoped: tuple[list[ImageRecord], list[ImageRecord], list[ImageRecord] | None],
 ) -> dict[str, Any]:
     """The facet counts of the images a query keeps (the ``facets`` of :func:`list_page`).
 
     Args:
         state: The shared state of the application.
         project_id: Id of the project.
+        query: The query (the scope of the similarity map and the version whose parts are counted).
         wanted: The label filters.
-        facts: The facts of every image of ``scoped`` (both lists).
-        scoped: The images the scope filters keep, and the same before the scope of the similarity map.
+        facts: The facts of every image of ``scoped`` (every list).
+        scoped: The images the scope filters keep, the same before the scope of the similarity map, and the
+            same before the part of a version and the scope (None when the parts are not counted).
 
     Returns:
-        The counts of :func:`activelabel.images.filters.facets`, with ``issue``, ``flagged`` and ``scope``.
+        The counts of :func:`activelabel.images.filters.facets`, with ``issue``, ``flagged`` and ``scope``,
+        and ``split`` (:func:`split_sizes`) when the parts of a version are counted.
     """
-    records, unscoped = scoped
+    records, unscoped, unsplit = scoped
     project_dir = state.store.dir(project_id)
     counted: dict[str, Any] = filters.facets(
         wanted, facts, (r.id for r in records), state.project(project_id).classes
@@ -520,6 +593,9 @@ def _counted(
     counted["scope"] = scope.scope_sizes(
         project_dir, (r.id for r in unscoped if filters.keeps(wanted, facts[r.id]))
     )
+    if unsplit is not None and query.parts_of is not None:  # the other filters, the map scope too (#4583)
+        kept = (r.id for r in _in_scope(project_dir, unsplit, query) if filters.keeps(wanted, facts[r.id]))
+        counted["split"] = split_sizes(project_dir, query.parts_of, kept)
     return counted
 
 

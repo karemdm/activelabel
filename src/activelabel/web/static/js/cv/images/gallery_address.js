@@ -22,8 +22,9 @@ const SCOPE = /^(none|cluster:\d+|group:.+)$/;
  *   `page` counts from 0, as the grid does; `split` is the part of a dataset version the gallery shows (#4394).
  */
 
-/** A part of a dataset version as text: `3:train`, `3:val`, `3:test` or `3:fold1` (the folds count from 1). */
-const SPLIT = /^(\d+):(train|val|test|fold(\d+))$/;
+/** A part of a dataset version as text: `3:train`, `3:val`, `3:test`, `3:fold1` (the folds count from 1) or `3:none` (the
+ *  images outside the version, #4600). */
+const SPLIT = /^(\d+):(train|val|test|none|fold(\d+))$/;
 
 /**
  * A part of a dataset version as the address and the saved filters keep it.

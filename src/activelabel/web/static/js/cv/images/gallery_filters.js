@@ -166,17 +166,23 @@ function samePart(a, b) {
 }
 
 /**
- * The group of the parts of a version: one picked at a time, "every part" first.
+ * The group of the parts of a version: one picked at a time, "every part" first and the images outside the version
+ * last (#4600). Each part counts the images the other filters keep, as Status and Classes do (#4583).
  * @param {{version: () => *, current: () => *, choose: (part: *) => void}} s The version shown, the part in use and what
  *   picks one (the gallery reloads).
+ * @param {(key: string) => number|null} counted The images of a part (`train`, `fold0`, ..., `none`) the server counts
+ *   with the other filters; null until it says.
+ * @param {boolean} filtered Whether another filter is in use: the size of a part in the version is then not its count.
  * @returns {HTMLElement} The group.
  */
-function splitGroup(s) {
+function splitGroup(s, counted, filtered) {
   const version = s.version();
   const current = s.current();
+  const outside = { n: version.version, part: 'none', fold: null };
   return group('gf-h-split', t('gal.split', { n: version.version }), !!current, () => s.choose(null), [
     option({ type: 'radio', name: 'gf-split', id: 'gf-split-any', checked: !current, label: t('gal.split_any'), count: null, onchange: () => s.choose(null) }),
-    ...splitParts(version).map((p) => option({ type: 'radio', name: 'gf-split', id: `gf-split-${p.key}`, checked: samePart(current, p.pick), label: p.label, count: p.n, onchange: () => s.choose(p.pick) })),
+    ...splitParts(version).map((p) => option({ type: 'radio', name: 'gf-split', id: `gf-split-${p.key}`, checked: samePart(current, p.pick), label: p.label, count: counted(p.key) ?? (filtered ? null : p.n), onchange: () => s.choose(p.pick) })),
+    option({ type: 'radio', name: 'gf-split', id: 'gf-split-none', checked: samePart(current, outside), label: t('ds.part_none'), count: counted('none'), onchange: () => s.choose(outside) }),
   ]);
 }
 
@@ -390,7 +396,7 @@ function draw(filters) {
         ...OBJECT_BUCKETS.map((b) => option({ type: 'radio', name: 'gf-objects', id: `gf-objects-${b.key.replace('+', 'p')}`, checked: filters.f.objects === b.key, label: t(OBJECTS_LABEL[b.key]), count: counted(filters, 'objects', b.key), onchange: () => change(filters, { ...filters.f, objects: b.key }) })),
       ])
       : null,
-    filters.o.split && filters.o.split.version() ? splitGroup(filters.o.split) : null,
+    filters.o.split && filters.o.split.version() ? splitGroup(filters.o.split, (key) => counted(filters, 'split', key), activeChips(filters.f).length > 0) : null,
   ];
   if (filters.map) groups.splice(2, 0, scopeGroupBox(filters.f, filters.map, (scope) => change(filters, { ...filters.f, scope }), (scope) => counted(filters, 'scope', scope)));   // after the classes
   const focused = document.activeElement && filters.panel.contains(document.activeElement) ? document.activeElement.id : null;
