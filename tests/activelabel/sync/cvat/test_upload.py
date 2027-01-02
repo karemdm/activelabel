@@ -47,6 +47,41 @@ def test_add_uses_task_status_on_old_cvat(cvat: FakeCvat, tmp_path: Any) -> None
     assert keys["id0"].endswith(":0")
 
 
+class SecondDataFails:
+    """``POST /api/tasks/{id}/data`` that works for the first task and fails with a 500 after."""
+
+    def __init__(self, real):
+        self.real, self.calls = real, 0
+
+    def __call__(self, kw, t):
+        self.calls += 1
+        return self.real(kw, t) if self.calls == 1 else Resp(500, {})
+
+
+def test_add_hands_over_each_task_sent_before_a_later_one_fails(
+    cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#4521: the keys of the tasks already sent are not lost with the failure of a later task."""
+    monkeypatch.setattr(cvat_api, "BATCH", 1)
+    monkeypatch.setattr(upload, "BATCH", 1)
+    monkeypatch.setattr(cvat, "post_data", SecondDataFails(cvat.post_data))
+    pid, _ = seeded(cvat)
+    created: list[str] = []
+    sent: list[tuple[str, dict[str, str]]] = []
+    with pytest.raises(ToolError, match="error 500"):
+        CvatRemote().add(
+            SETTINGS,
+            str(pid),
+            project(),
+            make_images(tmp_path, ["a.jpg", "b.jpg"]),
+            on_created=created.append,
+            on_sent=lambda tid, keys: sent.append((tid, keys)),
+        )
+    assert len(created) == 2  # each task is reported before its images are sent
+    assert sent == [(created[0], {"id0": f"{created[0]}:0"})]  # the first task, complete
+    assert int(created[0]) in cvat.tasks and int(created[1]) not in cvat.tasks  # the failed one is deleted
+
+
 def test_failed_task_creation_deletes_the_new_task(
     cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

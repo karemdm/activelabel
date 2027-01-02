@@ -1,18 +1,22 @@
 """The steps of applying a plan that need no tool: the action of each image and the counts."""
 
 import pytest
-from cvat_roundtrip_cases import apply, first_push, make_env, plan, rel_box, sync
+from cvat_roundtrip_cases import H, W, apply, first_push, make_env, plan, rel_box, sync
 from engine_tasks_cases import apply as tasks_apply
 from engine_tasks_cases import build as tasks_build
 from engine_tasks_cases import plan as tasks_plan
 from raisers import Raises
+from sample_images import make_image
 
 from activelabel.annotations import links
 from activelabel.core.constants import ACTIVE, EXCLUDED
-from activelabel.core.storage import write_json
+from activelabel.core.storage import read_json, write_json
+from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
+from activelabel.sync import pending_tasks
 from activelabel.sync.apply_steps import action_counts, final_actions, ids_of
 from activelabel.sync.constants import (
+    ADD,
     CONFLICT,
     GONE,
     PULL,
@@ -24,6 +28,9 @@ from activelabel.sync.constants import (
     SyncError,
 )
 from activelabel.sync.contract import ToolError
+from activelabel.sync.cvat import api as cvat_api
+from activelabel.sync.cvat import upload
+from activelabel.sync.plan_files import load_plan
 from activelabel.workspace.image_removal import delete_images
 from activelabel.workspace.tasks_store import ImageTask, TaskStore, jobs
 
@@ -245,3 +252,48 @@ def test_a_task_whose_job_file_mapping_is_refused_has_its_jobs_cut_like_cvat(tmp
     here = [(j.n, j.first - 1, j.last - 1) for j in jobs(TaskStore(env.dir).get(1))]
     there = [(n + 1, j["start_frame"], j["stop_frame"]) for n, j in enumerate(env.server.jobs_of(env.tid))]
     assert here == there == [(1, 0, 9), (2, 10, 19), (3, 20, 26)]
+
+
+def test_images_added_in_tasks_already_sent_stay_linked_when_a_later_task_fails(tmp_path, monkeypatch):
+    """#4521: ``add`` sends a task per batch; a failing batch does not lose the batches already sent."""
+    env = make_env(tmp_path, monkeypatch, count=1)
+    first_push(env)
+    folder = tmp_path / "more"
+    for i in range(3):
+        make_image(folder / f"new{i}.png", size=(W, H), seed=20 + i, fmt="PNG")
+    ingest_folder(Manifest(env.dir), folder, folder)
+    added = [r.id for r in Manifest(env.dir).all() if r.name.startswith("new")]
+    data = read_json(env.dir / "tasks.json")
+    data["tasks"][0]["images"] += added  # images added to a task already in CVAT (an older link)
+    write_json(env.dir / "tasks.json", data)
+    monkeypatch.setattr(cvat_api, "BATCH", 1)
+    monkeypatch.setattr(upload, "BATCH", 1)
+    p = plan(env)
+    assert [d["action"] for d in p_decisions(env, p).values()].count(ADD) == 3
+    with pytest.MonkeyPatch.context() as cut:
+        cut.setattr(upload.CvatUpload, "_wait_ready", SecondFails(upload.CvatUpload._wait_ready))
+        with pytest.raises(ToolError):
+            apply(env, p["plan_id"])
+    assert len(env.server.tasks) == 2  # the first task and the first batch; the failed batch is deleted
+    linked = links.get_link(env.dir, "cvat")["items"]
+    assert len(linked) == 2  # the image of the first batch is linked
+    again = plan(env)
+    assert again["tasks_new"] == []
+    assert [d["action"] for d in p_decisions(env, again).values()].count(ADD) == 2
+    apply(env, again["plan_id"])
+    assert len(env.server.tasks) == 4
+    assert plan(env)["tasks_new"] == []
+    assert pending_tasks.pending(env.dir, "cvat") == []
+
+
+def p_decisions(env, summary):
+    """The decisions of a saved plan.
+
+    Args:
+        env: the environment.
+        summary: the plan summary.
+
+    Returns:
+        The decisions by image id.
+    """
+    return load_plan(env.dir, summary["plan_id"])["decisions"]

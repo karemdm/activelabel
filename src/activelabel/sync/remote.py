@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -248,6 +249,7 @@ class RemoteProject(Protocol):
         images: list[tuple[ImageRecord, Path, list[Label]]],
         video: tuple[Path, dict[str, Any]] | None = None,
         job_sizes: list[int] | None = None,
+        on_created: Callable[[str], None] | None = None,
     ) -> tuple[RemoteTask, dict[str, str]]:
         """Create one remote task with these images in this order (jobs of ``job_size``) and their labels.
 
@@ -265,6 +267,8 @@ class RemoteProject(Protocol):
                 from a video, else None.
             job_sizes: The images of each job in order (0 for a job left empty) when they are not
                 chunks of ``job_size``, else None.
+            on_created: Receives the id of the remote task as soon as it exists, before its images are
+                sent (a task left half made by a stopped process is found again, #4521), or None.
 
         Returns:
             The task and ``{image_id: key}``.
@@ -277,6 +281,8 @@ class RemoteProject(Protocol):
         remote_id: str,
         project: Project,
         images: list[tuple[ImageRecord, Path, list[Label]]],
+        on_created: Callable[[str], None] | None = None,
+        on_sent: Callable[[str, dict[str, str]], None] | None = None,
     ) -> dict[str, str]:
         """Upload images with their labels; return ``{image_id: key}``.
 
@@ -285,6 +291,9 @@ class RemoteProject(Protocol):
             remote_id: Id of the remote project.
             project: The local project the images belong to.
             images: ``(record, file, labels)`` of every image to upload.
+            on_created: Receives the id of each remote task as soon as it exists, or None.
+            on_sent: Receives the id of each complete remote task and the keys of its images, so the
+                tasks already sent are kept when a later one fails (#4521), or None.
 
         Returns:
             The remote item key of every uploaded image, by image id.

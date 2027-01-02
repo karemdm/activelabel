@@ -14,6 +14,7 @@ from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE
 from activelabel.sync import diff as diffing
+from activelabel.sync import pending_tasks
 from activelabel.sync.compare import Compared, Sides, compare_images, local_labels, push_summary
 from activelabel.sync.constants import (
     ACTIONS,
@@ -479,6 +480,7 @@ def make_plan(
     local_tasks = task_store.load()
     scoped_tasks, scope_ids = scope_tasks(local_tasks, scope, task_id, job)
     link = links.get_link(project_dir, tool)
+    req.half_made = pending_tasks.orphans(project_dir, tool, link)  # deleted by the apply (#4521)
     progress.update(message=f"Reading {tool}")
     seen = read_remote(remote, settings, project, link, req, (local_tasks, scoped_tasks, scope_ids))
     progress.update(message="Comparing")

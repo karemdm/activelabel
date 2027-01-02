@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,7 @@ from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label
 from activelabel.sync import diff as diffing
+from activelabel.sync import pending_tasks
 from activelabel.sync.compare import local_labels, their_labels
 from activelabel.sync.constants import (
     ADD,
@@ -263,7 +265,8 @@ def create_tasks(
     other jobs, the jobs here follow them (#4317).
 
     Each task is saved in the link as soon as it exists in the tool, so a later failure leaves no task
-    there that the project does not know (#4320).
+    there that the project does not know (#4320). Its id is written down as pending before its images are
+    sent, so a process stopped while they are sent leaves a task the next apply deletes (#4521).
 
     Args:
         run: the run.
@@ -279,6 +282,7 @@ def create_tasks(
     sent = _Sent()
     tasks = TaskStore(run.project_dir)
     records, local = run.records, run.local
+    mark = partial(pending_tasks.mark, run.project_dir, run.tool, rid)
     for spec in run.plan.get("tasks_create") or []:
         progress.check()
         task = next((t for t in tasks.load() if t.id == spec["task"]), None)
@@ -296,6 +300,7 @@ def create_tasks(
             uploads,
             video_of(run.project_dir, task),
             sizes,
+            on_created=mark,
         )
         if sizes is not None:  # the jobs here are the jobs the tool made (#4317)
             tasks.follow_jobs(task.id, [j.stop - j.start + 1 for j in rtask.jobs])
@@ -308,6 +313,7 @@ def create_tasks(
             if image_id in keys:
                 items[image_id] = links.base_entry(keys[image_id], local.get(image_id, []))
         checkpoint()
+        pending_tasks.settle(run.project_dir, run.tool, [rtask.id])
         hidden = [key_frame(keys[i]) for i in ordered if i in keys and records[i].status != ACTIVE]
         if hidden:
             run.remote.set_frames(run.settings, rtask.id, hidden, [])
@@ -361,11 +367,42 @@ def send(
         if created and len(tmap) == before:  # nothing was sent with them
             run.remote.drop_classes(run.settings, rid, created)
         raise
-    sent.new_keys = add_and_push(run, rid, push_ids, sent)
+    sent.new_keys = add_and_push(run, rid, push_ids, sent, items, checkpoint)
     return sent
 
 
-def add_and_push(run: Run, rid: str, push_ids: list[str], sent: _Sent) -> dict[str, str]:
+def record_added(
+    run: Run,
+    items: dict[str, dict[str, Any]],
+    checkpoint: Callable[[], None],
+    task_id: str,
+    keys: dict[str, str],
+) -> None:
+    """Save in the link the images of one task added to the tool, as soon as that task is complete.
+
+    A later task that fails no longer loses them: the next sync knows these images are there (#4521).
+
+    Args:
+        run: the run.
+        items: the ``items`` of the link, completed here.
+        checkpoint: saves the link as it is now.
+        task_id: the remote task.
+        keys: the remote key of each image of that task.
+    """
+    for image_id, key in keys.items():
+        items[image_id] = links.base_entry(key, run.local.get(image_id, []))
+    checkpoint()
+    pending_tasks.settle(run.project_dir, run.tool, [task_id])
+
+
+def add_and_push(
+    run: Run,
+    rid: str,
+    push_ids: list[str],
+    sent: _Sent,
+    items: dict[str, dict[str, Any]],
+    checkpoint: Callable[[], None],
+) -> dict[str, str]:
     """Add the new images to the tool's tasks and push the labels changed here.
 
     Args:
@@ -373,6 +410,8 @@ def add_and_push(run: Run, rid: str, push_ids: list[str], sent: _Sent) -> dict[s
         rid: id of the remote project.
         push_ids: images whose labels are pushed.
         sent: what was sent, completed here.
+        items: the ``items`` of the link, completed here with each task added once it is complete.
+        checkpoint: saves the link as it is now.
 
     Returns:
         The remote key of each image added.
@@ -383,7 +422,14 @@ def add_and_push(run: Run, rid: str, push_ids: list[str], sent: _Sent) -> dict[s
         uploads = [
             (run.records[i], run.manifest.file_path(run.records[i]), run.local.get(i, [])) for i in add_ids
         ]
-        new_keys = run.remote.add(run.settings, rid, run.project, uploads)
+        new_keys = run.remote.add(
+            run.settings,
+            rid,
+            run.project,
+            uploads,
+            on_created=partial(pending_tasks.mark, run.project_dir, run.tool, rid),
+            on_sent=partial(record_added, run, items, checkpoint),
+        )
         sent.images += len(new_keys)
         sent.labels += sum(len(run.local.get(i, [])) for i in new_keys)
     if push_ids:

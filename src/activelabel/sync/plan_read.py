@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from activelabel.annotations import links
@@ -144,6 +144,8 @@ class Request:
     create: bool = False
     remote_id: str | None = None
     remote_tasks: list[str] | None = None
+    #: remote tasks half made by a run that stopped: not tasks added in the tool (#4521)
+    half_made: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -243,12 +245,14 @@ def read_remote(
     link_items: dict[str, dict[str, Any]] = (link or {}).get("items", {})
     tmap: dict[str, Any] = (link or {}).get("tasks", {})
     info = _find_remote(remote, settings, project, link, req.remote_id, req.create)
-    rtasks = remote.tasks(settings, info.id) if info else []
+    rtasks = [rt for rt in remote.tasks(settings, info.id) if rt.id not in req.half_made] if info else []
     have = remote.classes(settings, info.id) if info else {}
     renames = renamed_classes(project, link.get("classes"), have) if link and info else []
     rtask_ids = {rt.id for rt in rtasks}
     mapping = _task_mapping(local_tasks, tmap, link_items)
     read = _tasks_to_read(req, scoped_tasks, scope_ids, mapping, link_items, rtask_ids)
+    if read is None and req.half_made:  # a half-made task has no data to read
+        read = set(rtask_ids)
     items: list[RemoteItem] = []
     if info is not None and (read is None or read):
         items = remote.items(settings, info.id, project.task, sorted(read) if read is not None else None)
