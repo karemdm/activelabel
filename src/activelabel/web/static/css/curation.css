@@ -73,9 +73,7 @@
 @container (max-width: 360px) {  /* the side column of 22 rem: the thumbnail gives way so the class keeps its name (#3986) */
   .sim-clusters .sim-row-thumb { width: 0; height: 0; visibility: hidden; }   /* its column stays, at no width */
   .sim-rows-head > span { white-space: normal; text-align: end; }
-}
-@container (max-width: 320px) {  /* a narrow column: the bar alone shows the coverage (its title and the hidden label say it) */
-  .sim-clusters .sim-cov-pct { display: none; }
+  .sim-clusters .sim-cov-pct { display: none; }   /* the bar alone shows the coverage (its title and the hidden label say it): the class keeps its name in pt (#4577) */
   .sim-clusters .sim-cov-bar { width: 36px; }
 }
 .sim-row-top { min-width: 0; display: flex; justify-content: flex-end; gap: var(--space-1); font-size: var(--text-xs); color: var(--text-secondary); }

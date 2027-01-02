@@ -152,6 +152,18 @@ export function scopeExists(scope, info) {
 }
 
 /**
+ * What a toast says of a scope the map does not have (#4577): a drawn group, or a cluster of a map just computed again
+ * or of the map as it is (an address naming a cluster it never had).
+ * @param {string} scope The scope.
+ * @param {boolean} renewed Whether the map was computed again since it was last read.
+ * @returns {string} The text.
+ */
+export function scopeGone(scope, renewed) {
+  if (scopeDrawn(scope)) return t('scope.group_gone');
+  return t(renewed ? 'scope.gone' : 'scope.cluster_gone');
+}
+
+/**
  * The name of a scope as the person reads it.
  * @param {string} scope The scope.
  * @param {ScopeInfo|null} [info] The sizes on the map (a drawn group is named there).

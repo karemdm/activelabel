@@ -43,3 +43,19 @@ test('#2422: the bar is hidden with one task, shown with several, and shown when
     globalThis.fetch = real;
   }
 });
+
+test('#4577: a task the project does not have goes back to every task', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ tasks: [], total: 1, count: 1 }) });
+  const changes = [];
+  try {
+    const bar = scopeBar({ projectId: 1, onChange: (task) => changes.push(task) });
+    await bar.load();
+    await bar.set(99);
+    assert.deepEqual(changes, [null], 'the scope goes back to every task');
+    assert.equal(bar.name(), '', 'no "#99" is left in the line');
+    assert.equal(bar.node.hidden, true);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

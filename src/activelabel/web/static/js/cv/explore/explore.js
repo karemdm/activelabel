@@ -4,7 +4,7 @@
  * It has no grid of its own: a cluster, a drawn group, a search, the neighbors of an image or the border of two classes
  * become what the one grid of Curation shows (`query`), and Curation tells it when a check takes their place. */
 import { borderChip, borderText, classPairsBlock } from './class_pairs.js';
-import { ALL, NONE, clusterScope, drawnScope, scopeCluster, scopeDrawn, scopeExists, scopeName, scopeRow } from '../map/cluster_scope.js';
+import { ALL, NONE, clusterScope, drawnScope, scopeCluster, scopeDrawn, scopeExists, scopeGone, scopeName, scopeRow } from '../map/cluster_scope.js';
 import { exploreScopeFromSearch, exploreScopeToUrl } from './explore_address.js';
 import { excludeScope, scopeActions } from '../map/map_actions.js';
 import { annotateImages } from '../annotations/annotate_selection.js';
@@ -360,10 +360,11 @@ function takeMap(state, { loaded = true, ready, noise, model, version, total, cl
   }
   const made = `${ready}|${version || ''}`;
   if (state.mapMade !== undefined && made !== state.mapMade) reloadBand(state);   // a map was (re)computed: its groups of similar images are new (#1541)
+  const renewed = String(state.mapMade).startsWith('true|') && made !== state.mapMade;   // a map shown before was computed again
   state.mapMade = made;
   state.mapInfo = { total, clusters, noise, drawn };
   if (ready && !scopeExists(state.scope, state.mapInfo)) {
-    if (state.scope !== NONE) toast(t('scope.gone'), 'info', 5000);
+    if (state.scope !== NONE) toast(scopeGone(state.scope, renewed), 'info', 5000);   // says what is missing, and "new map" only after one (#4577)
     state.scope = ALL;
     exploreScopeToUrl(ALL);
     if (state.panel) state.host.source();   // the block reports its first map while the part is built

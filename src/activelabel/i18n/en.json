@@ -4642,6 +4642,8 @@
   "scope.clusters": "Clusters",
   "scope.total": "{n} of {total} images",
   "scope.gone": "The cluster picked is not on the new map.",
+  "scope.cluster_gone": "The cluster picked is not on this map.",
+  "scope.group_gone": "The drawn group picked is not on this map.",
   "sim.sum.annotated": "Annotated",
   "sim.sum.empty": "Pick a cluster or a group to see its summary.",
   "sim.sum.empty_drawn": "Pick a drawn group to see its summary.",
