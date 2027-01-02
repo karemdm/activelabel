@@ -11,6 +11,11 @@ CVAT for video from 0, as CVAT's own export of a task that takes one frame every
 import of annotation files of a video task matches (:mod:`activelabel.annotations.videoformats`), so an export
 imported into a project with the same video finds its frames, boxes and tracks again.
 
+A track made in the annotator has an id above every CVAT id (``CVAT_ID_MAX``,
+:mod:`activelabel.annotations.tracks`): in the file of a video it takes the next small id after the CVAT
+tracks of that video, in the order the tracks first appear, the same in both formats (#4498), so a reader that
+keeps a track id as a 32-bit integer reads it.
+
 - **MOT**: one line per box of ``gt/gt.txt``: ``frame,id,left,top,width,height,conf,class,visibility``, the
   box in pixels, ``id`` the track (-1 for a box without one), ``conf`` 1 (also for a box filled by
   interpolation: MOT has no way to say it, and conf 0 is an ignored region), ``class`` the line of
@@ -30,9 +35,10 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+from activelabel.annotations.tracks import CVAT_ID_MAX
 from activelabel.images.manifest import ImageRecord, frame_order
 from activelabel.images.video import VideoStore
 from activelabel.labels.model import Label
@@ -215,16 +221,40 @@ def track_videos(
                 info.name if info else video_id,
                 video_id,
                 (info.width, info.height, info.fps) if info else (first.width, first.height, 0.0),
-                [
-                    TrackFrame(frames[n], boxes_of(labels.get(frames[n].id, []), classes))
-                    for n in sorted(frames)
-                ],
+                small_tracks(
+                    [
+                        TrackFrame(frames[n], boxes_of(labels.get(frames[n].id, []), classes))
+                        for n in sorted(frames)
+                    ]
+                ),
             )
         )
     taken: set[str] = set()
     return [
         TrackVideo(video_id, _folder_name(name, video_id, taken), name, int(w), int(h), float(fps), items)
         for name, video_id, (w, h, fps), items in sorted(found, key=lambda v: (v[0].casefold(), v[1]))
+    ]
+
+
+def small_tracks(frames: list[TrackFrame]) -> list[TrackFrame]:
+    """Give the tracks made in the annotator small ids in the file of one video (see the module, #4498).
+
+    Args:
+        frames: the frames of the video, in order, with their boxes.
+
+    Returns:
+        The frames, a track above :data:`CVAT_ID_MAX` taking the next id after the largest CVAT track of the
+        video in the order it first appears; the CVAT tracks keep their id.
+    """
+    tracks = [lb.track for frame in frames for lb in frame.labels if lb.track is not None]
+    following = max((t for t in tracks if t <= CVAT_ID_MAX), default=0) + 1
+    local = dict.fromkeys(t for t in tracks if t > CVAT_ID_MAX)
+    if not local:
+        return frames
+    new: dict[int | None, int | None] = {track: following + place for place, track in enumerate(local)}
+    return [
+        TrackFrame(frame.record, [replace(lb, track=new.get(lb.track, lb.track)) for lb in frame.labels])
+        for frame in frames
     ]
 
 

@@ -4,6 +4,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
+from activelabel.annotations.tracks import CVAT_ID_MAX
 from activelabel.core.storage import write_json
 from activelabel.exporting.tracks import (
     CVAT_VIDEO,
@@ -17,6 +18,7 @@ from activelabel.exporting.tracks import (
     frame_file,
     mot_files,
     number,
+    small_tracks,
     track_runs,
     track_texts,
     track_videos,
@@ -223,3 +225,26 @@ def test_seqinfo_takes_the_extension_most_frames_have():
 )
 def test_the_folder_of_a_video_avoids_windows_reserved_names_and_trailing_dots(name, folder):
     assert _folder_name(name, "abcdef123456", set()) == folder
+
+
+def test_4498_tracks_made_in_the_annotator_get_small_ids_after_the_cvat_tracks_of_the_video(tmp_path):
+    local, other = CVAT_ID_MAX + 1, CVAT_ID_MAX + 7
+    box = [0.1, 0.1, 0.2, 0.2]
+    frames = {
+        0: [Label("car", bbox=box, track=other), Label("car", bbox=box, track=4)],
+        1: [Label("car", bbox=box, track=local), Label("car", bbox=box, track=other), Label("car", bbox=box)],
+    }
+    video = _video(frames)
+    small = small_tracks(video.frames)
+    assert [[lb.track for lb in f.labels] for f in small] == [[5, 4], [6, 5, None]]
+    only_cvat = _video({0: [Label("car", bbox=box, track=4)]}).frames
+    assert small_tracks(only_cvat) is only_cvat
+    assert [
+        lb.track for lb in small_tracks(_video({0: [Label("car", bbox=box, track=local)]}).frames)[0].labels
+    ] == [1]
+    labels = {f"v1-{n}": items for n, items in frames.items()}
+    (written,) = track_videos(tmp_path, [_record(0), _record(1)], labels, CLASSES)
+    gt = mot_files(written, CLASSES, ".jpg")["gt/gt.txt"]
+    assert [line.split(",")[1] for line in gt.split()] == ["5", "4", "6", "5", "-1"]
+    root = ET.fromstring(cvat_video_text(written, CLASSES, "2027-01-02"))
+    assert sorted(int(t.get("id")) for t in root.iter("track")) == [4, 5, 6]
