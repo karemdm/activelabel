@@ -453,3 +453,24 @@ test('#4531: after Exclude in the window, the next page starts one image earlier
     box.close();
   } finally { globalThis.fetch = real; }
 });
+
+test('#4599: the foot flags the image for review above its tags; an ignored image has no flag and says so in the head', async () => {
+  document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());
+  setMessages({ 'annotator.flag_title': 'Flag for review', 'grid.excluded': 'Ignored', 'lightbox.position': '{n} of {total}' }, 'en');
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels: [], classes: [], revision: 'r', tags: [] }) });
+  try {
+    const items = images(2);
+    items[1].status = 'excluded';
+    openLightbox(3, items, 0, { onClose: () => {} });
+    const box = document.querySelector('dialog.lightbox');
+    const extra = box.querySelector('.lightbox-foot > .lightbox-extra');
+    assert.deepEqual([...extra.children].map((c) => c.className), ['lightbox-flag', 'lightbox-tags'], 'the flag, then the tags, as in the CL');
+    assert.equal(box.querySelector('.lb-where .tag-excluded'), null);
+    box.querySelector('[data-nav="next"]').click();
+    assert.equal(box.querySelector('.lightbox-flag'), null, 'the server flags only images in the project');
+    assert.ok(box.querySelector('.lb-where .tag-excluded'), 'the badge is in the head line');
+    assert.equal(box.querySelector('.lightbox-side > p > .tag-excluded'), null, 'not among the facts');
+    box.close();
+  } finally { globalThis.fetch = real; }
+});

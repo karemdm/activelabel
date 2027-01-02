@@ -1,13 +1,14 @@
 // @ts-check
 /* The image window of the grids: one image large, with its labels, its position among the images of the filter, its
  * facts, the zoom and the actions of the step that opened it (Edit in FiftyOne, Show similar, Exclude / Include).
- * Its foot has the tags of the image shown, editable when a grid opened it (#4120, as in the Continuous Learning's
- * components/lightbox.js), then Close and Open in annotator. */
+ * Its foot has "Flag for review" with a reason (#4599) and the tags of the image shown, editable when a grid opened it
+ * (#4120), as in the Continuous Learning's components/lightbox.js, then Close and Open in annotator. */
 import { shown, score, valueLine } from './grid.js';
 import { annotatorPath, placeOf } from '../annotator/annotator_queue.js';
 import { imageFileUrl } from '../common/image_urls.js';
 import { breakableName, issueTag } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
+import { flagRow } from './lightbox_flag.js';
 import { applyTagChange, createTagEditor } from './tag_editor.js';
 import { fmtClock } from './video_time.js';
 import { imageInSearch, leaveImageAddress, showImageInAddress } from './lightbox_address.js';
@@ -256,8 +257,8 @@ function actionsOf(state, img) {
     : null;
 }
 /**
- * The foot of the window (#4120): the tags of the image shown, editable when a grid opened it, then Close and Open in
- * annotator (the main action).
+ * The foot of the window (#4120): "Flag for review" with a reason for an image in the project (#4599) and the tags of
+ * the image shown, editable when a grid opened it, then Close and Open in annotator (the main action).
  * @param {LightboxState} state The state of the window.
  * @param {*} img The image shown.
  * @returns {HTMLElement} The foot.
@@ -269,8 +270,10 @@ function footOf(state, img) {
     editor.show([img]);
     tags = el('section', { class: 'lightbox-tags', 'aria-label': t('tags.title') }, editor.node);
   }
+  /* the server flags only the images in the project; a grid reads its page again after a flag (its filter may have one) */
+  const flag = img.status === 'excluded' ? null : flagRow(state.projectId, img, () => { state.tagged = true; });
   const canAnnotate = state.annotate && img.status !== 'excluded';
-  return el('div', { class: 'lightbox-foot' }, tags,
+  return el('div', { class: 'lightbox-foot' }, el('div', { class: 'lightbox-extra' }, flag, tags),
     el('div', { class: 'lightbox-foot-actions' },
       el('button', { type: 'button', class: 'btn', 'data-action': 'close', onclick: () => lightbox.close() }, t('common.close')),
       canAnnotate
@@ -381,14 +384,15 @@ function draw(state, focus = null) {
         el('p', { class: 'muted lb-where' },
           el('span', { class: 'lb-position' }, t('lightbox.position', lightboxPositionText(state.start, state.i, state.items.length, state.count))),
           img.task && img.task.name ? el('span', { class: 'lb-task' }, ' · ', el('span', { class: 'sr-only' }, `${t('lightbox.task')}: `), img.task.name) : null,
-          img.video && typeof img.time === 'number' ? el('span', { class: 'lb-time' }, ' · ', fmtClock(img.time), ' · ', t('video.frame_alt', { n: img.frame })) : null),
+          img.video && typeof img.time === 'number' ? el('span', { class: 'lb-time' }, ' · ', fmtClock(img.time), ' · ', t('video.frame_alt', { n: img.frame })) : null,
+          /* an ignored image says so in the head, beside where it is (#4599) */
+          img.status === 'excluded' ? el('span', { class: 'lb-excluded' }, ' ', el('span', { class: 'tag tag-excluded' }, exclusionReason(img.excluded_reason) || t('grid.excluded'))) : null),
         actionsOf(state, img),
         typeof img.distance === 'number' && img.distance > 0
           ? el('p', { class: 'muted small' }, t('lightbox.distance', { d: nf1.format(img.distance * 100) }))
           : null,
         img.width ? el('p', { class: 'muted' }, `${img.width} × ${img.height} px · ${fmtBytes(img.size_bytes || 0)}`) : null,
         annots,
-        img.status === 'excluded' ? el('p', null, el('span', { class: 'tag tag-excluded' }, exclusionReason(img.excluded_reason) || t('grid.excluded'))) : null,
         classBox,
         tagBox,
         ...factsOf(img, metrics, state.gallery, state.targets && state.targets.length ? valueLine(state.projectId, img, state.targets, state.onValue || undefined) : null),
