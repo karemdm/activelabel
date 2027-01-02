@@ -49,7 +49,7 @@ test('the groups show the role of each image, the one kept, Keep this one, Selec
   await tick();
   assert.match(asked[0], /\/api\/projects\/1\/curation\/duplicates\?offset=0&limit=20$/);
   assert.equal(state.groupsBox.hidden, false);
-  assert.match(state.groupsBox.querySelector('.cur-group-head').textContent, /2 near-copies/);
+  assert.match(state.groupsBox.querySelector('.cur-group-head').textContent, /2 near-identical images/);
   assert.deepEqual([...state.groupsBox.querySelectorAll('.cur-role')].map((x) => x.textContent), ['Train', 'Not annotated']);
   assert.equal(state.groupsBox.querySelectorAll('.cur-kept-badge').length, 1);
   assert.equal(state.groupsBox.querySelector('[data-image="b"] [data-act="group-keep"]').getAttribute('aria-label'), 'Keep this one: b.jpg');
