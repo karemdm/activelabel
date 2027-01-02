@@ -964,7 +964,7 @@ test('#2304: an address #training/run/N opens the detail of that run, and closin
 });
 
 test('#2490: a line says what the star means, and once a run is saved as a model the step says the way on, which stays', async () => {
-  setMessages({ 'rt.star_legend': 'Best value among the runs shown.', 'next.label': 'Next step', 'next.go': 'Go to {step}', 'step.models': 'Models' }, 'en');
+  setMessages({ 'rt.star_legend': 'Best value among the finished runs shown.', 'next.label': 'Next step', 'next.go': 'Go to {step}', 'step.models': 'Models' }, 'en');
   const done = (number, extra = {}) => ({ number, status: 'done', model: 'frcnn', mode: 'single', warnings: [], best: { value: 0.5 }, ...extra });
   const opened = [];
   const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {}, showTab: (tab, scroll) => opened.push([tab, scroll]) });
@@ -975,7 +975,7 @@ test('#2490: a line says what the star means, and once a run is saved as a model
   assert.equal(panel.node.querySelector('.dt-best'), null);
   ANSWERS['/api/projects/5/runs'] = { runs: [done(1), done(2, { best: { value: 0.4 } })] };
   await withApi(async () => { panel.show(); await settle(); });
-  assert.equal(panel.node.querySelector('.rt-star-legend').textContent.trim(), '★ Best value among the runs shown.');
+  assert.equal(panel.node.querySelector('.rt-star-legend').textContent.trim(), '★ Best value among the finished runs shown.');
   assert.equal(panel.node.querySelector('.rt-next .next-step'), null, 'nothing saved yet: no way on');
   ANSWERS['/api/projects/5/runs'] = { runs: [done(1, { model_number: 1 }), done(2)] };
   await withApi(async () => { panel.show(); await settle(); });

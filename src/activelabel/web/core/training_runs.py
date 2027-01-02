@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import CHECKPOINT, DONE, QUEUED
-from activelabel.datasets.store import DatasetStore
+from activelabel.datasets.store import DatasetNotFound, DatasetStore, sizes_of
 from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment import devices
@@ -23,7 +23,7 @@ from activelabel.training.runs.config import (
     validate,
 )
 from activelabel.training.runs.quality import quality_alerts
-from activelabel.training.runs.reading import best_reading
+from activelabel.training.runs.reading import best_reading, reading
 from activelabel.training.runs.store import RunStore
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
@@ -198,7 +198,7 @@ def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
     metric = run.get("selection") or config.metric
     return {
         **run,
-        "best": _best_with_reading(store, run, metric),
+        "best": _best_with_reading(store, run, metric, config.dataset),
         "alerts": [*run["alerts"], *leaks],
         "model": config.model,
         "models": config.model_ids(),
@@ -213,23 +213,49 @@ def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _best_with_reading(store: RunStore, run: dict[str, Any], metric: str) -> Any:
-    """The best result of a finished run with its interval and the images it was measured on (#4102).
+def _best_with_reading(store: RunStore, run: dict[str, Any], metric: str, version: int) -> Any:
+    """The best result of a run with its interval and the images it was measured on (#4102).
+
+    A finished run reads it from its results; a run not finished (paused, stopped, still training) has no
+    results yet, so its best epoch is read over the validation images of its version (#4623).
 
     Args:
         store: The run store.
         run: The run record.
         metric: The metric the run is selected by.
+        version: The dataset version the run trains on.
 
     Returns:
         ``best`` with ``n``, ``low``, ``high``, ``interval``, ``short`` and ``floor`` of its validation part
         when it has them; ``best`` as it is otherwise.
     """
     best = run.get("best")
-    if run.get("status") != DONE or not isinstance(best, dict) or run.get("children"):
+    if not isinstance(best, dict) or run.get("children"):
         return best
-    found = best_reading(store.results(run["number"]), metric, best.get("value"))
+    if run.get("status") == DONE:
+        found = best_reading(store.results(run["number"]), metric, best.get("value"))
+    else:
+        found = reading({metric: best.get("value"), "images": _validation_images(store, version)}, metric)
     return {**best, **{k: v for k, v in found.items() if k != "value"}} if found else best
+
+
+def _validation_images(store: RunStore, version: int) -> int | None:
+    """The validation images of a dataset version.
+
+    Args:
+        store: The run store of the project.
+        version: The version number.
+
+    Returns:
+        Its validation size; ``None`` for a K-fold version (each fold checks on another part), a version
+        deleted or unreadable.
+    """
+    try:
+        sizes = sizes_of(DatasetStore(store.dir.parent).read_without_labels(version))
+    except (DatasetNotFound, OSError, ValueError, KeyError):
+        return None
+    val = sizes.get("val")
+    return val if isinstance(val, int) and not isinstance(val, bool) and val > 0 else None
 
 
 def dataset_version(state: AppState, project: Project, number: int) -> dict[str, Any]:
