@@ -18,7 +18,7 @@ from activelabel.core.storage import read_json, write_json
 from activelabel.curation.label_check.job import STATE_FILE as LABEL_CHECK_FILE
 from activelabel.curation.text_search.search import SEARCH_FILE, ZERO_SHOT_FILE
 from activelabel.curation.uniqueness.scores import STATE_FILE as UNIQUENESS_FILE
-from activelabel.images.curation_record import curation_path
+from activelabel.images.curation_record import curation_path, locked
 from activelabel.jobs.state_store import StateStore
 
 #: The state files with a per-image map, and the key of that map.
@@ -56,21 +56,22 @@ def _forget_in_curation(project_dir: Path, gone: Collection[str]) -> bool:
         True when the file changed.
     """
     path = curation_path(project_dir)
-    data = read_json(path, {})
-    if not isinstance(data, dict) or not data:
-        return False
-    pruned = dict(data)
-    for key in ("duplicate_of", "label_conflicts"):
-        if key in pruned:
-            pruned[key] = without_pairs(pruned[key], gone)
-    if isinstance(pruned.get("kept_by_hand"), list):
-        pruned["kept_by_hand"] = [i for i in pruned["kept_by_hand"] if i not in gone]
-    if isinstance(pruned.get("reviewed"), dict):
-        pruned["reviewed"] = {i: v for i, v in pruned["reviewed"].items() if i not in gone}
-    if pruned == data:
-        return False
-    write_json(path, pruned)
-    return True
+    with locked(project_dir):  # an analysis or a review writing the file meanwhile waits
+        data = read_json(path, {})
+        if not isinstance(data, dict) or not data:
+            return False
+        pruned = dict(data)
+        for key in ("duplicate_of", "label_conflicts"):
+            if key in pruned:
+                pruned[key] = without_pairs(pruned[key], gone)
+        if isinstance(pruned.get("kept_by_hand"), list):
+            pruned["kept_by_hand"] = [i for i in pruned["kept_by_hand"] if i not in gone]
+        if isinstance(pruned.get("reviewed"), dict):
+            pruned["reviewed"] = {i: v for i, v in pruned["reviewed"].items() if i not in gone}
+        if pruned == data:
+            return False
+        write_json(path, pruned)
+        return True
 
 
 def _forget_in_state(project_dir: Path, file_name: str, key: str, gone: Collection[str]) -> bool:

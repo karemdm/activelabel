@@ -203,6 +203,20 @@ def set_enabled_setting(workspace: Path, file_name: str, key: str, on: bool) -> 
     update_json_object(workspace / file_name, lambda data: {**data, key: {"enabled": bool(on)}})
 
 
+def json_object_lock(path: Path) -> threading.RLock:
+    """The lock :func:`update_json_object` holds for a file, for a change that reads other files in between.
+
+    It is reentrant: a caller that holds it can still change the file through :func:`update_json_object`.
+
+    Args:
+        path: The JSON object file.
+
+    Returns:
+        The lock of that file (the same one for every caller).
+    """
+    return _object_file_lock(path)
+
+
 def update_json_object(
     path: Path, change: Callable[[dict[str, Any]], dict[str, Any] | None]
 ) -> dict[str, Any]:

@@ -15,7 +15,6 @@ from typing import Any
 
 from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import read_json, write_json
 from activelabel.curation.checks.quality import hamming
 from activelabel.images.curation_record import (
     BLURRY,
@@ -31,13 +30,14 @@ from activelabel.images.curation_record import (
     ODD_ASPECT,
     SMALL,
     Thresholds,
-    curation_path,
     duplicate_group_of,
     hash_pairs,
     load_duplicate_of,
     load_kept_by_hand,
     load_thresholds,
+    locked,
     save_duplicate_of,
+    update_curation,
 )
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.similarity_index import SimilarityStore
@@ -79,14 +79,14 @@ def keep_image(project_dir: Path, image_id: str) -> None:
     Raises:
         CodedError: ``not_in_duplicate_group`` when the image is in no group.
     """
-    group = duplicate_group_of(load_duplicate_of(project_dir), image_id)
-    if not group:
-        raise CodedError(
-            "not_in_duplicate_group", "This image is not in a group of duplicates.", image=image_id
-        )
-    data = read_json(curation_path(project_dir), {})
-    data["kept_by_hand"] = [*[i for i in load_kept_by_hand(project_dir) if i not in group], image_id]
-    write_json(curation_path(project_dir), data)
+    with locked(project_dir):  # an analysis saving the duplicate map meanwhile keeps this choice
+        group = duplicate_group_of(load_duplicate_of(project_dir), image_id)
+        if not group:
+            raise CodedError(
+                "not_in_duplicate_group", "This image is not in a group of duplicates.", image=image_id
+            )
+        kept = [*[i for i in load_kept_by_hand(project_dir) if i not in group], image_id]
+        update_curation(project_dir, {"kept_by_hand": kept})
 
 
 def _find(parent: list[int], i: int) -> int:
@@ -491,7 +491,6 @@ def reset_curation(manifest: Manifest) -> int:
     records = manifest.all()
     cleared = [r.id for r in records if r.metrics or r.issues or r.phash]
     manifest.update({r.id: {"metrics": {}, "issues": [], "phash": "", "measured": ""} for r in records})
-    data = read_json(curation_path(manifest.project_dir), {})
-    data.pop("duplicate_of", None)  # "not analyzed" again: a new data split warns about it
-    write_json(curation_path(manifest.project_dir), data)
+    # "not analyzed" again: a new data split warns about it
+    update_curation(manifest.project_dir, {}, dropped=("duplicate_of",))
     return len(cleared)
