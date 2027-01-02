@@ -28,11 +28,11 @@ every frame of the version that comes from a video goes, in the order of the vid
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
-from activelabel.images.manifest import ImageRecord
+from activelabel.images.manifest import ImageRecord, frame_order
 from activelabel.images.video import VideoStore
 from activelabel.labels.model import Label
 
@@ -48,6 +48,11 @@ CVAT_VIDEO_FILE = "annotations.xml"
 CVAT_VIDEO_IMAGES = "images"
 NO_TRACK = -1
 PIXEL_DIGITS = 4  # a box in pixels keeps 4 decimals: the relative box comes back within 1e-6
+
+#: Names Windows cannot create as a file or folder (with or without an extension).
+WINDOWS_RESERVED = frozenset(
+    {"CON", "PRN", "AUX", "NUL", *(f"COM{n}" for n in range(1, 10)), *(f"LPT{n}" for n in range(1, 10))}
+)
 
 #: The boxes of one ``<track>``: (place of the frame in the video, box), in order.
 Run = list[tuple[int, Label]]
@@ -157,6 +162,10 @@ def boxes_of(labels: list[Label], classes: list[str]) -> list[Label]:
 def _folder_name(name: str, video_id: str, taken: set[str]) -> str:
     """The folder of a video in the zip: the stem of its name, unique in the export (ignoring case).
 
+    Characters other than letters, digits, ``-``, ``_`` and space become ``_``; a dot becomes ``_`` too and
+    spaces at the ends are cut (Windows drops them);
+    a Windows reserved name (``CON``, ``NUL``, ``COM1``...) gets a ``_`` after it.
+
     Args:
         name: the file name of the video.
         video_id: its id (added when the stem is taken already, or when there is no stem).
@@ -166,6 +175,8 @@ def _folder_name(name: str, video_id: str, taken: set[str]) -> str:
         The folder name.
     """
     stem = "".join(c if c.isalnum() or c in "-_ " else "_" for c in Path(name).stem).strip(" .") or video_id
+    if stem.upper() in WINDOWS_RESERVED:
+        stem = f"{stem}_"
     folder = stem if stem.lower() not in taken else f"{stem}_{video_id[:8]}"
     taken.add(folder.lower())
     return folder
@@ -178,18 +189,21 @@ def track_videos(
 
     Args:
         project_dir: the folder of the project (its videos give the names and frame rates).
-        records: the images of the version; those that are no frame of a video are left out.
+        records: the images of the version; those that are no frame of a video are left out. A frame with no
+            number counts as 0 (:func:`activelabel.images.manifest.frame_order`), so it is written, first.
         labels: the labels of the version by image id.
         classes: the classes of the version.
 
     Returns:
         One video per video the frames come from, sorted by name; a frame index met twice (two tasks over the
-        same frames) is written once. A video no longer in the project is named by its id (frame rate 0).
+        same frames, or a frame with no number next to frame 0) is written once, the first in the order of
+        :func:`activelabel.images.manifest.frame_order`.
+        A video no longer in the project is named by its id (frame rate 0).
     """
     by_video: dict[str, dict[int, ImageRecord]] = defaultdict(dict)
-    for record in records:
-        if record.video and record.frame is not None:
-            by_video[record.video].setdefault(record.frame, record)
+    for record in sorted(records, key=lambda r: frame_order(r.frame, r.time, r.id)):
+        if record.video:
+            by_video[record.video].setdefault(int(record.frame or 0), record)
     known = {info.id: info for info in VideoStore(project_dir).list()}
     found = []
     for video_id, frames in by_video.items():
@@ -421,6 +435,21 @@ def cvat_video_text(video: TrackVideo, classes: list[str], stamp: str) -> str:
     return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
 
 
+def common_extension(video: TrackVideo) -> str:
+    """The extension most of the frames of a video have (the first in the order of the video on a tie).
+
+    Args:
+        video: the video with its frames.
+
+    Returns:
+        The extension with its dot, ``.jpg`` when no frame has one.
+    """
+    counts = Counter(
+        Path(frame.record.file).suffix for frame in video.frames if Path(frame.record.file).suffix
+    )
+    return counts.most_common(1)[0][0] if counts else ".jpg"
+
+
 def track_texts(video: TrackVideo, fmt: str, classes: list[str], stamp: str) -> dict[str, str]:
     """The text files of one video in a track format.
 
@@ -434,8 +463,7 @@ def track_texts(video: TrackVideo, fmt: str, classes: list[str], stamp: str) -> 
         Path in the zip (under the video's folder) to text.
     """
     if fmt == MOT:
-        extension = Path(video.frames[0].record.file).suffix if video.frames else ".jpg"
-        files = mot_files(video, classes, extension or ".jpg")
+        files = mot_files(video, classes, common_extension(video))
     else:
         files = {CVAT_VIDEO_FILE: cvat_video_text(video, classes, stamp)}
     return {f"{video.folder}/{path}": text for path, text in files.items()}
