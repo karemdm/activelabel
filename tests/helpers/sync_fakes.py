@@ -186,7 +186,16 @@ class FakeRemote:
         return out
 
     def add_task(
-        self, settings, remote_id, project: Project, name, job_size, images, video=None, job_sizes=None
+        self,
+        settings,
+        remote_id,
+        project: Project,
+        name,
+        job_size,
+        images,
+        video=None,
+        job_sizes=None,
+        on_created=None,
     ):
         self._check()
         self.calls.append(("add_task", name, job_size, [r.name for r, _, _ in images]))
@@ -194,6 +203,8 @@ class FakeRemote:
             self.calls.append(("add_task_video", name, str(video[0].name), dict(video[1])))
         files = [(r.name, labels) for r, _, labels in images]
         tid = self.new_task(remote_id, name, files, job_size)
+        if on_created is not None:
+            on_created(tid)
         task = next(t for t in self.tasks(settings, remote_id) if t.id == tid)
         keys = {r.id: f"{tid}:{n}" for n, (r, _, _) in enumerate(images)}
         return task, keys
@@ -250,10 +261,14 @@ class FakeRemote:
         self.calls.append(("frame", str(task_id), frame))
         return self.frame_bytes[(str(task_id), frame)]
 
-    def add(self, settings, remote_id, project, images):
+    def add(self, settings, remote_id, project, images, on_created=None, on_sent=None):
         self._check()
         self.calls.append(("add", [r.name for r, _, _ in images]))
-        return {r.id: self.put(remote_id, r.name, labels) for r, _, labels in images}
+        keys = {r.id: self.put(remote_id, r.name, labels) for r, _, labels in images}
+        if on_sent is not None:
+            for task in sorted({k.partition(":")[0] for k in keys.values()}):
+                on_sent(task, {i: k for i, k in keys.items() if k.startswith(f"{task}:")})
+        return keys
 
     def write(self, settings, remote_id, project, updates):
         self._check()

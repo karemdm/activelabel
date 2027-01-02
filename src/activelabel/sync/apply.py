@@ -9,6 +9,7 @@ from activelabel.annotations import links
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label
 from activelabel.sync import diff as diffing
+from activelabel.sync import pending_tasks
 from activelabel.sync.apply_steps import (
     Run,
     action_counts,
@@ -116,6 +117,8 @@ def apply_plan(
     info = remote.create(settings, run.project) if to_create else info_obj(plan["remote"])
     rid = info.id if to_create else rid
     kept, items, tmap = kept_link(run, rid)
+    # tasks half made by a run that stopped while sending them: deleted, their tasks go again whole (#4521)
+    pending_tasks.discard_orphans(project_dir, tool, remote, settings, rid, kept)
     push_ids = ids_of(final_action, PUSH, RESTORE_REMOTE)
     checkpoint = partial(write_link, run, info, rid, kept, items, tmap, "", True)  # names settled at the end
     sent = send(run, rid, items, tmap, push_ids, found.get("unknown_classes", []), progress, checkpoint)

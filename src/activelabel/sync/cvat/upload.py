@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import mimetypes
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,11 @@ from activelabel.sync.cvat.shapes import labels_to_cvat, skeleton_parts
 from activelabel.sync.cvat.tracks import write_tracks
 from activelabel.sync.remote import RemoteTask
 from activelabel.workspace.projects import Project
+
+#: Receives the id of a task as soon as CVAT made it, before its images are sent (#4521).
+Created = Callable[[str], None]
+#: Receives the id of a task of ``add`` and the keys of its images once it is complete (#4521).
+Sent = Callable[[str, dict[str, str]], None]
 
 #: Codes of the failures that mean CVAT refused the ``job_file_mapping`` (a 400 is ``cvat_error``).
 MAPPING_REFUSED = ("cvat_processing_failed", "cvat_order_changed", "cvat_image_not_registered")
@@ -144,14 +150,21 @@ class CvatUpload(CvatBase):
         remote_id: str,
         project: Project,
         images: list[tuple[ImageRecord, Path, list[Label]]],
+        on_created: Created | None = None,
+        on_sent: Sent | None = None,
     ) -> dict[str, str]:
         """Upload the images in tasks of ``BATCH``, then write their labels; return ``{image_id: key}``.
+
+        Each task is handed to ``on_sent`` once complete, so a later task that fails does not lose the
+        keys of the tasks already sent (#4521).
 
         Args:
             settings: Address and login of the CVAT server.
             remote_id: The CVAT project id.
             project: The ActiveLabel project (its id is part of the task names).
             images: For each image its record, the file to upload and its labels (relative 0..1).
+            on_created: Receives the id of each task as soon as CVAT made it, or None.
+            on_sent: Receives the id of each complete task and the keys of its images, or None.
 
         Returns:
             The key ``"<task_id>:<frame>"`` of each image id.
@@ -163,10 +176,12 @@ class CvatUpload(CvatBase):
         keys: dict[str, str] = {}
         for n, start in enumerate(range(0, len(images), BATCH), 1):
             name = f"ActiveLabel {project.id} added {n} ({time.strftime('%Y-%m-%d')})"
-            _, added = self._create_task(
-                api, remote_id, name, None, images[start : start + BATCH], ids, None, attrs
+            tid, added = self._create_task(
+                api, remote_id, name, None, images[start : start + BATCH], ids, None, attrs, None, on_created
             )
             keys.update(added)
+            if on_sent is not None:
+                on_sent(tid, added)
         return keys
 
     def add_task(
@@ -179,6 +194,7 @@ class CvatUpload(CvatBase):
         images: list[tuple[ImageRecord, Path, list[Label]]],
         video: tuple[Path, dict[str, Any]] | None = None,
         job_sizes: list[int] | None = None,
+        on_created: Created | None = None,
     ) -> tuple[RemoteTask, dict[str, str]]:
         """One CVAT task with these images in this order, ``segment_size = job_size``, and their labels.
 
@@ -202,6 +218,7 @@ class CvatUpload(CvatBase):
             video: The video file and its selection, or None for a task made of images.
             job_sizes: The images of each job in order (0 for a job left empty), or None for jobs of
                 ``job_size``.
+            on_created: Receives the id of the task as soon as CVAT made it, or None.
 
         Returns:
             The task as CVAT has it and the key ``"<task_id>:<frame>"`` of each image id.
@@ -212,10 +229,12 @@ class CvatUpload(CvatBase):
         attrs = self._attribute_map(api, remote_id, ids, project.attribute_specs(), classes)
         as_video = video is not None and whole_selection(images, video[1])
         if job_sizes and sum(job_sizes) == len(images) and not as_video:
-            made = self._create_mapped(api, remote_id, name, job_sizes, images, ids, attrs)
+            made = self._create_mapped(api, remote_id, name, job_sizes, images, ids, attrs, on_created)
             if made is not None:
                 return made
-        tid, keys = self._create_task(api, remote_id, name, job_size, images, ids, video, attrs)
+        tid, keys = self._create_task(
+            api, remote_id, name, job_size, images, ids, video, attrs, None, on_created
+        )
         return self._task(api, api.get(f"/api/tasks/{tid}")), keys
 
     def _create_mapped(
@@ -227,6 +246,7 @@ class CvatUpload(CvatBase):
         batch: list[tuple[ImageRecord, Path, list[Label]]],
         ids: dict[str, int],
         attrs: AttributeMap | None,
+        on_created: Created | None = None,
     ) -> tuple[RemoteTask, dict[str, str]] | None:
         """Create the task with one CVAT job per local job (``job_file_mapping``).
 
@@ -238,13 +258,16 @@ class CvatUpload(CvatBase):
             batch: For each image its record, the file to upload and its labels (relative 0..1).
             ids: CVAT label id of each class name.
             attrs: The project attributes on the CVAT labels, or None when the project has none.
+            on_created: Receives the id of the task as soon as CVAT made it, or None.
 
         Returns:
             The task and the key of each image id; None when CVAT refused the mapping or made other jobs
             (the task it made is deleted again).
         """
         try:
-            tid, keys = self._create_task(api, rid, name, None, batch, ids, None, attrs, job_sizes)
+            tid, keys = self._create_task(
+                api, rid, name, None, batch, ids, None, attrs, job_sizes, on_created
+            )
         except ToolError as err:
             if not mapping_refused(err):
                 raise
@@ -268,8 +291,12 @@ class CvatUpload(CvatBase):
         video: tuple[Path, dict[str, Any]] | None = None,
         attrs: AttributeMap | None = None,
         job_sizes: list[int] | None = None,
+        on_created: Created | None = None,
     ) -> tuple[str, dict[str, str]]:
         """Create a task in the project and fill it; delete it again when filling fails.
+
+        ``on_created`` gets the id before the images are sent: when the process stops while they are
+        sent, the caller knows the task is half made (#4521).
 
         Args:
             api: The REST client.
@@ -281,6 +308,7 @@ class CvatUpload(CvatBase):
             video: The video file and its selection, or None for a task made of images.
             attrs: The project attributes on the CVAT labels, or None when the project has none.
             job_sizes: The images of each job, sent as ``job_file_mapping`` (then ``job_size`` is None).
+            on_created: Receives the id of the task as soon as CVAT made it, or None.
 
         Returns:
             The id of the new task and the key ``"<task_id>:<frame>"`` of each image id.
@@ -295,6 +323,8 @@ class CvatUpload(CvatBase):
         task = api.request("POST", "/api/tasks", json=body)
         tid = task["id"]
         try:
+            if on_created is not None:
+                on_created(str(tid))
             return self._populate_task(
                 api, tid, job_size, batch, ids, video, specs, skeletons, attrs, job_sizes
             )
