@@ -210,6 +210,7 @@ def add_files(
         CodedError: ``batch_prediction_running`` while a batch runs.
     """
     _refuse_active(project_dir, runner)
+    store(project_dir).update(uploading=True)  # before the files: reading the state must not delete them
     folder = input_dir(project_dir)
     folder.mkdir(parents=True, exist_ok=True)
     index = _index(project_dir)
