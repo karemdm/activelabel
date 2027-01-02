@@ -18,7 +18,7 @@ import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { readItem, writeItem } from '../../../shell/storage.js';
 import { toast, toastError } from '../../../shell/toast.js';
-import { isIsland, withoutHoles } from './polygon_holes.js';
+import { cuttingHoles, withoutHoles } from './polygon_holes.js';
 import { pointOnImage } from './shape_draw.js';
 import { clampSize, clampSmooth, fitSize, gridOf, maskRuns, SIZE_KEY, SIZE_MAX, SIZE_MIN, SMOOTH_KEY, SMOOTH_MAX, smoothPoint, stepSize, strokeBox, strokeTargets, withStroke } from './brush_mask.js';
 import { listenWhileConnected } from './window_listeners.js';
@@ -74,8 +74,8 @@ function paint(s) {
 }
 
 /**
- * A grid with a shape painted on it (its rings, its holes taken out, then its islands in a hole, #4488), or empty for a
- * new shape.
+ * A grid with a shape painted on it, or empty for a new shape. Its rings are painted from the outermost in, each with
+ * the holes that do not hold it taken out, so an island in a hole shows (#4488) and keeps the holes inside it (#4513).
  * @param {{width: number, height: number}} grid The grid.
  * @param {any} label The shape, or null.
  * @returns {HTMLCanvasElement} The grid.
@@ -85,19 +85,31 @@ export function shapeGrid(grid, label) {
   const ctx = canvas.getContext?.('2d');
   if (!ctx || !label) return canvas;
   ctx.fillStyle = PAINT;
-  const rings = label.polygons || [];
-  const islands = rings.filter((/** @type {number[][]} */ ring) => isIsland(label, ring));
-  for (const [drawn, cut] of [[rings.filter((/** @type {number[][]} */ ring) => !islands.includes(ring)), false], [label.holes || [], true], [islands, false]]) {
-    ctx.globalCompositeOperation = cut ? 'destination-out' : 'source-over';
-    ctx.beginPath();
-    for (const ring of drawn) {
-      ring.forEach((/** @type {number[]} */ p, /** @type {number} */ i) => (i ? ctx.lineTo(p[0] * grid.width, p[1] * grid.height) : ctx.moveTo(p[0] * grid.width, p[1] * grid.height)));
-      ctx.closePath();
-    }
-    ctx.fill('nonzero');
+  const rings = (label.polygons || []).map((/** @type {number[][]} */ ring) => ({ ring, cut: cuttingHoles(label, ring) }));
+  rings.sort((a, b) => b.cut.length - a.cut.length);   // a ring fewer holes hold lies further out
+  for (const { ring, cut } of rings) {
+    paintRings(ctx, grid, [ring], false);
+    if (cut.length) paintRings(ctx, grid, cut, true);
   }
   ctx.globalCompositeOperation = 'source-over';
   return canvas;
+}
+
+/**
+ * Fills rings on a grid, or cuts them out of it.
+ * @param {CanvasRenderingContext2D} ctx The grid's context.
+ * @param {{width: number, height: number}} grid The grid.
+ * @param {number[][][]} rings The rings, relative.
+ * @param {boolean} cut True to cut them out.
+ */
+function paintRings(ctx, grid, rings, cut) {
+  ctx.globalCompositeOperation = cut ? 'destination-out' : 'source-over';
+  ctx.beginPath();
+  for (const ring of rings) {
+    ring.forEach((p, i) => (i ? ctx.lineTo(p[0] * grid.width, p[1] * grid.height) : ctx.moveTo(p[0] * grid.width, p[1] * grid.height)));
+    ctx.closePath();
+  }
+  ctx.fill('nonzero');
 }
 
 /**

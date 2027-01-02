@@ -85,3 +85,13 @@ test('#4488: the holes are cut out of the ring around them, not out of an island
   assert.equal(inside.getAttribute('clip-path'), null, 'the island shows whole');
   assert.equal(s.layers.labels.querySelectorAll('.shape-hole').length, 1);
 });
+
+test('#4513: an island read from a mask is clipped by the hole inside it only, the island in that hole not at all', () => {
+  const sq = (a, b) => [[a, a], [b, a], [b, b], [a, b]];
+  const s = state({ uid: 'u', labels: [{ label: 'cat', polygons: [sq(0.0, 1.0), sq(0.25, 0.75), sq(0.45, 0.55)], holes: [sq(0.15, 0.85), sq(0.35, 0.65)] }] });
+  render(s);
+  const clips = [...s.layers.labels.querySelectorAll('.shape-poly')].map((node) => node.getAttribute('clip-path'));
+  assert.deepEqual(clips, ['url(#u-cut-0)', 'url(#u-cut-0-1)', null]);
+  const own = s.layers.labels.querySelector('#u-cut-0-1 path').getAttribute('d');
+  assert.equal(own, 'M0 0H100V100H0ZM35 35L65 35L65 65L35 65Z', 'only the hole inside the island');
+});

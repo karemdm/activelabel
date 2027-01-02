@@ -11,8 +11,6 @@ from __future__ import annotations
 import cv2
 import numpy
 
-from activelabel.labels.outlines import bridged
-
 Ring = list[list[float]]
 Edge = tuple[tuple[float, float], tuple[float, float]]
 
@@ -90,9 +88,10 @@ def split_merged(ring: Ring) -> tuple[list[Ring], list[Ring]]:
     """The rings and holes of one ring joined by zero-width bridges, the inverse of ``merge_shape``.
 
     Every bridge is cut, which leaves the loops of the object. A loop inside an even number of the others is
-    a ring, one inside an odd number a hole (the even-odd rule the joined ring is filled by). A hole goes
-    round the rings inside it, as ``mask_rings`` traces it (#4313), so that filling the rings and then
-    emptying the holes gives the object. A ring without a bridge comes back as it is.
+    a ring, one inside an odd number a hole (the even-odd rule the joined ring is filled by). A ring inside a
+    hole is an island and the hole stays a plain loop, as ``mask_rings`` traces it (#4513): the nesting rule
+    of the application (a ring loses the holes that do not hold it) fills the object. A ring without a bridge
+    comes back as it is.
 
     Args:
         ring: points ``[x, y]`` of a YOLO-seg line.
@@ -112,13 +111,5 @@ def split_merged(ring: Ring) -> tuple[list[Ring], list[Ring]]:
     loops = [loop for loop in loops if len(loop) >= 3 and _area(loop)]
     points = [_inner_point(loop) for loop in loops]
     depth = [sum(_covers(o, points[i]) for k, o in enumerate(loops) if k != i) for i in range(len(loops))]
-    holes = []
-    for at, loop in enumerate(loops):
-        if depth[at] % 2 == 0:
-            continue
-        joined = numpy.asarray(loop)
-        for k, other in enumerate(loops):
-            if depth[k] == depth[at] + 1 and _covers(loop, points[k]):
-                joined = bridged(joined, numpy.asarray(other))
-        holes.append(joined.tolist())
-    return [loop for loop, d in zip(loops, depth, strict=True) if d % 2 == 0], holes
+    rings = [loop for loop, d in zip(loops, depth, strict=True) if d % 2 == 0]
+    return rings, [loop for loop, d in zip(loops, depth, strict=True) if d % 2 == 1]

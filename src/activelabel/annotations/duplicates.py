@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import math
 
-from PIL import Image, ImageChops, ImageDraw
-
 from activelabel.annotations.models import MAX_EXAMPLES
 from activelabel.labels.geometry import box_iou, label_box
 from activelabel.labels.model import Label
+from activelabel.labels.ring_mask import ring_mask
 from activelabel.labels.tasks import Task
 
 SAME_IOU = 0.95  # boxes and polygons with this much overlap (and the same class) are the same object
@@ -19,6 +18,8 @@ MASK_SIZE = 256  # polygons are compared as masks of this many pixels per side
 def _mask_iou(a: Label, b: Label) -> float:
     """Intersection over union of the areas the polygons of two objects cover, less their holes.
 
+    An island in a hole stays (:func:`activelabel.labels.ring_mask.ring_mask`).
+
     Args:
         a: the first object (relative ``[x, y]`` points).
         b: the second object.
@@ -26,17 +27,8 @@ def _mask_iou(a: Label, b: Label) -> float:
     Returns:
         A value from 0 to 1; 0 when either covers no area.
     """
-    masks = []
-    for label in (a, b):
-        mask = Image.new("L", (MASK_SIZE, MASK_SIZE), 0)
-        draw = ImageDraw.Draw(mask)
-        for rings, fill in ((label.polygons or [], 255), (label.holes or [], 0)):
-            for ring in rings:
-                if len(ring) >= 3:
-                    draw.polygon([(p[0] * MASK_SIZE, p[1] * MASK_SIZE) for p in ring], fill=fill)
-        masks.append(mask)
-    inter = ImageChops.multiply(masks[0], masks[1]).histogram()[255]
-    union = ImageChops.lighter(masks[0], masks[1]).histogram()[255]
+    first, second = (ring_mask(label.polygons or [], label.holes, MASK_SIZE) > 0 for label in (a, b))
+    inter, union = int((first & second).sum()), int((first | second).sum())
     return inter / union if union else 0.0
 
 

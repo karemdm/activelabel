@@ -22,11 +22,11 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
-from PIL import Image, ImageDraw
 
 from activelabel.curation.label_check import scores as label_scores
 from activelabel.labels.geometry import label_box
 from activelabel.labels.model import Label
+from activelabel.labels.ring_mask import ring_mask
 from activelabel.labels.tasks import Task
 from activelabel.training.workers import coco_metrics, curves
 
@@ -63,6 +63,8 @@ def _corners(label: Label) -> list[float]:
 def _mask(label: Label) -> Any:
     """The mask of an object on a ``MASK_SIZE`` square: its polygons less its holes, or its box without them.
 
+    An island in a hole stays (:func:`activelabel.labels.ring_mask.ring_mask`).
+
     Args:
         label: An object.
 
@@ -71,15 +73,7 @@ def _mask(label: Label) -> Any:
     """
     x1, y1, x2, y2 = _corners(label)
     rings = label.polygons or [[[x1, y1], [x2, y1], [x2, y2], [x1, y2]]]
-    image = Image.new("L", (MASK_SIZE, MASK_SIZE), 0)
-    draw = ImageDraw.Draw(image)
-    for ring in rings:
-        if len(ring) >= 3:
-            draw.polygon([(p[0] * MASK_SIZE, p[1] * MASK_SIZE) for p in ring], fill=255)
-    for ring in label.holes or [] if label.polygons else []:
-        if len(ring) >= 3:
-            draw.polygon([(p[0] * MASK_SIZE, p[1] * MASK_SIZE) for p in ring], fill=0)
-    return np.asarray(image)
+    return ring_mask(rings, label.holes if label.polygons else None, MASK_SIZE)
 
 
 def _points(labels: list[Label], count: int) -> Any:

@@ -1,10 +1,10 @@
 """Outlines of mask regions along the pixel edges."""
 
-import cv2
 import numpy
 
 from activelabel.datasets.pixel_stats import fill_window
-from activelabel.labels.outlines import bridged, mask_rings, pixel_edge_outlines
+from activelabel.labels.geometry_checks import ring_crosses
+from activelabel.labels.outlines import mask_rings, pixel_edge_outlines
 
 
 def test_each_region_is_outlined_on_the_corners_of_its_pixels():
@@ -40,6 +40,8 @@ def test_an_island_inside_a_hole_comes_back_when_the_rings_are_filled():
     mask[9:11, 9:11] = True
     polygons, holes = mask_rings(mask)
     assert len(polygons) == 2 and len(holes) == 1
+    assert holes == [[[0.25, 0.25], [0.25, 0.75], [0.75, 0.75], [0.75, 0.25]]]  # #4513: a plain hole
+    assert not any(ring_crosses(ring) for ring in [*polygons, *holes])
     assert (_filled(mask) == mask).all()
 
 
@@ -52,6 +54,9 @@ def test_nested_islands_and_holes_come_back_pixel_for_pixel():
     mask[11:19, 11:19] = True
     mask[14:16, 14:16] = False
     mask[4, 20:23] = True  # a second island touching no other
+    polygons, holes = mask_rings(mask)
+    assert (len(polygons), len(holes)) == (3, 3)
+    assert not any(ring_crosses(ring) for ring in [*polygons, *holes])
     assert (_filled(mask) == mask).all()
 
 
@@ -62,17 +67,14 @@ def test_random_masks_come_back_pixel_for_pixel():
         assert (_filled(mask) == mask).all(), seed
 
 
-def test_regions_inside_holes_are_outlined_only_when_asked():
-    mask = numpy.zeros((9, 9), dtype=bool)
-    mask[1:8, 1:8] = True
-    mask[2:7, 2:7] = False
-    mask[4, 4] = True
-    assert len(pixel_edge_outlines(mask)) == 1
-    assert len(pixel_edge_outlines(mask, nested=True)) == 2
-
-
-def test_the_inner_ring_is_wound_against_the_outer_one_so_non_zero_fill_cuts_it_too():
-    outer = numpy.array([[0, 0], [0, 10], [10, 10], [10, 0]])
-    joined = bridged(outer, numpy.array([[4, 4], [4, 6], [6, 6], [6, 4]]))
-    assert len(joined) == 10 and joined[0].tolist() == [0, 0]
-    assert cv2.contourArea(joined.astype(numpy.float32)) == 100 - 4  # wound the same way it would add 4
+def test_a_pixel_meeting_its_region_at_a_corner_is_a_ring_of_its_own():
+    """#4513: regions are 4-connected, so no ring touches itself and the plain hole holds the pixel."""
+    mask = numpy.zeros((8, 8), dtype=bool)
+    mask[1:7, 1:7] = True
+    mask[2:6, 2:6] = False
+    mask[2, 2] = True  # a notch of the ring into the hole
+    mask[3, 3] = True  # an island touching the notch at a corner only
+    polygons, holes = mask_rings(mask)
+    assert len(polygons) == 2 and len(holes) == 1
+    assert not any(ring_crosses(ring) for ring in [*polygons, *holes])
+    assert (_filled(mask) == mask).all()

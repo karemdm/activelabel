@@ -1,14 +1,14 @@
 // @ts-check
 /* How the polygon layer of the annotator looks (polygon_editor.js holds what it does): the polygons of the image in
  * the color of their class (a prediction dashed, dimmed under the review threshold), their holes cut out of them and
- * outlined (#1663; not out of an island painted in a hole, #4488), the handles of the selected one (its vertices and a dot on each edge, holes included) and the
+ * outlined (#1663; an island in a hole keeps only the holes inside it, #4488, #4513), the handles of the selected one (its vertices and a dot on each edge, holes included) and the
  * status line. */
 import { el, fill, setAttrs, SVG_NS } from '../../../shell/dom.js';
 import { t, tn } from '../../../shell/i18n.js';
 import { classColour } from '../../common/class_colors.js';
 import { isPrediction } from '../../common/labels.js';
 import { edgeMiddle, hasRings, isRing, paintOrder } from './polygon_geometry.js';
-import { allRings, cutPath, isIsland } from './polygon_holes.js';
+import { allRings, cutPath, cuttingHoles } from './polygon_holes.js';
 
 /** @typedef {import('./polygon_editor.js').PolygonEditorState} PolygonEditorState */
 
@@ -32,10 +32,14 @@ export function render(s) {
     const lb = s.labels[place];
     const { dim = false } = s.look(lb, place);
     const { color } = classColour({ classes: s.classes, class_colors: s.colors() }, lb.label, true);
-    const clip = holesOf(s, svg, lb, place);
+    const all = (lb.holes ?? []).filter(isRing);
+    const clip = all.length ? holesOf(svg, `${s.uid}-cut-${place}`, place, all) : null;
     lb.polygons.forEach((ring, index) => {
       if (!isRing(ring)) return;
-      const attrs = { class: `shape-poly${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}`, style: `--c:${color}`, points: pointsOf(ring), 'data-place': String(place), 'data-ring': String(index), ...(clip && !isIsland(lb, ring) ? { 'clip-path': clip } : {}) };
+      const cut = cuttingHoles(lb, ring);
+      let own = clip;
+      if (cut.length < all.length) own = cut.length ? holesOf(svg, `${s.uid}-cut-${place}-${index}`, place, cut) : null;   // an island keeps the holes inside it
+      const attrs = { class: `shape-poly${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}`, style: `--c:${color}`, points: pointsOf(ring), 'data-place': String(place), 'data-ring': String(index), ...(own ? { 'clip-path': own } : {}) };
       if (s.editable) Object.assign(attrs, { tabindex: '0', role: 'button', 'aria-label': t(s.semantic ? 'shapes.region' : 'shapes.polygon', { label: lb.label, n: place + 1 }) });
       const node = document.createElementNS(SVG_NS, 'polygon');
       setAttrs(node, attrs);
@@ -61,21 +65,19 @@ export function render(s) {
 }
 
 /**
- * Adds the clip path that cuts the holes of a label out of the fill and outline of its rings (an island in a hole
- * is drawn without it, #4488).
- * @param {PolygonEditorState} s The state.
+ * Adds a clip path that cuts holes of a label out of the fill and outline of its rings (the label's own, or the ones
+ * an island in a hole keeps, #4488, #4513).
  * @param {SVGElement} svg The drawing.
- * @param {any} lb The label.
- * @param {number} place Its place.
- * @returns {string|null} The `clip-path` of its rings, or null when it has no hole.
+ * @param {string} id The id of the clip path.
+ * @param {number} place The place of the label.
+ * @param {number[][][]} holes The holes to cut out.
+ * @returns {string} The `clip-path` of the rings.
  */
-function holesOf(s, svg, lb, place) {
-  if (!(lb.holes ?? []).some(isRing)) return null;
-  const id = `${s.uid}-cut-${place}`;
+function holesOf(svg, id, place, holes) {
   const clip = document.createElementNS(SVG_NS, 'clipPath');
   setAttrs(clip, { id, clipPathUnits: 'userSpaceOnUse', 'data-place': String(place) });
   const path = document.createElementNS(SVG_NS, 'path');
-  setAttrs(path, { d: cutPath(lb.holes), 'clip-rule': 'evenodd' });
+  setAttrs(path, { d: cutPath(holes), 'clip-rule': 'evenodd' });
   clip.append(path);
   svg.append(clip);
   return `url(#${id})`;
