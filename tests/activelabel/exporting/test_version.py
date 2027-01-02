@@ -589,7 +589,7 @@ VIDEO_FRAMES = [10, 20, 30, 40]  # a task that takes one frame every 10 of the v
 VIDEO_LABELS = {
     10: [Label("cão", bbox=[0.1, 0.2, 0.3, 0.4], track=7), Label("gato preto", bbox=[0.5, 0.5, 0.25, 0.4])],
     20: [
-        Label("cão", bbox=[0.15, 0.2, 0.3, 0.4], track=7, interpolated=True),
+        Label("cão", bbox=[0.1, 0.2, 0.3, 0.4], track=7, interpolated=True),  # held by CVAT up to 30 (#4608)
         Label("gato preto", bbox=[0.6, 0.1, 0.2, 0.3], track=8),
     ],
     40: [Label("cão", bbox=[0.2, 0.25, 0.3, 0.4], track=7)],
