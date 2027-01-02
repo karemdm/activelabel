@@ -45,6 +45,7 @@ REASONS = (
     "neighbours",
     "version",
     "interpolate",
+    "follow",
 )
 KEEP_BACKUPS = 20  # copies kept per project; older ones are deleted when a new one is made
 MAX_BACKUP_BYTES = 512 * 1024**2  # and at most this much disk for them (the newest copy is always kept)

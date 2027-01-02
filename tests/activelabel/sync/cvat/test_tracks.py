@@ -142,12 +142,73 @@ def test_4362_one_cvat_track_per_class_and_a_gap_gets_a_keyframe_and_outside() -
     ]
 
 
-def test_4362_an_interpolated_box_of_a_cvat_track_is_never_a_keyframe() -> None:
-    track = {"id": 42, "label_id": 4, "frame": 0, "shapes": [kf(0, [0, 0, 10, 10]), kf(4, [40, 0, 50, 10])]}
-    off = _box(0.9, track=42, interpolated=True)  # not what CVAT shows on frame 2
-    plain = tracks.write_tracks([track], {2: [off]}, {"cat": 4}, FRAMES)
+def test_4362_an_interpolated_box_cvat_shows_as_it_is_is_no_keyframe_of_a_cvat_track() -> None:
+    track = {"id": 42, "label_id": 4, "frame": 0, "shapes": [kf(0, [0, 0, 20, 20]), kf(4, [40, 0, 60, 20])]}
+    filled = Label(
+        "cat", bbox=[0.2, 0.0, 0.2, 0.2], track=42, interpolated=True
+    )  # what CVAT shows on frame 2
+    plain = tracks.write_tracks([track], {2: [filled]}, {"cat": 4}, FRAMES)
     assert plain == {2: []}
     assert [s["frame"] for s in track["shapes"]] == [0, 4]  # no keyframe, and not hidden on frame 2
+
+
+def test_4497_a_box_followed_off_the_line_becomes_a_keyframe_of_the_cvat_track() -> None:
+    track = {"id": 42, "label_id": 4, "frame": 0, "shapes": [kf(0, [0, 0, 20, 20]), kf(4, [40, 0, 60, 20])]}
+    per = {
+        1: [Label("cat", bbox=[0.1, 0.0, 0.2, 0.2], track=42, interpolated=True)],  # on the line
+        2: [Label("cat", bbox=[0.25, 0.1, 0.2, 0.2], track=42, interpolated=True)],  # followed: off it
+    }
+    assert tracks.write_tracks([track], per, {"cat": 4}, FRAMES) == {1: [], 2: []}
+    shown = tracks.track_frames(track, 6)
+    assert shown[2][0]["points"] == pytest.approx([25, 10, 45, 30]) and shown[2][1], "a keyframe"
+    # with a keyframe on frame 2, CVAT would fill frame 1 elsewhere: it is kept as a keyframe too
+    assert shown[1][0]["points"] == pytest.approx([10, 0, 30, 20])
+    assert [s["frame"] for s in track["shapes"]] == [0, 1, 2, 4]
+    assert shown[3][0]["points"] == pytest.approx([32.5, 5, 52.5, 25]) and not shown[3][1]
+
+
+def test_4497_boxes_followed_past_the_last_keyframe_of_a_cvat_track_are_keyframes() -> None:
+    track = {"id": 42, "label_id": 4, "frame": 0, "shapes": [kf(0, [0, 0, 20, 20]), kf(1, [10, 0, 30, 20])]}
+    track["shapes"].append({**kf(2, [10, 0, 30, 20]), "outside": True})
+    per = {
+        f: [Label("cat", bbox=[0.1 + 0.1 * f, 0.0, 0.2, 0.2], track=42, interpolated=True)] for f in (2, 3)
+    }
+    tracks.write_tracks([track], per, {"cat": 4}, FRAMES)
+    shown = tracks.track_frames(track, 6)
+    assert sorted(shown) == [0, 1, 2, 3]
+    assert [shown[f][0]["points"][0] for f in (2, 3)] == pytest.approx([30, 40])
+
+
+def test_4497_a_track_made_here_keeps_the_boxes_followed_between_its_keyframes() -> None:
+    per = {
+        1: [_box(0.1)],
+        2: [Label("cat", bbox=[0.25, 0.2, 0.2, 0.2], track=7, interpolated=True)],  # followed
+        3: [_box(0.3, interpolated=True)],
+        4: [_box(0.4)],
+    }
+    made: list[dict] = []
+    tracks.write_tracks(made, per, {"cat": 4}, FRAMES)
+    (track,) = made
+    shown = tracks.track_frames(track, 6)
+    assert shown[2][0]["points"] == pytest.approx([25, 20, 45, 40])
+    assert shown[3][0]["points"] == pytest.approx([30, 10, 50, 30])
+    assert [(s["frame"], s["outside"]) for s in track["shapes"]] == [
+        (1, False),
+        (2, False),
+        (3, False),
+        (4, False),
+        (5, True),
+    ]
+
+
+def test_4497_a_followed_track_goes_to_cvat_and_comes_back_as_it_was(cvat: FakeCvat) -> None:
+    pid, tid = tracked(cvat, [kf(0, [0, 0, 10, 10]), kf(1, [5, 0, 15, 10])], nframes=4)
+    followed = {f: [0.1 * f + 0.05 * (f - 1) ** 2, 0.05 * f, 0.2, 0.2] for f in (2, 3)}
+    updates = {f"{tid}:{f}": [Label("cat", bbox=b, track=42, interpolated=True)] for f, b in followed.items()}
+    CvatRemote().write(SETTINGS, str(pid), project(), updates)
+    seen = CvatRemote().items(SETTINGS, str(pid), project().task)
+    for f, b in followed.items():
+        assert seen[f].labels[0].bbox == pytest.approx(b) and seen[f].labels[0].track == 42
 
 
 def test_4362_a_write_creates_the_track_made_here_next_to_the_cvat_track(cvat: FakeCvat) -> None:
