@@ -169,3 +169,13 @@ test('#4469: Clean up applies one change and keeps the selection; an image witho
   assert.equal(s.cleanNow(blind), false, 'no size of the image: no dialog, no 1000 x 1000');
   assert.equal(document.querySelector('dialog.clean-dialog'), null);
 });
+
+test('#4492: in a semantic project Clean up opens the dialog of the regions', () => {
+  const specked = { label: 'cat', polygons: [ring(0, 0, 0.5), ring(0.9, 0.9, 0.001)] };
+  const a = segScreen([specked], []);
+  a.canMerge = false;
+  assert.equal(s.cleanNow(a), true);
+  const dialog = document.querySelector('dialog.clean-dialog');
+  assert.equal(dialog.querySelector('h2').textContent, 'shapes.clean_title_regions');
+  dialog.close();
+});

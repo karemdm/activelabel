@@ -57,7 +57,7 @@ export function addPolygons(a) {
   });
   a.pieces = {   // the actions on the polygons side by side in the strip over the image (#4469, #4489)
     merge: a.canMerge ? () => { mergeNow(a); } : undefined, split: a.canMerge ? () => { splitNow(a); } : undefined,
-    holes: () => { a.brush.fillHoles(); }, clean: () => { cleanNow(a); },
+    holes: () => { a.brush.fillHoles(); }, clean: () => { cleanNow(a); }, regions: !a.canMerge,
   };
   window.addEventListener('pagehide', () => { a.sam.close(); leave(a); });
   window.addEventListener('beforeunload', (event) => { if (a.session.unsaved()) event.preventDefault(); });

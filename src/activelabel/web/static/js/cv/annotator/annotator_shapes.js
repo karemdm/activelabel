@@ -162,11 +162,12 @@ export function cleanNow(a) {
   const item = a.items[a.at];
   if (!item?.width || !item?.height) { toast(t('shapes.clean_no_size'), 'warning', 4000); return false; }
   const selected = a.shapes.selected();
+  const regions = a.canMerge === false;   // a semantic project speaks of regions (#4492)
   const view = openCleanUp({
-    labels: a.shapes.labels(), selection: a.shapes.selection?.() ?? [], size: item,
-    apply: (labels) => { a.shapes.add(labels); a.shapes.select(selected); toast(t('shapes.cleaned'), 'info', 4000); },
+    labels: a.shapes.labels(), selection: a.shapes.selection?.() ?? [], size: item, regions,
+    apply: (labels) => { a.shapes.add(labels); a.shapes.select(selected); toast(t(regions ? 'shapes.cleaned_regions' : 'shapes.cleaned'), 'info', 4000); },
   });
-  if (!view) toast(t('shapes.clean_none'), 'warning', 4000);
+  if (!view) toast(t(regions ? 'shapes.clean_none_regions' : 'shapes.clean_none'), 'warning', 4000);
   return view !== null;
 }
 
