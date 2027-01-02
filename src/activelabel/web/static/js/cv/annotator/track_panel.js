@@ -9,7 +9,8 @@
  * reclassifies or confirms it (Confirm here). The keyframes of the track of the selected box are raised on the frame
  * ruler (frame_ruler.js), as on the timeline of CVAT. Nothing shows for an image that is not a frame of a video. The
  * tracks are read again on each frame of the video and once a track given here is saved, so the list, the number of
- * "New track" and the keyframes follow what was saved; a track made here counts until the server has it (#4432). */
+ * "New track" and the keyframes follow what was saved; a track made here counts until the server has it (#4432), and
+ * leaves the list once no box of the frame it was made on holds it (#4501). */
 import { api } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';
 import { el, fill } from '../../shell/dom.js';
@@ -146,6 +147,25 @@ function merge(s) {
 }
 
 /**
+ * Forgets the tracks made here on the frame on screen that no box of it holds any more (given back, or its box deleted),
+ * so the list does not offer a track that is nowhere (#4501). A track made on another frame is kept: its box is there.
+ * @param {any} s The state of the group.
+ * @param {number} frame The number of the frame on screen.
+ * @param {TrackLabel[]} labels The labels of the frame on screen.
+ */
+function forgetUnheld(s, frame, labels) {
+  const held = new Set(labels.map((label) => label.track ?? null));
+  let gone = false;
+  for (const [track, item] of s.made) {
+    if (item.keyframes[0] === frame && !held.has(track)) {
+      s.made.delete(track);
+      gone = true;
+    }
+  }
+  if (gone) merge(s);
+}
+
+/**
  * Reads the tracks of the video on screen (the last read wins).
  * @param {any} s The state of the group.
  * @returns {Promise<void>} Once read and painted.
@@ -187,6 +207,8 @@ function paint(s) {
   const box = selectedBox(s);
   s.element.hidden = !box;
   const labels = s.labels();
+  const item = s.current();
+  if (item?.video) forgetUnheld(s, item.frame ?? 0, labels);
   s.ruler.keys(box ? keyframesOn(s.known, box.label.track ?? null, box.item.frame ?? 0, labels) : []);
   if (!box) return;
   fill(s.select,

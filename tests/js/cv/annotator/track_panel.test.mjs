@@ -240,3 +240,36 @@ test('#4435: a track made here, not pushed yet, is listed as "new 1", never by i
   select.dispatchEvent(new window.Event('change'));
   assert.equal(s.labels[0].track, base + 1, 'the stored number is not changed');
 });
+
+test('#4501: a track made here and given back, or whose box is deleted, leaves the list; one made on another frame stays', async () => {
+  const s = screen({ '/tracks?': { tracks: [], next_track: 7 } });
+  s.item = { id: 'f10', video: 'v 1', frame: 10 };
+  s.labels = [{ label: 'cat', bbox: [0.1, 0.1, 0.2, 0.2] }, { label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }];
+  s.panel.show();
+  for (let i = 0; i < 4; i += 1) await tick();
+  const { select } = parts(s);
+  const options = () => [...select.options].map((o) => o.value);
+  select.value = 'new';
+  select.dispatchEvent(new window.Event('change'));
+  for (let i = 0; i < 4; i += 1) await tick();
+  assert.deepEqual(options(), ['', '7', 'new']);
+  select.value = '';
+  select.dispatchEvent(new window.Event('change'));
+  for (let i = 0; i < 4; i += 1) await tick();
+  assert.deepEqual(options(), ['', 'new'], 'given back: no box holds track 7');
+  select.value = 'new';
+  select.dispatchEvent(new window.Event('change'));
+  assert.equal(s.labels[0].track, 8, 'the number given back is not offered again');
+  for (let i = 0; i < 4; i += 1) await tick();
+  s.item = { id: 'f11', video: 'v 1', frame: 11 };
+  s.labels = [{ label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }];
+  s.panel.show();
+  for (let i = 0; i < 4; i += 1) await tick();
+  assert.deepEqual(options(), ['', '8', 'new'], 'made on frame 10: still listed on frame 11');
+  s.item = { id: 'f10', video: 'v 1', frame: 10 };
+  s.labels = [{ label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }];
+  s.panel.show();
+  for (let i = 0; i < 4; i += 1) await tick();
+  assert.deepEqual(options(), ['', 'new'], 'its box deleted on frame 10: track 8 leaves the list');
+  s.panel.element.remove();
+});
