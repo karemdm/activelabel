@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url:
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { clearOnEscape } = await import('../../../../src/activelabel/web/static/js/cv/curation/clear_key.js');
+const { clearOnEscape, escapeTaken } = await import('../../../../src/activelabel/web/static/js/cv/curation/clear_key.js');
 
 // the listeners of a panel that left the page go on their own key press; clearing the page keeps each test alone
 afterEach(() => document.body.replaceChildren());
@@ -137,4 +137,27 @@ test('#4426: Esc clears the selection from anywhere on the page, not only with t
   node.remove();
   press(outside);
   assert.equal(grid.selected.size, 1, 'a panel that left the page no longer listens');
+});
+
+test('#4478: one guard says when Esc belongs to a text field, an open dialog or an open menu', () => {
+  const field = document.createElement('input');
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  const outside = document.createElement('button');
+  document.body.append(field, box, outside);
+  const on = (target) => ({ target });
+  assert.equal(escapeTaken(on(field)), true, 'typing in a field');
+  assert.equal(escapeTaken(on(box)), false, 'a checkbox is no text field');
+  assert.equal(escapeTaken(on(outside)), false);
+  const menu = document.createElement('button');
+  menu.setAttribute('aria-haspopup', 'menu');
+  menu.setAttribute('aria-expanded', 'true');
+  document.body.append(menu);
+  assert.equal(escapeTaken(on(outside)), true, 'an open menu');
+  menu.setAttribute('aria-expanded', 'false');
+  assert.equal(escapeTaken(on(outside)), false, 'a closed menu');
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('open', '');
+  document.body.append(dialog);
+  assert.equal(escapeTaken(on(outside)), true, 'an open dialog');
 });

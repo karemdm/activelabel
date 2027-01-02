@@ -6,7 +6,7 @@
  * video (#4295), exclude them or delete them (#4119). */
 import { MAX_IDS, annotatorPath } from '../annotator/annotator_queue.js';
 import { remove } from '../curation/curation_actions.js';
-import { busy } from '../curation/clear_key.js';
+import { escapeTaken } from '../curation/clear_key.js';
 import { excludeIds } from './bulk_exclude.js';
 import { mayHoldFrames, openKeepOneIn } from './keep_one_in.js';
 import { openSelectionExport } from './selection_export.js';
@@ -163,7 +163,7 @@ export function clearOnPageEscape(step) {
   const onKey = (/** @type {KeyboardEvent} */ e) => {
     if (!step.grid.node.isConnected) { document.removeEventListener('keydown', onKey); return; }
     if (e.key !== 'Escape' || e.defaultPrevented || !step.grid.selected.size || step.grid.node.closest('[hidden]')) return;
-    if (busy(e) || document.querySelector('[aria-haspopup][aria-expanded="true"]')) return;
+    if (escapeTaken(e)) return;
     e.preventDefault();
     clearSelection(step);
   };
