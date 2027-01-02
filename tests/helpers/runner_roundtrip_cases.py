@@ -15,13 +15,14 @@ from sample_images import make_image
 
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
+from activelabel.labels.geometry import POSE_MARGIN, POSE_MIN_MARGIN
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.spec import build_spec
 
-WORKERS = Path(__file__).parents[3] / "src" / "activelabel" / "training" / "workers"
+WORKERS = Path(__file__).parents[2] / "src" / "activelabel" / "training" / "workers"
 CLASSES = ["cat", "dog", "bird"]
 SIZES = [(64, 48), (80, 40)]  # width, height: never square, alternating per image
 IMAGES = 10
@@ -554,10 +555,13 @@ def check_pose(det: Any, scene: Scene, spec: dict[str, Any], truth: Truth) -> No
             if obj.bbox:
                 x, y, w, h = obj.bbox
                 box = [x, y, x + w, y + h]
-            else:  # no stored box: the extent of the visible points
+            else:  # no stored box: the extent of the visible points, grown by the pose margin (#3300)
                 shown = [p for p in obj.points if p[2] > 0]
-                box = [min(p[0] for p in shown), min(p[1] for p in shown)]
-                box += [max(p[0] for p in shown), max(p[1] for p in shown)]
+                x1, x2 = min(p[0] for p in shown), max(p[0] for p in shown)
+                y1, y2 = min(p[1] for p in shown), max(p[1] for p in shown)
+                mx = max((x2 - x1) * POSE_MARGIN, POSE_MIN_MARGIN * width)
+                my = max((y2 - y1) * POSE_MARGIN, POSE_MIN_MARGIN * height)
+                box = [max(x1 - mx, 0), max(y1 - my, 0), min(x2 + mx, width), min(y2 + my, height)]
             assert target["boxes"][n].tolist() == pytest.approx(box, abs=1e-3), f"image {k}"
         assert target["labels"].tolist() == [classes.index(o.cls) + 1 for o in want]
 
