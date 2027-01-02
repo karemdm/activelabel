@@ -7,6 +7,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 
+import pytest
 from raisers import Raises
 from runner_cases import (  # noqa: F401  (pytest fixtures)
     Hold,
@@ -25,6 +26,7 @@ from activelabel.core.constants import QUEUED
 from activelabel.jobs.history import JobHistory
 from activelabel.jobs.scheduler import Scheduler
 from activelabel.labels.model import load_annotations, save_annotations
+from activelabel.preannotate import marks
 from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.environment import orphans
 from activelabel.training.models.store import ModelStore
@@ -486,6 +488,45 @@ def test_with_auto_resume_a_preannotation_the_app_stopped_by_closing_goes_on(set
     again.enqueue_preannotation = Recorder(calls := [], "preannotate")
     again.recover({}, auto=True)
     assert calls == [("preannotate", 1, n)] and pre.get(n)["status"] == QUEUED
+
+
+def _preannotation_cut_again(state, counts):
+    """A pre-annotation a restart already resumed from 2 images, running again with these counts."""
+    pre = PreannotationStore(state.store.dir(1))
+    n = pre.create(model=1, task=1, scope="unlabeled", status="running")["number"]
+    pre.update(n, counts=counts, resumes=[{"at": "2026-01-01T10:00:00+00:00", "from": 2, "auto": True}])
+    return pre, n
+
+
+@pytest.mark.parametrize("step", ["marks", "labels"])
+def test_4554_auto_resume_counts_a_chunk_the_run_record_never_took_in(setup, fresh, step):
+    """The only chunk of the attempt was kept with the marks (or only its labels): the run still goes on."""
+    _, state, _ = setup
+    pre, n = _preannotation_cut_again(state, {"images": 2})
+    project_dir = state.store.dir(1)
+    sig = marks.signature(1, {}, None, None)
+    if step == "marks":
+        marks.record(project_dir, sig, {"x": False}, run=n, counts={"images": 2, "empty": 1})
+    else:  # its labels were written, then the process died before the marks
+        annotations = load_annotations(project_dir)
+        image = sorted(annotations.images)[0]
+        labels = {image: annotations.images[image]}
+        marks.begin(project_dir, sig, {image: False}, n, {"images": 2, "empty": 1}, labels)
+    again = fresh()
+    again.enqueue_preannotation = Recorder(calls := [], "preannotate")
+    again.recover({}, auto=True)
+    run = pre.get(n)
+    assert calls == [("preannotate", 1, n)] and run["status"] == QUEUED
+    assert run["counts"] == {"images": 2, "empty": 1} and run["resumes"][-1]["from"] == 3
+
+
+def test_4554_a_preannotation_cut_again_at_the_same_point_stays_interrupted(setup, fresh):
+    _, state, _ = setup
+    pre, n = _preannotation_cut_again(state, {"images": 2})
+    again = fresh()
+    again.enqueue_preannotation = Recorder(calls := [], "preannotate")
+    again.recover({}, auto=True)
+    assert calls == [] and pre.get(n)["status"] == "failed"
 
 
 def test_a_run_cut_by_a_stop_of_the_server_ends_when_it_last_wrote(setup):

@@ -1,6 +1,8 @@
 import pytest
 
 from activelabel.core.errors import ConflictError
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.preannotate import marks, resume
 from activelabel.preannotate.run import PreannotationStore
 
@@ -63,3 +65,17 @@ def test_4523_a_run_that_died_before_its_record_continues_from_the_marked_counts
     marks.record(tmp_path, sig, {"a": True, "b": False}, run=number, counts={"images": 2, "empty": 1})
     queued = resume.requeue(runs, number)
     assert queued["counts"] == {"images": 2, "empty": 1} and [r["from"] for r in queued["resumes"]] == [3]
+
+
+def test_4554_a_run_that_died_between_its_labels_and_its_marks_continues_with_the_chunk_counted(tmp_path):
+    """Unlabeled scope: the images of the chunk now hold suggestions; only the settled chunk counts them."""
+    runs = PreannotationStore(tmp_path)
+    number = runs.create(model=1, task=1, scope="unlabeled")["number"]
+    runs.update(number, status="failed", counts={"images": 1})
+    guess = Label("a", score=0.9, model="m1")
+    save_annotations(tmp_path, AnnotationSet(Task.CLASSIFICATION, ["a"], {"a": [guess]}, {}))
+    sig = marks.signature(1, {}, None, None)
+    marks.begin(tmp_path, sig, {"a": True, "b": False}, number, {"images": 2, "empty": 1}, {"a": [guess]})
+    queued = resume.requeue(runs, number)
+    assert queued["counts"] == {"images": 2, "empty": 1} and [r["from"] for r in queued["resumes"]] == [3]
+    assert marks.pending_chunk(tmp_path, number) is None

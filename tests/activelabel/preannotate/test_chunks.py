@@ -172,3 +172,41 @@ def test_4523_summaries_that_cannot_be_kept_do_not_stop_the_chunk(project_dir, c
     writer.add("i1", [], {"p1": 0.5})
     assert marks.remaining(project_dir, ["i0", "i1"], SIG, {}) == []
     assert "were not kept" in caplog.text
+
+
+def test_4554_a_death_between_the_labels_and_the_marks_keeps_the_chunk_once_settled(project_dir, monkeypatch):
+    """Unlabeled scope: the written images leave the scope, so only the settled chunk keeps their count."""
+    kept = {}
+    monkeypatch.setattr(chunks.marks, "record", die)
+    writer = marked_writer(project_dir, kept.update, earlier={"images": 4})
+    writer.add("i0", guess(), {"p1": 0.9})
+    with pytest.raises(Died):
+        writer.add("i1", [], {"p1": 0.1})
+    monkeypatch.undo()
+    images = load_annotations(project_dir).images
+    assert list(images) == ["i0"] and kept == {"i0": {"p1": 0.9}, "i1": {"p1": 0.1}}
+    assert marks.run_counts(project_dir, 7) is None and marks.pending_chunk(project_dir, 7) is not None
+    assert marks.settle(project_dir, 7, lambda: images)
+    assert marks.remaining(project_dir, ["i0", "i1", "i2"], SIG, images) == ["i2"]
+    counts = marks.run_counts(project_dir, 7)
+    assert (counts["images"], counts["empty"]) == (5, 1) and marks.pending_chunk(project_dir, 7) is None
+
+
+def test_4554_a_death_before_the_labels_are_saved_predicts_the_chunk_again(project_dir, monkeypatch):
+    monkeypatch.setattr("activelabel.preannotate.run.save_annotations", die)
+    writer = marked_writer(project_dir, earlier={"images": 4})
+    writer.add("i0", guess())
+    with pytest.raises(Died):
+        writer.add("i1", [])
+    monkeypatch.undo()
+    assert load_annotations(project_dir) is None and marks.pending_chunk(project_dir, 7) is not None
+    assert not marks.settle(project_dir, 7, lambda: {})
+    assert marks.remaining(project_dir, ["i0", "i1"], SIG, {}) == ["i0", "i1"]
+    assert marks.run_counts(project_dir, 7) is None and marks.pending_chunk(project_dir, 7) is None
+
+
+def test_4554_a_chunk_marked_whole_leaves_no_pending_chunk(project_dir):
+    writer = marked_writer(project_dir)
+    writer.add("i0", guess())
+    writer.add("i1", [])
+    assert marks.pending_chunk(project_dir, 7) is None and marks.run_counts(project_dir, 7) == writer.counts
