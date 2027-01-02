@@ -30,7 +30,7 @@ export const MAX_CLASSES = 4;
  */
 /** @typedef {{label: string, count: number}} ClassCount */
 /** @typedef {{count: number, kinds: Record<string, number>, images: ChangedImage[]}} ChangedList */
-/** @typedef {{projectId: number, ctx: Record<string, any>, showTab: (tab: string, focus?: boolean) => void, reload?: () => unknown}} StaleStep */
+/** @typedef {{projectId: number, ctx: Record<string, any>, showTab: (tab: string, focus?: boolean) => void, reload?: () => unknown, refreshCounts?: () => unknown}} StaleStep */
 
 /**
  * What changed in an image, in words.
@@ -135,7 +135,8 @@ export function dialogContent(step, version, found, dlg, done) {
 }
 
 /**
- * Reads the list again and draws it in the open dialog; the counts of the step are read again too.
+ * Reads the list again and draws it in the open dialog; the versions and the counts at the top of the page are read
+ * again too (a reverted image can come back from "ignored").
  * @param {StaleStep} step The step.
  * @param {number} version The version.
  * @param {HTMLDialogElement} dlg The dialog.
@@ -143,6 +144,7 @@ export function dialogContent(step, version, found, dlg, done) {
  */
 export async function refreshDialog(step, version, dlg) {
   if (step.reload) step.reload();
+  if (step.refreshCounts) step.refreshCounts();
   try {
     const found = await api('GET', `/projects/${step.projectId}/datasets/${version}/changes`);
     if (dlg.isConnected) drawDialog(step, version, found, dlg);
@@ -150,7 +152,8 @@ export async function refreshDialog(step, version, dlg) {
 }
 
 /**
- * Draws a list in the dialog.
+ * Draws a list in the dialog. Drawn again after a revert, it keeps the head that `openModal` made around the title
+ * (the title with its X) instead of a bare title.
  * @param {StaleStep} step The step.
  * @param {number} version The version.
  * @param {ChangedList} found The list.
@@ -158,7 +161,9 @@ export async function refreshDialog(step, version, dlg) {
  */
 function drawDialog(step, version, found, dlg) {
   const body = /** @type {HTMLElement} */ (dlg.querySelector('.dialog-body'));
-  fill(body, ...dialogContent(step, version, found, dlg, () => refreshDialog(step, version, dlg)));
+  const head = body.querySelector('.dlg-head');
+  const content = dialogContent(step, version, found, dlg, () => refreshDialog(step, version, dlg));
+  fill(body, ...(head ? [head, ...content.slice(1)] : content));
 }
 
 /**

@@ -26,6 +26,7 @@ const LEAK_POLL_MS = 3000;
  * @property {number} projectId The project.
  * @property {() => void} renderStepper Draws the step bar again.
  * @property {(tab: string, scroll?: boolean) => void} showTab Opens another step.
+ * @property {() => Promise<void>} [refreshCounts] Reads the project again for the counts at the top of the page.
  */
 
 /**
@@ -49,6 +50,7 @@ const LEAK_POLL_MS = 3000;
  * @property {HTMLButtonElement} newBtn The "New version" button of the header.
  * @property {(trigger: HTMLElement|null, from?: {version: number}|null) => Promise<void>} openNew Opens the dialog of a new version.
  * @property {() => Promise<void>} reload Reads the list again.
+ * @property {() => unknown} refreshCounts Reads the counts at the top of the page again.
  * @property {(v: {version: number}) => Promise<void>} remove Deletes a version after asking.
  * @property {(v: {version: number}) => Promise<void>} editNote Edits the note of a version (#1771).
  */
@@ -96,6 +98,7 @@ function buildPanel(state) {
   state.panel.count = () => countVersions(state);
   state.openNew = (trigger, from) => openNewVersion(state, trigger, from);
   state.reload = () => load(state);
+  state.refreshCounts = () => state.page.refreshCounts && state.page.refreshCounts();   // the top of the page, after a revert
   state.remove = (v) => remove(state, v);
   state.editNote = async (v) => { if (await editVersionNote(state.projectId, v)) await load(state); };
 }

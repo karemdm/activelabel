@@ -129,6 +129,24 @@ test('after a revert the list and the counts are read again; an empty list says 
   dlg.close();
 });
 
+test('drawn again after a revert, the dialog keeps its title with the X and the counts of the page are read again', async () => {
+  const step = stepOf();
+  let counts = 0;
+  step.refreshCounts = () => { counts += 1; };
+  const dlg = staleDialog(step, 4, FOUND);
+  const head = dlg.querySelector('.dlg-head');
+  assert.ok(head && head.querySelector('[data-act="close"]'));
+  globalThis.fetch = async () => new Response(JSON.stringify({ ...FOUND, count: 1, images: IMAGES.slice(0, 1) }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  await refreshDialog(step, 4, dlg);
+  assert.equal(counts, 1);
+  assert.equal(dlg.querySelectorAll('.dlg-head').length, 1);
+  assert.equal(dlg.querySelector('.dialog-body').firstElementChild, head);
+  assert.ok(dlg.querySelector('.dlg-head [data-act="close"]'));
+  assert.equal(dlg.querySelectorAll('h2').length, 1);
+  assert.equal(dlg.querySelectorAll('.stale-image').length, 1);
+  dlg.close();
+});
+
 test('classesText names the classes of a side, the most common first, and counts the rest', () => {
   assert.equal(classesText([]), 'no annotation');
   assert.equal(classesText([{ label: 'person', count: 2 }, { label: 'car', count: 1 }]), '2 person, 1 car');
