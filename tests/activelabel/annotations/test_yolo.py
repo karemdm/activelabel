@@ -1,10 +1,14 @@
+import numpy as np
 import pytest
 from ann_helpers import make_manifest, write
 
 from activelabel.annotations import detect_format, parse
 from activelabel.annotations.yolo import is_names_file
+from activelabel.labels.geometry_checks import ring_crosses
 from activelabel.labels.model import task_of
+from activelabel.labels.outlines import mask_rings
 from activelabel.labels.tasks import Task
+from activelabel.training.workers.rings import merge_shape
 
 
 @pytest.fixture
@@ -173,3 +177,47 @@ def test_a_polygon_in_pixels_is_dropped_as_outside_not_kept_in_the_corner(env):
     (kept,) = res.labels[recs["a.png"].id]
     assert kept.polygons == [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]]]
     assert {p.code: p.count for p in res.problems} == {"polygon_outside": 1}
+
+
+def export_line(mask):
+    """The YOLO-seg line the export writes for a mask (its rings and holes joined by bridges), and them."""
+    polygons, holes = mask_rings(mask)
+    return " ".join(f"{x} {y}" for x, y in merge_shape(polygons, holes)), polygons, holes
+
+
+def read_back(env, mask):
+    """Import the exported line of a mask: the label, the rings and holes exported, the parse result."""
+    folder, images, recs = env
+    line, polygons, holes = export_line(mask)
+    files = [write(folder, "labels/a.txt", f"0 {line}\n"), write(folder, "classes.txt", "cat\n")]
+    res = parse(files, "yolo", images)
+    (label,) = res.labels[recs["a.png"].id]
+    return label, polygons, holes, res
+
+
+def sets(rings):
+    """Rings as sets of points (the start and direction of a ring do not matter)."""
+    return {frozenset(map(tuple, ring)) for ring in rings}
+
+
+def test_a_yolo_seg_export_of_two_pieces_and_a_hole_is_read_back_without_bridges(env):
+    """#4490: the bridges the export joins the parts by are cut: same rings, none crosses itself."""
+    mask = np.zeros((64, 64), bool)
+    mask[8:56, 8:56], mask[20:44, 20:44], mask[2:6, 2:6] = True, False, True
+    label, polygons, holes, res = read_back(env, mask)
+    assert len(label.polygons) == 2 and len(label.holes) == 1
+    assert not any(ring_crosses(ring) for ring in [*label.polygons, *label.holes])
+    assert sets(label.polygons) == sets(polygons) and sets(label.holes) == sets(holes)
+    assert label.bbox == pytest.approx([2 / 64, 2 / 64, 54 / 64, 54 / 64])
+    assert not res.problems
+
+
+def test_a_yolo_seg_export_of_an_island_in_a_hole_is_read_back_as_the_same_rings(env):
+    """#4490: the hole goes round the island as ``mask_rings`` traces it (#4313), the island is a ring."""
+    mask = np.zeros((64, 64), bool)
+    mask[8:56, 8:56], mask[20:44, 20:44], mask[28:36, 28:36] = True, False, True
+    label, polygons, holes, res = read_back(env, mask)
+    assert len(label.polygons) == 2 and len(label.holes) == 1
+    assert not any(ring_crosses(ring) for ring in label.polygons)
+    assert sets(label.polygons) == sets(polygons) and sets(label.holes) == sets(holes)
+    assert not res.problems
