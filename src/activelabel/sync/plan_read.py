@@ -161,6 +161,8 @@ class Seen:
     items: list[RemoteItem]
     kept_remote: set[str]  # tasks deleted here that the person chose to keep in the tool
     classes_new: list[str]  # classes of the project the remote project has no label for (#3937)
+    #: tasks half made by a run that stopped, which the apply deletes: ``[{remote_task, name}]`` (#4609)
+    half_made: list[dict[str, str]] = field(default_factory=list)
 
     @property
     def link_items(self) -> dict[str, dict[str, Any]]:
@@ -245,7 +247,9 @@ def read_remote(
     link_items: dict[str, dict[str, Any]] = (link or {}).get("items", {})
     tmap: dict[str, Any] = (link or {}).get("tasks", {})
     info = _find_remote(remote, settings, project, link, req.remote_id, req.create)
-    rtasks = [rt for rt in remote.tasks(settings, info.id) if rt.id not in req.half_made] if info else []
+    every = remote.tasks(settings, info.id) if info else []
+    rtasks = [rt for rt in every if rt.id not in req.half_made]
+    half_made = [{"remote_task": rt.id, "name": rt.name} for rt in every if rt.id in req.half_made]
     have = remote.classes(settings, info.id) if info else {}
     renames = renamed_classes(project, link.get("classes"), have) if link and info else []
     rtask_ids = {rt.id for rt in rtasks}
@@ -260,7 +264,7 @@ def read_remote(
     kept_remote = {str((m or {}).get("remote_task")) for m in tmap.values() if (m or {}).get("kept_remote")}
     items = [it for it in items if key_task(it.key) not in kept_remote]
     new_classes = missing_classes(project, have, renames) if info else []
-    return Seen(link, info, rtasks, renames, mapping, read, items, kept_remote, new_classes)
+    return Seen(link, info, rtasks, renames, mapping, read, items, kept_remote, new_classes, half_made)
 
 
 def missing_classes(project: Project, have: dict[str, str], renames: list[dict[str, str]]) -> list[str]:

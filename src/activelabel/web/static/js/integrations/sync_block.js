@@ -14,7 +14,7 @@ import { toastError } from '../shell/toast.js';
 import { errorState, progressBar } from '../shell/widgets.js';
 
 const RESULT_KEYS = ['pulled', 'pushed', 'images_new', 'labels_new', 'removed_remote', 'removed_local', 'restored_remote', 'restored_local',
-    'tasks_created', 'tasks_imported', 'tasks_deleted', 'tasks_kept_remote', 'tasks_renamed', 'project_renamed', 'conflicts_left'];
+    'tasks_created', 'tasks_imported', 'tasks_deleted', 'tasks_half_made_deleted', 'tasks_kept_remote', 'tasks_renamed', 'project_renamed', 'conflicts_left'];
 
 /**
  * What the sync block reads of the synchronization (see `SyncState` in `sync.js`).

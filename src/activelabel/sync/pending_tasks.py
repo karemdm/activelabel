@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.storage import read_json, write_json
-from activelabel.sync.contract import ToolSettings
+from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.remote import RemoteProject
 
 PENDING_FILE = "sync_pending.json"
@@ -147,11 +147,13 @@ def discard_orphans(
     settings: ToolSettings,
     remote_id: str,
     link: dict[str, Any] | None,
+    warnings: list[str],
 ) -> int:
     """Delete in the tool the half-made tasks of a run that stopped, and forget them.
 
     Only a task of this remote project that the link does not know is deleted; a pending task the link
-    knows (the run stopped just after linking it) or that the tool no longer has is only forgotten.
+    knows (the run stopped just after linking it) or that the tool no longer has is only forgotten. A task
+    the tool refuses to delete stays pending (the next apply tries again) and is told in ``warnings`` (#4609).
 
     Args:
         project_dir: Folder of the project.
@@ -160,6 +162,7 @@ def discard_orphans(
         settings: Login of the tool.
         remote_id: The remote project id.
         link: The link with the tool, or None.
+        warnings: What went wrong, for the person (appended to).
 
     Returns:
         How many tasks were deleted in the tool.
@@ -168,11 +171,18 @@ def discard_orphans(
     if not mine:
         return 0
     linked = linked_tasks(link)
-    there = {rt.id for rt in remote.tasks(settings, remote_id)}
+    there = {rt.id: rt.name for rt in remote.tasks(settings, remote_id)}
     deleted = 0
     for task_id in mine:
         if task_id in there and task_id not in linked:
-            remote.delete_task(settings, task_id)
+            try:
+                remote.delete_task(settings, task_id)
+            except ToolError as err:
+                log.warning("the half-made task %s could not be deleted: %s", task_id, err)
+                warnings.append(
+                    f"The half-made task '{there[task_id] or task_id}' was not deleted in the tool: {err}"
+                )
+                continue
             log.info("deleted the half-made task %s of an interrupted synchronization", task_id)
             deleted += 1
         settle(project_dir, tool, [task_id])

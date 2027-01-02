@@ -379,5 +379,5 @@ function renderHeader(view) {
 export function planIsEmpty(plan) {
   const n = (x) => (Array.isArray(x) ? x.length : x && typeof x === 'object' ? 1 : Number(x) || 0);
   return !['pull', 'push', 'add', 'conflicts', 'remove_remote', 'remove_local', 'restore_remote', 'restore_local',
-    'tasks_create', 'tasks_new', 'tasks_delete', 'tasks_rename', 'renamed_classes', 'project_rename'].some((k) => n(plan[k]));
+    'tasks_create', 'tasks_new', 'tasks_delete', 'tasks_half_made', 'tasks_rename', 'renamed_classes', 'project_rename'].some((k) => n(plan[k]));
 }

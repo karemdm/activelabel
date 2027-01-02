@@ -232,7 +232,7 @@ test('diffView names the per-class table once, as its heading and not also as a 
 test('planIsEmpty: a comparison with only renames (a task, a class or the project) is not empty, so Apply shows (#587)', () => {
   assert.equal(planIsEmpty({}), true);
   assert.equal(planIsEmpty({ pull: [], push: 0, conflicts: [], tasks_rename: [] }), true);
-  for (const key of ['pull', 'push', 'add', 'conflicts', 'remove_remote', 'remove_local', 'restore_remote', 'restore_local', 'tasks_create', 'tasks_new', 'tasks_delete']) {
+  for (const key of ['pull', 'push', 'add', 'conflicts', 'remove_remote', 'remove_local', 'restore_remote', 'restore_local', 'tasks_create', 'tasks_new', 'tasks_delete', 'tasks_half_made']) {
     assert.equal(planIsEmpty({ [key]: [{ id: 1 }] }), false, key);
   }
   assert.equal(planIsEmpty({ tasks_rename: [{ id: 1, name: 'B' }] }), false, 'a task renamed');

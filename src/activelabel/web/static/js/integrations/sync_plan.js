@@ -38,6 +38,7 @@ import { toastError } from '../shell/toast.js';
  * @property {any[]} tSkip Tasks of the scope that are not sent: an upload still open, or no images left (`reason`).
  * @property {any[]} tNew Tasks to bring here.
  * @property {any[]} tDelete Tasks to delete in the tool.
+ * @property {any[]} tHalf Tasks a stopped send left incomplete in the tool: the apply deletes them (#4609).
  * @property {any[]} tGone Tasks deleted in the tool, whose images are removed here (#695).
  * @property {any[]} renames Tasks renamed on one side.
  * @property {any[]} tRenamePush Renames that go to the tool.
@@ -110,6 +111,7 @@ function planFacts(block, job) {
   return {
     block, job, plan, tool, name: toolName(tool), remote: plan.remote || {}, conflicts, only: plan.remote_only || {}, pid, st: block.states.get(pid),
     tCreate: plan.tasks_create || [], tSkip: plan.skipped_tasks || [], tNew: plan.tasks_new || [], tDelete: plan.tasks_delete || [],
+    tHalf: plan.tasks_half_made || [],
     tGone: plan.tasks_removed_remote || [], /* tasks deleted in the tool: their images are removed here (#695) */
     renames, tRenamePush: renames.filter((x) => x.direction === 'push'), tRenamePull: renames.filter((x) => x.direction === 'pull'),
     cRename, cNew: plan.classes_new || [], pRename: plan.project_rename || null,
@@ -148,6 +150,8 @@ function buildDirections(view) {
       line(t('sync.row_tasks_skipped'), view.tSkip.length, sub(view.tSkip, skippedText)),
       line(t('sync.row_classes_new', { tool: view.name }), view.cNew.length, sub(view.cNew, String)),
       line(t('sync.row_tasks_delete'), view.tDelete.length, el('div', null, sub(view.tDelete, (x) => x.name || `#${x.task}`), view.deleteBox)),
+      line(t('sync.row_tasks_half_made', { tool: view.name }), view.tHalf.length, el('div', null,
+        sub(view.tHalf, (x) => x.name || `#${x.remote_task}`), el('p', { class: 'muted dir-sub' }, t('sync.row_tasks_half_made_help')))),
       toTool ? line(t('sync.row_project_rename'), 1, el('div', null, sub([view.pRename], renameText), view.renameBox)) : null,
       line(t('sync.row_tasks_rename'), view.tRenamePush.length, sub(view.tRenamePush, renameText)),
       /* images and labels each in their own line, with their unit (#1703); `add` is the part of `images_new` that goes to tasks already there */

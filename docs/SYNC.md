@@ -110,7 +110,7 @@ CVAT*), review, and click *Apply synchronisation* (*Aplicar a sincronização*).
    images and tasks follow docs/TASKS.md (*CVAT mirror*).
    Result: `{plan_id, tool, remote, create, scope, direction, only_here: {images, tasks}, pull, push,
    add, images_new, labels_new, remove_remote, remove_local, restore_remote, restore_local, tasks_create, skipped_tasks,
-   tasks_new, tasks_delete, tasks_removed_remote: [{task, name, images}] (tasks deleted in the tool: their images go), tasks_rename: [{task, remote_task, old, new, direction: "push"|"pull"}],
+   tasks_new, tasks_delete, tasks_half_made: [{remote_task, name}] (tasks a stopped send left incomplete in the tool: the apply deletes them and sends the task again whole), tasks_removed_remote: [{task, name, images}] (tasks deleted in the tool: their images go), tasks_rename: [{task, remote_task, old, new, direction: "push"|"pull"}],
    tasks_rename_conflicts: [{task, remote_task, local, remote}], project_rename: {old, new, direction: "push"|"pull"}|null,
    project_rename_conflict: {local, remote}|null, conflicts: [{image_id, name, local: {labels, per_class}, remote: {labels,
    per_class}, ...}], remote_only, unchanged, renamed_classes: [{from, to}], classes_new: [name], not_converted: {kind: n},
@@ -137,7 +137,7 @@ CVAT*), review, and click *Apply synchronisation* (*Aplicar a sincronização*).
    project ground truth; write pushed labels to the remote; upload added images; update the
    link (`base` hashes, keys, `last_sync`). Result: counts (`pulled`, `pushed`, `added`, `images_new` and
    `labels_new` sent for the first time, `removed_*`, `restored_*`, `tasks_created`, `tasks_imported`,
-   `tasks_deleted`, `tasks_renamed`, `project_renamed`, `conflicts_left`, `unchanged`, `new_classes`, `renamed_classes`,
+   `tasks_deleted`, `tasks_half_made_deleted` (a refusal of the tool goes to `warnings`, and the next apply tries again), `tasks_renamed`, `project_renamed`, `conflicts_left`, `unchanged`, `new_classes`, `renamed_classes`,
    `backup`, `skipped`, `warnings`); the result card shows *Images sent to CVAT* and *Labels sent to CVAT*
    from `images_new` and `labels_new`.
    Task renames follow docs/TASKS.md (*CVAT mirror*): the local name is sent, or the remote one pulled,

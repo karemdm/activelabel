@@ -58,6 +58,7 @@ SUMMARY_LISTS = (
     "skipped_tasks",
     "tasks_new",
     "tasks_delete",
+    "tasks_half_made",
     "tasks_removed_remote",
     "tasks_rename",
     "tasks_rename_conflicts",
@@ -503,6 +504,7 @@ def make_plan(
         "remote_only": _remote_only(seen, compared.decisions, new_remote, scope),
         "tasks_create": adds.tasks_create,
         "skipped_tasks": adds.skipped_tasks,
+        "tasks_half_made": seen.half_made,  # deleted in the tool by the apply (#4521, #4609)
         **tasks,
         **_renames(project, seen, scoped_tasks, req),
         "link": link_token(link),
