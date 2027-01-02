@@ -1,5 +1,7 @@
 """Tests of the creation and summary of training runs (``activelabel.web.core.training_runs``)."""
 
+from pathlib import Path
+
 import pytest
 from api_client import make_client
 from dataset_cases import balanced, build, plan
@@ -61,8 +63,9 @@ def test_a_run_learns_that_its_version_has_near_duplicates_in_the_test_part(tmp_
 class _Results:
     """The run store as far as the list of runs reads it: the results of each run."""
 
-    def __init__(self, results):
+    def __init__(self, results, folder="no-project/runs"):
         self._results = results
+        self.dir = Path(folder)
 
     def results(self, number):
         return self._results
@@ -89,7 +92,7 @@ def test_a_finished_run_gives_the_interval_and_n_of_its_best_result():
     """#4102: the list shows the value with its 95 % interval and n, and marks a value under the floor."""
     results = {"val": {"accuracy": 0.75, "confusion_matrix": [[3, 1], [1, 3]]}}
     run = {"number": 1, "status": "done", "best": {"epoch": 2, "value": 0.75}}
-    best = _best_with_reading(_Results(results), run, "accuracy")
+    best = _best_with_reading(_Results(results), run, "accuracy", 1)
     assert (best["epoch"], best["value"], best["n"], best["short"], best["interval"]) == (
         2,
         0.75,
@@ -97,6 +100,19 @@ def test_a_finished_run_gives_the_interval_and_n_of_its_best_result():
         True,
         "wilson",
     )
-    assert _best_with_reading(_Results(results), {**run, "status": "running"}, "accuracy") == run["best"]
-    assert _best_with_reading(_Results(results), {**run, "children": ["a"]}, "accuracy") == run["best"]
-    assert _best_with_reading(_Results({}), run, "accuracy") == run["best"]
+    assert _best_with_reading(_Results(results), {**run, "children": ["a"]}, "accuracy", 1) == run["best"]
+    assert _best_with_reading(_Results({}), run, "accuracy", 1) == run["best"]
+
+
+def test_a_paused_run_reads_its_best_epoch_over_the_validation_images_of_its_version(tmp_path):
+    """#4623: a run not finished has no results yet; its best value gets the interval and n of its version's
+    validation part, so it reads as the finished runs beside it."""
+    pdir, project = build(tmp_path, balanced(20))
+    DatasetStore(pdir).create(plan(pdir, project))
+    val = DatasetStore(pdir).get(1)["sizes"]["val"]
+    run = {"number": 3, "status": "cancelled", "paused": True, "best": {"epoch": 6, "value": 0.75}}
+    best = _best_with_reading(RunStore(pdir), run, "accuracy", 1)
+    assert (best["epoch"], best["value"], best["n"], best["interval"]) == (6, 0.75, val, "wilson")
+    assert 0 < best["low"] < 0.75 < best["high"] <= 1
+    gone = _best_with_reading(RunStore(pdir), run, "accuracy", 9)  # a version deleted: the value without n
+    assert (gone["n"], gone["low"], gone["interval"]) == (None, None, None)
