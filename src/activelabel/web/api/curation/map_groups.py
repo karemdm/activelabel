@@ -12,6 +12,7 @@ from fastapi import APIRouter
 from activelabel.curation.similarity import drawn_groups
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.curation.similarity import summary as map_summary
+from activelabel.images import curation_record
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.web.core.api_common import STATE, Body, task_image_ids
 from activelabel.web.core.errors import ApiError
@@ -199,7 +200,8 @@ def _summary_of(state: AppState, project_id: int, ids: list[str], task: int | No
 
     Returns:
         The summary of :func:`activelabel.curation.similarity.summary.group_summary` with ``typical_image``
-        (``{id, name, status, width, height}``; None without one).
+        (``{id, name, status, width, height}``; None without one) and ``to_keep``, how many of the images
+        "Keep" would keep (#4574).
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
@@ -210,9 +212,12 @@ def _summary_of(state: AppState, project_id: int, ids: list[str], task: int | No
         keep = task_image_ids(state, project_id, task)
         ids = [i for i in ids if i in keep]
     found = map_summary.group_summary(data, ids, active, annotations, project.task)
-    record = state.manifest(project_id).load().get(found["typical"] or "")
+    manifest = state.manifest(project_id)
+    record = manifest.load().get(found["typical"] or "")
     image = {k: getattr(record, k) for k in ("id", "name", "status", "width", "height")} if record else None
-    return {**found, "typical_image": image}
+    reviewed = curation_record.load_reviewed(project_dir)
+    to_keep = curation_record.to_keep(manifest.all_readonly(), reviewed, ids)
+    return {**found, "typical_image": image, "to_keep": len(to_keep)}
 
 
 @router.delete("/projects/{project_id}/curation/groups/{group_id}")

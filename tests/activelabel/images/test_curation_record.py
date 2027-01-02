@@ -163,3 +163,24 @@ def test_update_curation_takes_out_the_keys_dropped(tmp_path):
     with curation_record.locked(tmp_path):  # reentrant: a writer holding it still saves
         save_duplicate_of(tmp_path, {"c": "a"})
     assert load_duplicate_of(tmp_path) == {"c": "a"}
+
+
+def _record(key, issues, status="active"):
+    return ImageRecord(key, f"{key}.png", f"images/{key}.png", 8, 8, 1, "t", issues=issues, status=status)
+
+
+def test_to_keep_lists_the_active_images_with_a_problem_not_kept_yet():
+    """#4574: what "Keep" keeps, so its button counts the same images."""
+    record = _record
+    records = [
+        record("a", ["dark"]),
+        record("b", ["small"]),
+        record("c", ["blurry"], "excluded"),
+        record("d", ["dark", "blurry"]),
+        record("e", []),
+    ]
+    reviewed = {"d": ["dark", "blurry"]}
+    assert curation_record.to_keep(records, reviewed, "abcde") == {"a": ["dark"]}
+    assert curation_record.to_keep(records, {"d": ["dark"]}, ["d"]) == {
+        "d": ["dark", "blurry"]
+    }  # a new problem

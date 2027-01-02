@@ -116,6 +116,17 @@ def test_the_summary_of_a_selection_on_the_map_reads_like_the_one_of_a_group(tmp
     assert test_client.post("/api/projects/9/curation/selection/summary", json={"ids": []}).status_code == 404
 
 
+def test_the_summary_of_a_selection_counts_the_images_keep_would_keep(tmp_path):
+    """#4574: "Keep N" says the flagged images of the selection, not every image picked."""
+    test_client, state, ids = mapped(tmp_path)
+    state.manifest(1).update({ids[0]: {"issues": ["blurry"]}, ids[1]: {"issues": ["small"]}})
+    summary = "/api/projects/1/curation/selection/summary"
+    assert test_client.post(summary, json={"ids": ids}).json()["to_keep"] == 1  # "small" is only informative
+    kept = test_client.post("/api/projects/1/curation/review", json={"ids": ids, "kept": True}).json()
+    assert kept["changed"] == 1
+    assert test_client.post(summary, json={"ids": ids}).json()["to_keep"] == 0
+
+
 def test_the_summary_of_a_group_counts_only_the_images_of_the_task_asked_for(tmp_path):
     test_client, state = make_client(tmp_path)
     test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})

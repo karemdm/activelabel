@@ -234,6 +234,7 @@ function buildPanel(state) {
     mapStatus: () => state.sim.status(),
     points: () => state.sim.points(),
     mapInfo: () => state.mapInfo,
+    mapVersion: () => state.mapMade || '',   // changes when the map is computed again (#4574)
     compute: (button) => state.sim.compute(button),
     onMap: (fn) => { state.listeners.push(fn); },
     showSimilar: (img) => showSimilar(state, img),

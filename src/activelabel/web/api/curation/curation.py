@@ -349,18 +349,14 @@ def review_images(
     project_dir = state.store.dir(project_id)
     records = state.manifest(project_id).all_readonly()
     wanted = set(body.ids)
-    changed = 0
     with curation_record.locked(project_dir):  # two reviews at once both stay (read, change, save)
         reviewed = dict(curation_record.load_reviewed(project_dir))
-        for record in records:
-            if record.id not in wanted:
-                continue
-            problems = [i for i in record.issues if i not in curation_record.INFORMATIVE]
-            if not body.kept:
-                changed += reviewed.pop(record.id, None) is not None
-            elif problems and record.status == ACTIVE and reviewed.get(record.id) != problems:
-                reviewed[record.id] = problems
-                changed += 1
+        if body.kept:
+            kept = curation_record.to_keep(records, reviewed, wanted)
+            reviewed.update(kept)
+            changed = len(kept)
+        else:
+            changed = sum(reviewed.pop(i, None) is not None for i in wanted)
         curation_record.save_reviewed(project_dir, reviewed)
     return {**_curation(state, project_id, task), "changed": changed}
 

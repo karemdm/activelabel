@@ -870,7 +870,7 @@ test('#3975: one selection: the images selected on the map fill the grid and the
     if (path === '/api/projects/6/images') grid.push(params);
     const body = path === '/api/projects/6/images' ? { total: 2, items: [] } : path === '/api/projects/6/curation/similarity' ? map
       : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} }
-        : path === '/api/projects/6/curation/selection/summary' ? { size: 2, annotated: 0.5, preannotated: 0, mix: { classes: [{ name: 'a' }], others: { count: 0 } } } : {};
+        : path === '/api/projects/6/curation/selection/summary' ? { size: 2, annotated: 0.5, preannotated: 0, mix: { classes: [{ name: 'a' }], others: { count: 0 } }, to_keep: 2 } : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   try {

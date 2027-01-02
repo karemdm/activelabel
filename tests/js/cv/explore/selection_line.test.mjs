@@ -135,6 +135,20 @@ test('#3977: the composition is read once per selection and an answer for an old
   } finally { globalThis.fetch = real; }
 });
 
+test('#4574: the summary read is handed over for the counts of the buttons, null while it is read', async () => {
+  const line = selectionLine({ scope: () => 'every image' });
+  const real = globalThis.fetch;
+  const got = [];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ size: 2, to_keep: 1 }) });
+  const o = { projectId: 3, line, last: '', onData: (data) => got.push(data && data.to_keep) };
+  try {
+    await readParts(o, ['a', 'b'], null);
+    assert.deepEqual(got, [null, 1]);
+    await readParts(o, [], null);
+    assert.deepEqual(got, [null, 1, null], 'nothing selected: no count');
+  } finally { globalThis.fetch = real; }
+});
+
 test('#2013: the line is drawn again in the new language, with the name of the scope', () => {
   let name = 'every image';
   const line = selectionLine({ scope: () => name });

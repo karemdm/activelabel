@@ -13,8 +13,8 @@ from typing import Any
 
 import numpy as np
 
-from activelabel.curation.checks.issues import map_links, same_colors, typical_sharpness
-from activelabel.images.curation_record import Thresholds, hash_pairs
+from activelabel.curation.checks.issues import near_duplicates, same_colors, typical_sharpness
+from activelabel.images.curation_record import NEAR_DUPLICATE, Thresholds, hash_pairs
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.similarity_index import PAIR_LIMIT, SimilarityStore
 
@@ -50,10 +50,10 @@ def limit_counts(
 
     ``blur_relative`` and ``blur_ceiling`` work together (an image is relatively blurry when it is below
     both), so both give the number of images that pair finds, whether or not ``blur_floor`` finds them too.
-    ``embedding_distance`` gives the active images that have another active image that close on the
-    similarity map; it is left out of the answer without a map (a count of 0 would say the limit finds
-    nothing when it cannot look, #3980). ``phash_distance`` gives the active images whose hash is that close
-    to the hash of another active image of the same colors (the kept image of each group is counted too).
+    ``phash_distance`` and ``embedding_distance`` work together too: both give the near duplicates the two
+    distances flag, the number the Near duplicates tile shows once they are saved (#4574).
+    ``embedding_distance`` is left out of the answer without a similarity map (a count of 0 would say the
+    limit finds nothing when it cannot look, #3980).
 
     Args:
         manifest: Images of the project.
@@ -78,17 +78,34 @@ def limit_counts(
     }
     if any(n.startswith("blur_") for n in wanted):
         counts.update(_blur_counts(manifest, measured, thresholds))
-    if (
-        "embedding_distance" in wanted
-        and SimilarityStore(manifest.project_dir).read().get("near_pairs") is not None
-    ):
-        active = {r.id for r in scoped}
-        links = map_links(manifest.project_dir, thresholds.embedding_distance)
-        counts["embedding_distance"] = len({i for pair in links if set(pair) <= active for i in pair})
-    if "phash_distance" in wanted:
-        hashed = [r for r in measured_records if r.phash]
-        counts["phash_distance"] = len(_hash_paired(hashed, thresholds.phash_distance))
+    has_map = SimilarityStore(manifest.project_dir).read().get("near_pairs") is not None
+    distances = [n for n in ("phash_distance", "embedding_distance") if n in wanted]
+    if distances:
+        found = _near_count(manifest, thresholds, {r.id for r in measured_records})
+        counts.update(dict.fromkeys(distances, found))
+        if not has_map:
+            counts.pop("embedding_distance", None)
     return {n: counts[n] for n in wanted if n in counts}
+
+
+def _near_count(manifest: Manifest, thresholds: Thresholds, scoped: set[str]) -> int:
+    """How many images of the scope the two distances flag together, as the Near duplicates tile counts them.
+
+    The groups are of every active, measured image, as :func:`flag_issues` makes them (#4574); the count is
+    of the scope.
+
+    Args:
+        manifest: Images of the project.
+        thresholds: The limits to try.
+        scoped: The measured images counted.
+
+    Returns:
+        The near duplicates among them.
+    """
+    measured = [r for r in manifest.active_readonly() if r.metrics]
+    problems = {r.id: [i for i in r.issues if i != NEAR_DUPLICATE] for r in measured}
+    near, _, _ = near_duplicates(manifest.project_dir, measured, thresholds, problems)
+    return len(near & scoped)
 
 
 def _blur_counts(
@@ -125,23 +142,6 @@ def _aspect(record: ImageRecord) -> float:
     """
     short, long = sorted((record.width, record.height))
     return long / short if short > 0 else 0.0
-
-
-def _hash_paired(hashed: list[ImageRecord], distance: int) -> set[str]:
-    """The images whose hash is within ``distance`` of the hash of another image of the same colors.
-
-    Args:
-        hashed: The images with a hash.
-        distance: The largest Hamming distance.
-
-    Returns:
-        Their ids.
-    """
-    paired: set[str] = set()
-    for a, b, _ in hash_pairs([r.phash for r in hashed], distance):
-        if same_colors(hashed[a].metrics, hashed[b].metrics):
-            paired.update((hashed[a].id, hashed[b].id))
-    return paired
 
 
 def pair_histograms(

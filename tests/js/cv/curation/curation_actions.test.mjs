@@ -14,7 +14,7 @@ proto.close = function close(value) { this.returnValue = value ?? ''; this.remov
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
-const { MAP_REASON, REASONS, actionIds, deleteText, exclude, exclusionItems, keep, remove, restore, unkeep } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
+const { MAP_REASON, REASONS, actionIds, deleteText, exclude, exclusionItems, keep, keepButton, keepCount, remove, restore, unkeep } = await import('../../../../src/activelabel/web/static/js/cv/curation/curation_actions.js');
 
 /** Runs `fn` with fetch answering `answer`, and returns the calls it made as `[url, body]`. */
 async function withFetch(answer, fn) {
@@ -179,4 +179,18 @@ test('#3975: keeping the selection of the map clears it on the map too', async (
   const calls = await withFetch({ changed: 1 }, () => keep(state));
   assert.deepEqual(calls[0][1], { ids: ['m'], kept: true });
   assert.equal(dropped, 1);
+});
+
+test('#4574: "Keep N" counts what the server keeps and hides while it is read or with nothing to keep', () => {
+  const toolbar = document.createElement('div');
+  const state = { toKeep: null, toolbar, projectId: 6, task: null };
+  toolbar.append(keepButton(state));
+  assert.equal(toolbar.querySelector('[data-act="keep"]').hidden, true, 'not counted yet');
+  keepCount(state, { size: 24, to_keep: 2 });
+  assert.equal(toolbar.querySelector('[data-act="keep"]').textContent, 'Keep 2');
+  assert.equal(toolbar.querySelector('[data-act="keep"]').hidden, false);
+  keepCount(state, { size: 24, to_keep: 0 });
+  assert.equal(toolbar.querySelector('[data-act="keep"]').hidden, true, 'nothing to keep: no button');
+  keepCount(state, null);
+  assert.equal(state.toKeep, null);
 });

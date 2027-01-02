@@ -319,6 +319,24 @@ def test_duplicate_groups_say_which_image_is_kept_and_why(tmp_path):
     assert duplicate_groups(manifest) == []  # a group of one is nothing to decide
 
 
+def test_duplicate_groups_hold_only_the_copies_the_tile_counts(tmp_path):
+    """The far end of a chain is in ``duplicate_of`` for the split, not in the group drawn (#4574)."""
+    manifest = Manifest(tmp_path)
+    manifest.add(
+        [
+            _hashed("a", "0000000000000000", 128, 96),
+            _hashed("b", "000000000000000f"),
+            _hashed("c", "00000000000000ff"),
+        ]
+    )
+    flag_issues(manifest, LIMITS)
+    near = {r.id for r in manifest.active() if "near_duplicate" in r.issues}
+    assert set(load_duplicate_of(tmp_path)) == {"b", "c"}  # the whole chain stays together in a split
+    groups = duplicate_groups(manifest)
+    assert [g["images"] for g in groups] == [["a", "b"]]
+    assert sum(len(g["images"]) - 1 for g in groups) == len(near)
+
+
 def test_exact_copies_are_the_near_duplicates_at_distance_zero(tmp_path):
     manifest = _three_copies(tmp_path)
     assert exact_copies(load_duplicate_of(tmp_path), manifest.active()) == {"same"}  # "near" is 4 bits away

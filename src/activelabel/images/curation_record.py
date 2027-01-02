@@ -22,6 +22,7 @@ from typing import Any
 
 import numpy as np
 
+from activelabel.core.constants import ACTIVE
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import json_object_lock, read_json, update_json_object
 from activelabel.images.manifest import ImageRecord
@@ -394,6 +395,30 @@ def save_reviewed(project_dir: Path, reviewed: dict[str, list[str]]) -> None:
         update_curation(project_dir, {"reviewed": reviewed})
     else:
         update_curation(project_dir, {}, dropped=("reviewed",))
+
+
+def to_keep(
+    records: Iterable[ImageRecord], reviewed: Mapping[str, list[str]], ids: Collection[str]
+) -> dict[str, list[str]]:
+    """The images of ``ids`` that "Keep" would keep, with their problems (#2939, #4574).
+
+    Args:
+        records: the images of the project.
+        reviewed: the kept images (:func:`load_reviewed`).
+        ids: the images asked.
+
+    Returns:
+        image id -> its problems, for each active image of ``ids`` with a problem not kept as it is now.
+    """
+    wanted = set(ids)
+    found: dict[str, list[str]] = {}
+    for record in records:
+        if record.id not in wanted or record.status != ACTIVE:
+            continue
+        problems = [i for i in record.issues if i not in INFORMATIVE]
+        if problems and reviewed.get(record.id) != problems:
+            found[record.id] = problems
+    return found
 
 
 def open_issues(record: ImageRecord, reviewed: Mapping[str, list[str]]) -> list[str]:
