@@ -189,6 +189,15 @@ test('#4088: the brush options sit in one row (size, Smooth strokes, Fill holes)
   localStorage.removeItem(SMOOTH_KEY);
 });
 
+test('#4491: the size says only its name, as Continuous Learning; its keys are in the tooltip, so the strip keeps one line', () => {
+  const { tool } = make();
+  tool.setTool('brush');
+  const size = tool.panel.querySelector('.brush-size');
+  assert.equal(size.querySelector('span').textContent, 'shapes.brush_size');
+  assert.equal(size.title, 'shapes.brush_size_hint');
+  assert.equal(size.querySelector('input').getAttribute('aria-keyshortcuts'), '[ ]');
+});
+
 /** A stroke on the selected polygon whose outline answers only once `release` is called; `toasts` holds the messages. */
 function heldStroke(o) {
   let release;

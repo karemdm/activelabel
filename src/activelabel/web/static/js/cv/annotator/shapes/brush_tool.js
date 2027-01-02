@@ -325,13 +325,14 @@ function panel(s) {
   ui.slider = el('input', { type: 'range', min: String(SIZE_MIN), max: String(SIZE_MAX), step: '1', value: String(s.size), 'aria-keyshortcuts': '[ ]', oninput: () => setSize(s, Number(ui.slider.value)) });
   ui.value = el('output', { class: 'brush-size-value' }, `${s.size} px`);
   ui.name = el('span');
+  ui.sizeLabel = el('label', { class: 'brush-field brush-size' }, ui.name, ui.slider, ui.value);
   ui.smooth = el('input', { type: 'range', class: 'brush-smooth-slider', min: '0', max: String(SMOOTH_MAX), step: '1', value: String(s.smooth), oninput: () => setSmooth(s, Number(ui.smooth.value)) });
   ui.smoothValue = el('output', { class: 'brush-smooth-value' }, String(s.smooth));
   ui.smoothName = el('span');
   ui.smoothLabel = el('label', { class: 'brush-field' }, ui.smoothName, ui.smooth, ui.smoothValue);
   ui.holes = el('button', { type: 'button', class: 'btn btn-sm brush-holes', 'aria-keyshortcuts': 'Shift+F', onclick: () => fillHoles(s) });
   ui.panel = el('div', { class: 'brush-panel', role: 'group', hidden: true },
-    el('label', { class: 'brush-field brush-size' }, ui.name, ui.slider, ui.value), ui.smoothLabel, ui.holes);
+    ui.sizeLabel, ui.smoothLabel, ui.holes);
   return ui;
 }
 
@@ -344,6 +345,7 @@ function render(s) {
   if (!s.tool) return;
   s.ui.panel.setAttribute('aria-label', t(s.tool === 'eraser' ? 'shapes.tool_eraser' : 'shapes.tool_brush'));
   s.ui.name.textContent = t('shapes.brush_size');
+  s.ui.sizeLabel.title = t('shapes.brush_size_hint');   // the keys in the tooltip, as Continuous Learning: the strip keeps one line (#4491)
   s.ui.smoothName.textContent = t('shapes.brush_smooth');
   s.ui.smoothLabel.title = t('shapes.brush_smooth_hint');
   s.ui.holes.textContent = t('shapes.holes_fill');

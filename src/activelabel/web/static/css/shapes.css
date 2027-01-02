@@ -74,7 +74,7 @@
 .shape-point.is-prediction { border-style: dashed; border-radius: 2px; transform: translate(-50%, -50%) rotate(45deg); }   /* a suggested point is a diamond, an accepted one a disc (#3324) */
 .shape-point.is-selected { width: 16px; height: 16px; box-shadow: 0 0 0 2px var(--mark-edge), 0 0 0 3px var(--mark-ink); outline: 2px solid transparent; }
 .shape-point:focus-visible { box-shadow: 0 0 0 3px var(--border-focus); outline: 2px solid transparent; outline-offset: 2px; }
-.shape-status { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--text-primary); font-size: var(--text-sm); line-height: 1.4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* under the image, in .annot-hint: it never covers what is being drawn (#3334) */
+.shape-status { margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--text-primary); font-size: var(--text-sm); line-height: 1.4; overflow-wrap: anywhere; }   /* under the image, in .annot-hint: it never covers what is being drawn (#3334); a hint longer than the line wraps, never cut (#4491) */
 .is-placing-point { cursor: crosshair; }
 .is-placing-point .shape-point { cursor: crosshair; }
 /* polygons (#1426): outline and light fill in the class color (a prediction dashed), the selected one thicker with
@@ -151,7 +151,7 @@
 .brush-panel { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; color: var(--text-primary); font-size: var(--text-sm); }
 .brush-panel[hidden] { display: none; }
 .brush-field { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
-.brush-field input[type="range"] { width: 120px; }
+.brush-field input[type="range"] { width: clamp(5rem, 10vw, 8rem); }   /* as Continuous Learning's .poly-simplify-slider: at 1024 px the options of the brush keep one line (#4491) */
 
 /* The options of the tool in use, in the line over the image (#4088), as the option strip of Continuous Learning
    (label-shapes.css .poly-modes, .poly-option): "New shape | Cut a hole (M)" as one segmented control, then
@@ -159,6 +159,8 @@
 .annot-stage-head:has(.tool-options:not([hidden])) { flex-wrap: wrap; }   /* a narrow stage puts the options under the name, never cutting it */
 .tool-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; font-size: var(--text-sm); }
 .tool-options[hidden], .tool-options-group[hidden] { display: none; }
+.tool-options.is-kept { flex: 1 0 100%; min-height: 34px; }   /* segmentation: a row of its own, as tall as a button, with every tool, so the image never moves (#4491) */
+.tool-options.is-empty { visibility: hidden; }
 .tool-options-group { display: contents; }
 .tool-modes { display: inline-flex; border: 1px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; }
 .tool-mode { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 28px; padding: 0 var(--space-3); border: 0; background: var(--bg-surface); color: var(--text-primary); font: inherit; white-space: nowrap; cursor: pointer; }

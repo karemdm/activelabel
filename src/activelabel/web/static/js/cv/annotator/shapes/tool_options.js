@@ -7,7 +7,8 @@
  * the polygons side by side, as the strip of Continuous Learning (polygon-dom.js `buildPolygonOptions`: poly-merge,
  * poly-split, poly-clean; #4469, #4489): Merge (J) while two polygons or more are selected, Split (Shift + J) while a
  * polygon in several pieces is selected, Fill holes (Shift + F) while the selected polygon has a hole, and Clean up…
- * while the image has a polygon. */
+ * while the image has a polygon. In segmentation (a brush or actions given) the strip is a row of its own that stays,
+ * empty when nothing shows, as Continuous Learning's "always shown: no jump of the image on a change of tool" (#4491). */
 import { el } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
 import { readItem, writeItem } from '../../../shell/storage.js';
@@ -88,6 +89,8 @@ export function createToolOptions({ pick, shapes = null, brush = null, pieces = 
   const buttons = pieces ? pieceButtons(pieces) : [];
   const actions = pieces ? el('div', { class: 'tool-options-group tool-pieces', hidden: true }, ...buttons.map(([, button]) => button)) : null;
   const element = el('div', { class: 'tool-options', role: 'group', 'aria-label': t('shapes.tool_options'), hidden: true }, polygon, brush?.panel ?? null, actions);
+  const kept = Boolean(brush || pieces);   // segmentation: the row stays, so the image never moves (#4491)
+  element.classList.toggle('is-kept', kept);
   let toolShown = false;
   let tool = '';
   /** @type {Partial<Record<string, boolean>>} */
@@ -96,7 +99,9 @@ export function createToolOptions({ pick, shapes = null, brush = null, pieces = 
     const on = actions && !OWN_OPTIONS.includes(tool) ? wanted : NO_PIECES;
     for (const [id, button] of buttons) button.hidden = !on[id];
     if (actions) actions.hidden = buttons.every(([, button]) => button.hidden);
-    element.hidden = !toolShown && (!actions || actions.hidden);
+    const empty = !toolShown && (!actions || actions.hidden);
+    element.classList.toggle('is-empty', empty);
+    element.hidden = empty && !kept;
   };
   return {
     element,
