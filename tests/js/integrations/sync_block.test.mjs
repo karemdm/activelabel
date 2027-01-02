@@ -300,7 +300,7 @@ test('the comparison card is hidden while CVAT is forgotten (#1702)', () => {
 
 /** Every count the engine's apply result carries (`sync/apply.py`) that the result card names in a row. */
 const ENGINE_COUNTS = ['pulled', 'pushed', 'images_new', 'labels_new', 'removed_remote', 'removed_local', 'restored_remote', 'restored_local',
-  'tasks_created', 'tasks_imported', 'tasks_deleted', 'tasks_kept_remote', 'tasks_renamed', 'project_renamed', 'conflicts_left'];
+  'tasks_created', 'tasks_imported', 'tasks_deleted', 'tasks_half_made_deleted', 'tasks_kept_remote', 'tasks_renamed', 'project_renamed', 'conflicts_left'];
 
 test('the result card has a row, with its text in both languages, for each count the engine sends', async () => {
   const { readFileSync } = await import('node:fs');

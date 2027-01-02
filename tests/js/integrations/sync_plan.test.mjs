@@ -186,3 +186,13 @@ test('the review lists the classes the apply creates in the tool (#3937)', () =>
   assert.deepEqual([...row.querySelectorAll('li')].map((n) => n.textContent), ['dog', 'bird']);
   assert.equal(planCard(makeHost().host, job({ push: 1 })).textContent.includes('Classes to create'), false);
 });
+
+test('planCard: the incomplete tasks a stopped send left in the tool are listed, as the apply deletes them (#4609)', () => {
+  const { host } = makeHost({ planIsEmpty: () => false });
+  const card = planCard(host, job({ push: 1, tasks_half_made: [{ remote_task: '12', name: 'street' }, { remote_task: '13', name: '' }] }));
+  const row = [...card.querySelectorAll('.dir-line')].find((x) => x.textContent.includes('sync.row_tasks_half_made'));
+  assert.ok(row, 'the row is drawn');
+  assert.equal(row.querySelector('strong').textContent, '2');
+  assert.deepEqual([...row.querySelectorAll('li')].map((x) => x.textContent), ['street', '#13']);
+  assert.ok(row.textContent.includes('sync.row_tasks_half_made_help'));
+});

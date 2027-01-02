@@ -6,7 +6,9 @@ from raisers import Raises
 
 from activelabel.annotations import links
 from activelabel.sync import pending_tasks
+from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat import upload
+from activelabel.sync.cvat.remote import CvatRemote
 
 
 def test_mark_settle_and_orphans(tmp_path):
@@ -50,13 +52,31 @@ def test_a_task_half_made_by_a_stopped_send_is_deleted_and_sent_again_whole(tmp_
     assert pending_tasks.pending(env.dir, "cvat") == [str(orphan)]
     p = plan(env, create=True)
     assert p["tasks_new"] == [] and len(p["tasks_create"]) == 1  # not offered as a task added in CVAT
-    apply(env, p["plan_id"])
+    name = env.server.tasks[orphan].name
+    assert p["tasks_half_made"] == [
+        {"remote_task": str(orphan), "name": name}
+    ]  # shown before the apply (#4609)
+    result = apply(env, p["plan_id"])
+    assert result["tasks_half_made_deleted"] == 1 and result["warnings"] == []
     link = links.get_link(env.dir, "cvat")
     assert list(env.server.tasks) == [int(link["tasks"]["1"]["remote_task"])]  # one task, the linked one
     assert orphan not in env.server.tasks
     assert pending_tasks.pending(env.dir, "cvat") == []
     again = plan(env)
-    assert again["tasks_new"] == [] and again["tasks_create"] == []
+    assert again["tasks_new"] == [] and again["tasks_create"] == [] and again["tasks_half_made"] == []
+
+
+def test_4609_a_half_made_task_cvat_refuses_to_delete_is_told_and_kept_for_the_next_apply(
+    tmp_path, monkeypatch
+):
+    env = _crashed_first_send(tmp_path, monkeypatch)
+    (orphan,) = env.server.tasks
+    p = plan(env, create=True)
+    monkeypatch.setattr(CvatRemote, "delete_task", Raises(ToolError("CVAT refused")))
+    result = apply(env, p["plan_id"])
+    assert result["tasks_half_made_deleted"] == 0
+    assert [w for w in result["warnings"] if "half-made" in w and "CVAT refused" in w]
+    assert pending_tasks.pending(env.dir, "cvat") == [str(orphan)]  # the next apply tries again
 
 
 def test_a_pending_task_the_link_knows_is_only_forgotten(tmp_path, monkeypatch):
