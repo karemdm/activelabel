@@ -64,7 +64,7 @@ test('#4362: the group shows for a box on a frame of a video, reads the tracks o
   assert.deepEqual(s.calls, [['GET', '/api/projects/4/videos/v%201/tracks?task=3', null]]);
   const { select, confirm, fill, note, legend } = parts(s);
   assert.equal(s.panel.element.hidden, false);
-  assert.deepEqual([...select.options].map((o) => [o.value, o.textContent]), [['', 'No track'], ['1', 'ID 1 · cat'], ['6', 'ID 6 · dog'], ['new', 'New track']]);
+  assert.deepEqual([...select.options].map((o) => [o.value, o.textContent]), [['', 'No track'], ['1', 'ID 1 · cat'], ['new', 'New track']], 'only the tracks of its class (#4493)');
   assert.equal(select.value, '1');
   assert.deepEqual([note.hidden, confirm.hidden, fill.hidden], [false, false, false], 'a filled box: its note and Confirm');
   assert.equal(confirm.title, 'It does not teach until you confirm it.');
@@ -208,7 +208,7 @@ test('#4432: a new track is saved and the tracks read again; the next frame of t
   for (let i = 0; i < 4; i += 1) await tick();
   assert.deepEqual(s.calls.slice(1).map((c) => c[0]), ['flush', 'GET'], 'saved, then the tracks read again');
   s.item = { id: 'f11', video: 'v 1', frame: 11 };
-  s.labels = [{ label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }];
+  s.labels = [{ label: 'cat', bbox: [0.5, 0.5, 0.2, 0.2] }];
   s.panel.show();
   const options = () => [...select.options].map((o) => [o.value, o.textContent]);
   assert.deepEqual(options(), [['', 'No track'], ['7', 'ID 7 · cat'], ['new', 'New track']], 'before the server has it, the track made here still counts');
@@ -231,7 +231,7 @@ test('#4435: a track made here, not pushed yet, is listed as "new 1", never by i
   const base = 2 ** 31;
   const s = screen({ '/tracks?': { tracks: [{ track: base, label: 'cat', keyframes: [10], filled: 0 }], next_track: base + 1 } });
   s.item = { id: 'f11', video: 'v 1', frame: 11 };
-  s.labels = [{ label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }];
+  s.labels = [{ label: 'cat', bbox: [0.5, 0.5, 0.2, 0.2] }];
   s.panel.show();
   for (let i = 0; i < 4; i += 1) await tick();
   const { select } = parts(s);
@@ -262,7 +262,7 @@ test('#4501: a track made here and given back, or whose box is deleted, leaves t
   assert.equal(s.labels[0].track, 8, 'the number given back is not offered again');
   for (let i = 0; i < 4; i += 1) await tick();
   s.item = { id: 'f11', video: 'v 1', frame: 11 };
-  s.labels = [{ label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }];
+  s.labels = [{ label: 'cat', bbox: [0.5, 0.5, 0.2, 0.2] }];
   s.panel.show();
   for (let i = 0; i < 4; i += 1) await tick();
   assert.deepEqual(options(), ['', '8', 'new'], 'made on frame 10: still listed on frame 11');

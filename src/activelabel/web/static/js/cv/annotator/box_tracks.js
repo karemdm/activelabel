@@ -105,15 +105,23 @@ export const confirmedAt = (labels, place) => labels.map((label, i) => (i === pl
 export const trackedAt = (labels, place, track) => labels.map((label, i) => (i === place ? withTrack(label, track) : label));
 
 /**
- * The tracks a box of a frame can take: those of the video and those of the boxes on screen (not saved yet).
+ * The tracks a box of a frame can take: those of the video and those of the boxes on screen (not saved yet) of the
+ * class of the box, without a track another box of this frame holds (a track has one box per frame, #4493). The track
+ * the box holds stays in the list.
  * @param {TrackSummary[]} known The tracks of the video, as the server has them.
  * @param {TrackLabel[]} labels The labels on screen.
+ * @param {number} place The place of the box.
  * @returns {{track: number, label: string}[]} One per track, in the order of the numbers.
  */
-export function trackChoices(known, labels) {
+export function trackChoices(known, labels, place) {
+  const box = labels[place];
   const byTrack = new Map(known.map((item) => [item.track, item.label]));
   for (const label of labels) if (label.track && !byTrack.has(label.track)) byTrack.set(label.track, label.label);
-  return [...byTrack].sort((a, b) => a[0] - b[0]).map(([track, label]) => ({ track, label }));
+  const taken = new Set(labels.filter((label, i) => i !== place && label.track).map((label) => label.track));
+  return [...byTrack]
+    .filter(([track, label]) => track === box?.track || (label === box?.label && !taken.has(track)))
+    .sort((a, b) => a[0] - b[0])
+    .map(([track, label]) => ({ track, label }));
 }
 
 /**

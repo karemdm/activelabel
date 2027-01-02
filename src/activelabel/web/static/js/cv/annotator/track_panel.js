@@ -213,7 +213,7 @@ function paint(s) {
   if (!box) return;
   fill(s.select,
     el('option', { value: '' }, t('tracks.none')),
-    ...trackChoices(s.known, labels).map((item) => el('option', { value: String(item.track) }, trackOption(item))),
+    ...trackChoices(s.known, labels, box.place).map((item) => el('option', { value: String(item.track) }, trackOption(item))),
     el('option', { value: NEW_TRACK }, t('tracks.new')));
   s.select.value = box.label.track ? String(box.label.track) : '';
   const filled = isFilled(box.label);

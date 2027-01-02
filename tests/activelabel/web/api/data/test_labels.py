@@ -528,6 +528,29 @@ def test_an_image_holds_at_most_max_labels(tmp_path, monkeypatch):
     assert answer.json()["code"] == "too_many_labels" and answer.json()["params"] == {"limit": 3}
 
 
+def test_4493_a_track_holds_one_shape_per_image(tmp_path, monkeypatch):
+    client, state, ids = setup(tmp_path)
+    twice = [
+        {"label": "cat", "bbox": BOX, "track": 3},
+        {"label": "dog", "bbox": BOX},
+        {"label": "cat", "bbox": BOX, "track": 3},
+    ]
+    answer = save(client, ids[0], twice)
+    assert answer.status_code == 400
+    assert answer.json()["code"] == "track_twice_on_image" and answer.json()["params"] == {
+        "index": 3,
+        "track": 3,
+    }
+    assert load_annotations(state.store.dir(1)) is None, "nothing is saved"
+    assert save(client, ids[0], [twice[0], {"label": "cat", "bbox": BOX, "track": 4}]).status_code == 200
+    with monkeypatch.context() as patch:  # an old import gave a track twice on this image
+        patch.setattr(labels_api, "_check_tracks_once", lambda *args: None)
+        assert save(client, ids[1], twice).status_code == 200
+    assert save(client, ids[1], twice).status_code == 200, "the image can still be saved as it was"
+    more = [*twice, {"label": "dog", "bbox": BOX, "track": 5}, {"label": "dog", "bbox": BOX, "track": 5}]
+    assert save(client, ids[1], more).json()["params"] == {"index": 5, "track": 5}, "a new pair is refused"
+
+
 def test_4245_each_label_says_who_how_and_when_and_the_class_keeps_its_history(tmp_path):
     client, _, ids = setup(tmp_path, task="classification")
     first = save(client, ids[0], [{"label": "cat"}]).json()

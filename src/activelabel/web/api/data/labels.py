@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Any, Literal
 
@@ -150,6 +151,47 @@ def _check_labels_in(state: AppState, project_id: int, image_id: str, labels: li
         )
 
 
+def _check_tracks_once(state: AppState, project_id: int, image_id: str, labels: list[LabelIn]) -> None:
+    """Refuse two labels of one track on the same image: a track holds one shape per frame (#4493).
+
+    A track the stored labels already give twice (an old import) is let through, so such an image can still be
+    saved.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        image_id: Id of the image.
+        labels: The labels of the body.
+
+    Raises:
+        ApiError: 400 ``track_twice_on_image`` (``index`` of the second label, counted from 1, and ``track``).
+    """
+    seen: set[int] = set()
+    twice: list[tuple[int, int]] = []
+    for index, item in enumerate(labels, 1):
+        if item.track and item.track in seen:
+            twice.append((index, item.track))
+        elif item.track:
+            seen.add(item.track)
+    if not twice:
+        return
+    stored = labels_of_images(state.project(project_id), state.store.dir(project_id), [image_id])["images"][
+        image_id
+    ]
+    counts = Counter(lb.get("track") for lb in stored if lb.get("track"))
+    old = {track for track, count in counts.items() if count > 1}
+    index, track = next(((i, track) for i, track in twice if track not in old), (0, None))
+    if track is not None:
+        raise ApiError(
+            400,
+            "track_twice_on_image",
+            f"Label {index} is in track {track}, which already has a shape on this image: "
+            "give it another track or none, then save again.",
+            index=index,
+            track=track,
+        )
+
+
 def refresh_fiftyone(
     project_dir: Path, project_id: int, image_id: str, task: Task, labels: list[Label]
 ) -> None:
@@ -245,6 +287,7 @@ def put_labels(
     project = state.project(project_id)
     _check_image(state, project_id, image_id)
     _check_labels_in(state, project_id, image_id, body.labels)
+    _check_tracks_once(state, project_id, image_id, body.labels)
     with state.labels_free(project_id):  # an analysis or an import does not stop the annotator (#3860)
         specs = project.attribute_specs()
         labels = [clean_label(specs, Label.from_dict(item.model_dump())) for item in body.labels]
