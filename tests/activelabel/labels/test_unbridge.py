@@ -1,8 +1,8 @@
 """Rings and holes of a polygon joined by zero-width bridges (``labels/unbridge.py``, #4490)."""
 
-import cv2
 import numpy as np
 
+from activelabel.datasets.pixel_stats import fill_window
 from activelabel.labels.outlines import mask_rings
 from activelabel.labels.unbridge import split_merged
 from activelabel.training.workers.rings import merge_shape
@@ -21,12 +21,11 @@ def canon(rings):
 
 
 def fill(rings, holes, size):
-    """Fill the rings, then empty the holes (how the AL paints an object)."""
-    mask = np.zeros((size, size), np.uint8)
-    for group, value in ((rings, 1), (holes, 0)):
-        for ring in group:
-            cv2.fillPoly(mask, [(np.asarray(ring) * size).astype(np.int32).reshape(-1, 1, 2)], value)
-    return mask.astype(bool)
+    """The pixels of the rings less the holes that do not hold them (how the AL paints an object)."""
+    mask = np.zeros((size, size), bool)
+    x0, y0, window = fill_window(rings, size, size, holes)
+    mask[y0 : y0 + window.shape[0], x0 : x0 + window.shape[1]] = window
+    return mask
 
 
 def test_split_merged_is_the_inverse_of_merge_shape_for_a_hole_an_island_and_two_pieces():
@@ -39,7 +38,8 @@ def test_split_merged_is_the_inverse_of_merge_shape_for_a_hole_an_island_and_two
     rings, cut = split_merged(merge_shape(polygons, holes))
     assert canon(rings) == canon(polygons) and canon(cut) == canon(holes)
     assert len(rings) == 3 and len(cut) == 1
-    assert (fill(rings, cut, size) == fill(polygons, holes, size)).all()
+    assert canon(cut) == canon([square(20 / size, 44 / size)])  # #4513: a plain hole
+    assert (fill(rings, cut, size) == mask).all()
 
 
 def test_split_merged_keeps_a_ring_without_a_bridge_and_cuts_a_plain_hole():

@@ -186,3 +186,15 @@ def test_an_island_painted_in_a_hole_stays_filled():
     assert mask[3:5, 3:5].all()  # the island (pixels 4-5 of the image) is full
     assert not mask[2, 2] and mask[0, 0]  # the hole around it stays empty, the ring around the hole full
     assert int(fill_window([outer], 10, 10, [hole])[2].sum()) == 48  # no island: the hole alone
+
+
+def test_an_island_keeps_the_hole_inside_it_and_the_island_in_that_hole_stays():
+    """#4513: each ring loses the holes that do not hold it, so nested islands and holes come back."""
+    outer, hole, island, inner_hole, inner = (
+        _square(a / 20, b / 20) for a, b in ((0, 20), (2, 18), (4, 16), (6, 14), (8, 12))
+    )
+    _, _, mask = fill_window([outer, island, inner], 20, 20, [hole, inner_hole])
+    expected = numpy.zeros((20, 20), dtype=bool)
+    expected[0:20, 0:20], expected[2:18, 2:18], expected[4:16, 4:16] = True, False, True
+    expected[6:14, 6:14], expected[8:12, 8:12] = False, True
+    assert (mask == expected).all()

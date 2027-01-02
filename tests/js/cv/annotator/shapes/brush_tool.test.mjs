@@ -258,3 +258,11 @@ test('#4488: a shape painted on a grid keeps an island in its hole: rings, holes
   const steps = drawn.filter(([c, prop]) => c === canvas && (prop === 'moveTo' || prop === 'fill')).map(([, prop, args]) => (prop === 'fill' ? 'fill' : args.join(',')));
   assert.deepEqual(steps, ['10,10', 'fill', '30,30', 'fill', '40,40', 'fill'], 'the island is painted after the holes are cut');
 });
+
+test('#4513: an island read from a mask keeps the hole inside it, and the island in that hole shows', async () => {
+  const { shapeGrid } = await import('../../../../../src/activelabel/web/static/js/cv/annotator/shapes/brush_tool.js');
+  const label = { label: 'dog', polygons: [ring(0, 0, 1, 1), ring(0.25, 0.25, 0.5, 0.5), ring(0.4375, 0.4375, 0.125, 0.125)], holes: [ring(0.125, 0.125, 0.75, 0.75), ring(0.375, 0.375, 0.25, 0.25)] };
+  const canvas = shapeGrid({ width: 100, height: 100 }, label);
+  const steps = drawn.filter(([c, prop]) => c === canvas && (prop === 'moveTo' || prop === 'fill')).map(([, prop, args]) => (prop === 'fill' ? 'fill' : args.join(',')));
+  assert.deepEqual(steps, ['0,0', 'fill', '12.5,12.5', '37.5,37.5', 'fill', '25,25', 'fill', '37.5,37.5', 'fill', '43.75,43.75', 'fill'], 'outermost first, each ring less the holes that do not hold it');
+});

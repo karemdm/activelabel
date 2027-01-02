@@ -255,3 +255,12 @@ def test_fill_rings_leaves_an_island_painted_in_a_hole(common):
     beside = [[0.92, 0.92], [0.98, 0.92], [0.98, 0.98], [0.92, 0.98]]
     # a ring apart from the hole is not an island
     assert int(common.fill_rings([outer, beside], 10, 10, [hole]).sum()) == 48 + 1
+
+
+def test_fill_rings_keeps_the_hole_inside_an_island(common):
+    """#4513: the same pixels as ``fill_window`` for an island in a hole of an island in a hole."""
+    rings = [_square(a / 20, b / 20) for a, b in ((0, 20), (4, 16), (8, 12))]
+    holes = [_square(a / 20, b / 20) for a, b in ((2, 18), (6, 14))]
+    mask = common.fill_rings(rings, 20, 20, holes)
+    assert int(mask.sum()) == 400 - 256 + 144 - 64 + 16
+    assert mask[9, 9] and not mask[7, 7] and mask[5, 5] and not mask[3, 3] and mask[1, 1]

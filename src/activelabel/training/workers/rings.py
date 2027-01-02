@@ -147,9 +147,9 @@ def filled_rings(rings: list[Ring], holes: list[Ring]) -> list[Ring]:
 
     A ring inside another ring of the object adds nothing to them, but the even-odd rule would make it a hole,
     unless a hole lies between the two. A ring is kept when its inside is covered by an even number of the
-    other rings (those that may hold it, :func:`holds`) and holes: an island inside a hole of the ring around
-    it (a hole that goes round the island, as :func:`activelabel.labels.outlines.mask_rings` traces it,
-    #4313) is left to that ring, an island inside a hole drawn without it is kept.
+    other rings (those that may hold it, :func:`holds`) and holes: an island inside a plain hole (painted with
+    the Brush, #4488, or read from a mask by :func:`activelabel.labels.outlines.mask_rings`, #4513) is kept,
+    an island inside a hole that goes round it (as masks were read before) is left to the ring around it.
 
     Args:
         rings: rings of at least 3 ``[x, y]`` points.

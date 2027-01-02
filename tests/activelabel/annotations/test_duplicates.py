@@ -73,3 +73,17 @@ def test_repeated_in_counts_the_objects_that_repeat_another_of_their_image():
     }
     assert repeated_in(Task.DETECTION, labels, {"i1": "a.png"}) == (1, ["a.png \u00b7 Cat"])
     assert repeated_in(Task.CLASSIFICATION, labels) == (0, [])
+
+
+def _square(a: float, b: float) -> list[list[float]]:
+    """A square ring from ``(a, a)`` to ``(b, b)``."""
+    return [[a, a], [b, a], [b, b], [a, b]]
+
+
+def test_an_island_in_a_hole_counts_as_part_of_the_object():
+    """#4513: the island a mask holds in a hole is not cut out, as the annotator draws it."""
+    square = _square
+    holed = Label("cat", polygons=[square(0.1, 0.9)], holes=[square(0.2, 0.8)])
+    island = Label("cat", polygons=[square(0.1, 0.9), square(0.3, 0.7)], holes=[square(0.2, 0.8)])
+    assert not same_object(holed, island)
+    assert same_object(island, Label("cat", polygons=island.polygons, holes=island.holes))

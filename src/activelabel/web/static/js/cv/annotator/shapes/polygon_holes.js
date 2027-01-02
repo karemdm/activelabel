@@ -3,7 +3,8 @@
  * the training masks, the pixel statistics and the exports take them out. A label without holes has no `holes` key,
  * so it is stored as before. The editor works on all the rings of a label at once: its outer rings first, then its
  * holes, so a ring number past the last outer ring is a hole. A hole must lie inside one outer ring of its label and
- * apart from its other holes. An outer ring inside a hole is an island the holes are not cut out of (#4488, `isIsland`). */
+ * apart from its other holes. An outer ring inside a hole is an island that hole is not cut out of (#4488, #4513,
+ * `cuttingHoles`). */
 import { insertVertex, isRing, paintOrder, removeVertex, ringsBox } from './polygon_geometry.js';
 import { insidePolygon } from '../../../shell/geometry.js';
 import { unit } from '../../../shell/numbers.js';
@@ -64,15 +65,16 @@ export function withoutHoles(labels, place) {
 }
 
 /**
- * Whether an outer ring of a label is an island: it lies inside one of the label's holes (painted there with the Brush,
- * #4488), so the holes are not cut out of it. The pixel masks of the server follow the same rule (a ring whose pixels
- * all lie in one hole, `datasets/pixel_stats.py` `fill_window`, `training/workers/common.py` `fill_rings`); the
- * Continuous Learning keeps each hole with its own outer ring (`shapes/polygon-geometry.js`), which has the same effect.
+ * The holes of a label cut out of one of its outer rings: those that do not hold it. An outer ring inside a hole is an
+ * island (painted there with the Brush, #4488, or read from a mask, #4513): that hole is not cut out of it, the holes
+ * inside it are. The pixel masks of the server follow the same rule (`datasets/pixel_stats.py` `fill_window`,
+ * `training/workers/common.py` `fill_rings`); the Continuous Learning keeps each hole with its own outer ring
+ * (`shapes/polygon-geometry.js`), which has the same effect.
  * @param {{holes?: Ring[]|null}} label The label.
  * @param {Ring} ring One of its outer rings.
- * @returns {boolean} True for an island.
+ * @returns {Ring[]} The holes cut out of it.
  */
-export const isIsland = (label, ring) => isRing(ring) && (label.holes ?? []).some((hole) => isRing(hole) && ring.every((p) => insideRing(hole, p)));
+export const cuttingHoles = (label, ring) => (label.holes ?? []).filter((hole) => isRing(hole) && !ring.every((p) => insideRing(hole, p)));
 
 /**
  * Whether a point lies inside a ring (even-odd rule).

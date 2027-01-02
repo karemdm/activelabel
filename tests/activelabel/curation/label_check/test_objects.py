@@ -120,3 +120,12 @@ def test_the_mask_of_an_object_leaves_its_holes_out():
     )
     assert (full > 0).sum() > (holed > 0).sum()
     assert holed[64, 64] == 0 and full[64, 64] > 0
+
+
+def test_the_mask_of_an_object_keeps_an_island_in_its_hole():
+    """#4513: the island a mask holds in a hole stays in the mask the check compares."""
+    square = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
+    hole = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]
+    island = [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]
+    mask = lo._mask(Label("cat", polygons=[square, island], holes=[hole]))
+    assert mask[64, 64] > 0 and mask[32, 32] == 0 and mask[16, 16] > 0

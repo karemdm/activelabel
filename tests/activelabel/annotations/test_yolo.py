@@ -213,11 +213,14 @@ def test_a_yolo_seg_export_of_two_pieces_and_a_hole_is_read_back_without_bridges
 
 
 def test_a_yolo_seg_export_of_an_island_in_a_hole_is_read_back_as_the_same_rings(env):
-    """#4490: the hole goes round the island as ``mask_rings`` traces it (#4313), the island is a ring."""
+    """#4490, #4513: the island is a ring and the hole a plain one, so no ring crosses itself."""
     mask = np.zeros((64, 64), bool)
     mask[8:56, 8:56], mask[20:44, 20:44], mask[28:36, 28:36] = True, False, True
     label, polygons, holes, res = read_back(env, mask)
     assert len(label.polygons) == 2 and len(label.holes) == 1
-    assert not any(ring_crosses(ring) for ring in label.polygons)
+    assert sets(label.holes) == {
+        frozenset([(0.3125, 0.3125), (0.6875, 0.3125), (0.6875, 0.6875), (0.3125, 0.6875)])
+    }
+    assert not any(ring_crosses(ring) for ring in [*label.polygons, *label.holes])
     assert sets(label.polygons) == sets(polygons) and sets(label.holes) == sets(holes)
     assert not res.problems
