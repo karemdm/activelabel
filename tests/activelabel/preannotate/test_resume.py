@@ -1,7 +1,7 @@
 import pytest
 
 from activelabel.core.errors import ConflictError
-from activelabel.preannotate import resume
+from activelabel.preannotate import marks, resume
 from activelabel.preannotate.run import PreannotationStore
 
 
@@ -46,3 +46,20 @@ def test_a_run_that_is_not_stopped_cannot_be_continued(tmp_path, status):
     with pytest.raises(ConflictError) as raised:
         resume.requeue(runs, number)
     assert raised.value.code == "preannotation_not_resumable"
+
+
+def test_4523_caught_up_takes_the_counts_kept_with_the_marks_when_they_are_further_on():
+    run = {"counts": {"images": 2, "unreadable": 1}}
+    assert resume.caught_up(run, {"images": 3, "empty": 1}) == {"images": 3, "empty": 1, "unreadable": 1}
+    assert resume.caught_up(run, {"images": 2}) is None and resume.caught_up(run, None) is None
+
+
+def test_4523_a_run_that_died_before_its_record_continues_from_the_marked_counts(tmp_path):
+    """The chunk and its marks were written, then the process died before the run's counts were."""
+    runs = PreannotationStore(tmp_path)
+    number = runs.create(model=1, task=1, scope="unlabeled")["number"]
+    runs.update(number, status="failed", counts={"images": 1})
+    sig = marks.signature(1, {}, None, None)
+    marks.record(tmp_path, sig, {"a": True, "b": False}, run=number, counts={"images": 2, "empty": 1})
+    queued = resume.requeue(runs, number)
+    assert queued["counts"] == {"images": 2, "empty": 1} and [r["from"] for r in queued["resumes"]] == [3]

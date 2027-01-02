@@ -83,7 +83,8 @@ class _PredictionEvents:
         """
         self.writer = writer
         self.predictions: dict[str, list[Label]] = {}
-        self.signals: dict[str, dict[str, Any]] = {}  # the confidence summary of each image (active learning)
+        # the confidence summary of each image (active learning), when no writer keeps it with its chunk
+        self.signals: dict[str, dict[str, Any]] = {}
         self.min_region = min_region
         self.simplify = simplify
         self.unreadable: list[str] = []
@@ -103,12 +104,13 @@ class _PredictionEvents:
         kind = event.get("event")
         if kind == "prediction":
             labels = preannotate.mask_labels(event.get("labels") or [], self.min_region, self.simplify)
+            summary = event["signals"] if isinstance(event.get("signals"), dict) else None
             if self.writer is None:
                 self.predictions[str(event["id"])] = labels
-            elif self.writer.add(str(event["id"]), labels):
+                if summary is not None:
+                    self.signals[str(event["id"])] = summary
+            elif self.writer.add(str(event["id"]), labels, summary):  # kept with its chunk (#4523)
                 self._runs.update(self._number, counts=self.writer.totals())
-            if isinstance(event.get("signals"), dict):
-                self.signals[str(event["id"])] = event["signals"]
         elif kind == "skipped":
             self.unreadable.append(str(event.get("id")))
         elif kind == "device":  # the device the model really runs on, when it is not the one asked for
@@ -237,8 +239,11 @@ def _chunk_writer(
     options: dict[str, Any],
     keep: list[str] | None,
     sig: str,
+    kind: str,
 ) -> ChunkWriter:
     """The writer of the labels of a pre-annotation run (#1810), going on from its earlier counts (#3560).
+
+    Each chunk also keeps the confidence summaries of its images and the run's counts with its marks (#4523).
 
     Args:
         project_dir: folder of the project.
@@ -247,10 +252,12 @@ def _chunk_writer(
         options: the resolved settings of the run.
         keep: the classes chosen for the run (``None``: all).
         sig: the signature of the model with these settings.
+        kind: the kind of the model (kept with the confidence summaries).
 
     Returns:
         The writer, marking the images it writes with ``sig``.
     """
+    number = int(run["number"])
     return ChunkWriter(
         project_dir,
         current,
@@ -259,27 +266,9 @@ def _chunk_writer(
         options.get("max_detections"),
         mark=sig,
         earlier=resume.earlier_counts(run),
+        run=number,
+        summaries=partial(signals.save, project_dir, number, kind, options.get("confidence")),
     )
-
-
-def _keep_signals(
-    project_dir: Path, number: int, events: _PredictionEvents | None, kind: str, options: dict[str, Any]
-) -> None:
-    """Keep the confidence summaries of a run that stopped, so a continued run adds to them (#3560).
-
-    Args:
-        project_dir: folder of the project.
-        number: number of the run.
-        events: the events of the run (None when it stopped before the model ran: nothing to keep).
-        kind: the kind of the model.
-        options: the resolved settings of the run.
-    """
-    if events is None:
-        return
-    try:
-        signals.save(project_dir, number, kind, options.get("confidence"), events.signals)
-    except OSError:  # the run ends anyway; only the ranking of these images is lost
-        LOG.warning("The confidence summaries of run %s could not be kept", number, exc_info=True)
 
 
 def _keep_written(
@@ -320,6 +309,39 @@ def _keep_written(
         **fields,
         **({"error": error, "error_code": code, "error_params": dict(params or {})} if error else {}),
     )
+
+
+def _resumed_counts(run: dict[str, Any], options: dict[str, Any], removed: Any) -> dict[str, Any]:
+    """The counts of a continued run that had nothing left to predict: those of its earlier attempts.
+
+    Args:
+        run: the stored run.
+        options: the resolved settings of the run.
+        removed: the classes of the model the project does not have.
+
+    Returns:
+        The summed counts of its chunks, with ``max_detections``, ``unreadable`` and ``removed_classes``.
+    """
+    unreadable = int((run.get("counts") or {}).get("unreadable") or 0)
+    return {
+        **resume.earlier_counts(run),
+        "max_detections": options.get("max_detections"),
+        "unreadable": unreadable,
+        "removed_classes": removed,
+    }
+
+
+def _end_done(runs: preannotate.PreannotationStore, number: int, total: int, counts: dict[str, Any]) -> None:
+    """End a run as done, with its counts; the counts kept with its marks are no longer needed.
+
+    Args:
+        runs: store of the pre-annotation runs.
+        number: number of the run.
+        total: the images of its whole choice (every attempt).
+        counts: the final counts of the run.
+    """
+    runs.update(number, status=DONE, finished=now(), phase="", done=total, total=total, counts=counts)
+    marks.forget_run(runs.file.parent, number)
 
 
 @dataclass(frozen=True)
@@ -466,8 +488,8 @@ class Predictions(ProcessRunner):
     def _preannotate(self, project_id: int, number: int, progress: Progress) -> None:
         """Job of a pre-annotation: check the model and project, predict, then write the labels.
 
-        The confidence summary of each image is kept for active learning
-        (:mod:`activelabel.preannotate.signals`).
+        The confidence summary of each image is kept for active learning with the chunk of its labels
+        (:mod:`activelabel.preannotate.signals`). A continued run with no image left ends done (#4523).
         The labels are written in chunks while the model goes (:class:`ChunkWriter`, #1810); a cancel or a
         failure writes the waiting chunk first. Nothing more is written once the project's type or classes
         changed. The outcome (done with counts, canceled or failed with a readable error, with the counts of
@@ -491,12 +513,13 @@ class Predictions(ProcessRunner):
         runs.update(number, status=RUNNING, started=now(), phase="environment")
         tmp: Path | None = None
         events: _PredictionEvents | None = None
-        kind = ""  # read by the stop branches, which also end a run stopped before the model ran
-        options: dict[str, Any] = {}
         try:
             predictor = self.predictor(project_id, int(run["model"]))
             project, kind, removed = predictor.project, predictor.kind, predictor.removed
             image_ids, options, keep, sig = self._preannotate_targets(project_dir, run, predictor)
+            if not image_ids:  # a continued run that had written every image before it stopped (#4523)
+                _end_done(runs, number, resume.written(run), _resumed_counts(run, options, removed))
+                return
             items = _readable_items(project_dir, image_ids)
 
             update = partial(send_message, partial(runs.update, number))
@@ -515,7 +538,7 @@ class Predictions(ProcessRunner):
             spec_file = tmp / RUN_SPEC_FILE
             spec_file.write_text(json.dumps(spec), encoding="utf-8")
             current = partial(_unchanged_project, project, partial(self._project, project_id))
-            writer = _chunk_writer(project_dir, current, run, options, keep, sig)
+            writer = _chunk_writer(project_dir, current, run, options, keep, sig, kind)
             events = _PredictionEvents(
                 runs,
                 number,
@@ -537,16 +560,13 @@ class Predictions(ProcessRunner):
             counts: dict[str, Any] = writer.totals()
             counts["unreadable"] = len(events.unreadable)
             counts["removed_classes"] = removed  # classes of the model the project does not have
-            signals.save(project_dir, number, kind, options.get("confidence"), events.signals)
-            total = offset + len(items)
-            runs.update(number, status=DONE, finished=now(), phase="", done=total, total=total, counts=counts)
+            _end_done(runs, number, offset + len(items), counts)
             if predictor.public:
                 key = weights_cache.public_key(predictor.public.id)
                 weights_cache.remember_model(weights_cache.workspace_of(tmp), key)
         except Cancelled:
             # the app is closing: it stays running, as after a crash, for the next start (#3829)
             _keep_written(runs, number, events, RUNNING if self._closing else CANCELLED)
-            _keep_signals(project_dir, number, events, kind, options)
             _keep_weights_after_cancel(predictor.public, events, tmp)
             raise  # the job ends canceled too, so Activity does not list it as done (#3098)
         except ModelNotFound as exc:
@@ -575,7 +595,6 @@ class Predictions(ProcessRunner):
             _keep_written(
                 runs, number, events, FAILED, error, getattr(exc, "code", ""), getattr(exc, "params", {})
             )
-            _keep_signals(project_dir, number, events, kind, options)
             raise RecordedFailure from exc
         finally:
             with self._lock:
@@ -599,7 +618,8 @@ class Predictions(ProcessRunner):
             signature of the model with these settings.
 
         Raises:
-            RunnerError: every image was already predicted with these settings, or none needs it.
+            RunnerError: every image was already predicted with these settings, or none needs it; a
+                continued run gets no image instead, and ends done (#4523).
         """
         image_ids = preannotate.targets(
             project_dir,
@@ -620,6 +640,8 @@ class Predictions(ProcessRunner):
         annotations = load_annotations_readonly(project_dir)
         known = len(image_ids)
         image_ids = marks.remaining(project_dir, image_ids, sig, annotations.images if annotations else {})
+        if not image_ids and run.get("resumes"):  # it stopped after its last chunk: nothing is left
+            return [], options, keep, sig
         if not image_ids and known:
             raise RunnerError(
                 "This model already looked at every image of this choice with these settings.",
