@@ -65,3 +65,29 @@ def test_4523_a_run_that_ended_forgets_its_counts_and_keeps_its_marks(tmp_path):
 def test_4523_no_counts_are_kept_without_a_run(tmp_path):
     marks.record(tmp_path, SIG, {"x": False}, counts={"empty": 1})
     assert marks.run_counts(tmp_path, 1) is None
+
+
+def test_4554_the_fingerprint_tells_an_image_absent_empty_or_with_other_labels():
+    guess = Label("a", score=0.9, model="m1")
+    assert marks.fingerprint(None) == "" and marks.fingerprint([]) not in ("", marks.fingerprint([guess]))
+    assert marks.fingerprint([guess]) == marks.fingerprint([Label.from_dict(guess.as_dict())])
+    assert marks.fingerprint([guess]) != marks.fingerprint([Label("b", score=0.9, model="m1")])
+
+
+def test_4554_a_pending_chunk_is_marked_only_when_its_labels_were_written(tmp_path):
+    guess = Label("a", score=0.9, model="m1")
+    counts = {"images": 1, "empty": 1}
+    marks.begin(tmp_path, SIG, {"x": True, "y": False}, 3, counts, {"x": [guess], "y": None})
+    assert marks.remaining(tmp_path, ["x", "y"], SIG, {"x": [guess]}) == ["x", "y"]  # not marked yet
+    assert not marks.settle(tmp_path, 3, lambda: {})  # "x" has no labels: the write never happened
+    assert marks.pending_chunk(tmp_path, 3) is None and marks.run_counts(tmp_path, 3) is None
+    marks.begin(tmp_path, SIG, {"x": True, "y": False}, 3, counts, {"x": [guess], "y": None})
+    assert marks.settle(tmp_path, 3, lambda: {"x": [guess]})
+    assert marks.remaining(tmp_path, ["x", "y"], SIG, {"x": [guess]}) == []
+    assert marks.run_counts(tmp_path, 3) == counts and not marks.settle(tmp_path, 3, dict)
+
+
+def test_4554_a_run_that_ended_forgets_its_pending_chunk(tmp_path):
+    marks.begin(tmp_path, SIG, {"x": False}, 3, {"empty": 1}, {"x": None})
+    marks.forget_run(tmp_path, 3)
+    assert marks.pending_chunk(tmp_path, 3) is None and marks.PENDING not in marks._read(tmp_path)

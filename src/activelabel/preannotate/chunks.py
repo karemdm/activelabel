@@ -8,9 +8,12 @@ app itself loses only the chunk not yet written, at most :data:`CHUNK_SECONDS` o
 continued (:mod:`activelabel.preannotate.resume`) goes on with the images it did not reach, its counts
 adding up to what it wrote before.
 
-Each chunk is kept whole: its labels, then the confidence summaries of its images (active learning), then
-the marks of its images together with the run's counts (:func:`activelabel.preannotate.marks.record`). A
-run that dies between two chunks continues with summaries and counts that match the images it skips (#4523).
+Each chunk is kept whole: right before its labels are saved, the confidence summaries of its images (active
+learning) and the chunk itself (:func:`activelabel.preannotate.marks.begin`: its marks, the run's counts and
+what its labels will be); then its labels; then the marks of its images together with the run's counts
+(:func:`activelabel.preannotate.marks.record`). A run that dies between two chunks continues with summaries
+and counts that match the images it skips (#4523); one that dies between the labels and the marks of a chunk
+has that chunk marked when it is continued (:func:`activelabel.preannotate.marks.settle`, #4554).
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable, Iterable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -116,14 +120,50 @@ class ChunkWriter:
         pending, self.pending = self.pending, {}
         summaries, self.pending_summaries = self.pending_summaries, {}
         settled: dict[str, bool] = {}
-        done = apply_predictions(self.project_dir, self.current(), pending, self.scope, self.keep, settled)
-        self._keep_summaries(summaries)
-        done = {**done, "at_limit": at_limit(pending, self.limit)}  # images the limit may have cut
-        for key, value in done.items():
-            self.counts[key] = self.counts.get(key, 0) + value
+        limited = at_limit(pending, self.limit)  # images the limit may have cut
+        kept = partial(self._before_labels, summaries, limited, settled)
+        project = self.current()
+        done = apply_predictions(self.project_dir, project, pending, self.scope, self.keep, settled, kept)
+        self.counts = self._added({**done, "at_limit": limited})
         self.writes += 1
         if self.mark:  # after the labels and summaries: an image is marked once its chunk is kept whole
             marks.record(self.project_dir, self.mark, settled, self.run, self.counts)
+
+    def _added(self, done: dict[str, int]) -> dict[str, int]:
+        """The run's counts with those of a chunk added.
+
+        Args:
+            done: the counts of the chunk.
+
+        Returns:
+            A new dict: the summed counts.
+        """
+        counts = dict(self.counts)
+        for key, value in done.items():
+            counts[key] = counts.get(key, 0) + value
+        return counts
+
+    def _before_labels(
+        self,
+        summaries: dict[str, Any],
+        limited: int,
+        settled: dict[str, bool],
+        done: dict[str, int],
+        labels: dict[str, list[Label] | None],
+    ) -> None:
+        """Keep the summaries of a chunk and the chunk itself right before its labels are saved (#4554).
+
+        Args:
+            summaries: image id -> its confidence summary.
+            limited: images of the chunk the limit may have cut.
+            settled: image id -> whether a suggestion waits on it after the write.
+            done: the counts of the write.
+            labels: image id -> its labels as the write leaves them.
+        """
+        self._keep_summaries(summaries)
+        if self.mark and self.run is not None:
+            counts = self._added({**done, "at_limit": limited})
+            marks.begin(self.project_dir, self.mark, settled, self.run, counts, labels)
 
     def _keep_summaries(self, summaries: dict[str, Any]) -> None:
         """Keep the confidence summaries of the images of a chunk just written.

@@ -6,16 +6,20 @@ it finished (:mod:`activelabel.preannotate.chunks`) and marked those images
 :func:`requeue` puts the same run back in the queue: the marks skip the images it already looked at, and the
 counts it had go on adding up (:func:`earlier_counts`), so the run ends with the totals of the whole choice.
 The counts start from those kept with the marks of the last chunk when they are further on than the run's
-record: a crash between a chunk and the record loses no count (#4523).
+record: a crash between a chunk and the record loses no count (#4523). A chunk whose labels were written and
+whose marks were not is marked first (:func:`settle`), so its count is not lost either, and a restart decides
+whether to continue a run from the counts once caught up (#4554).
 """
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from activelabel.core.constants import CANCELLED, FAILED, QUEUED
 from activelabel.core.errors import ConflictError
 from activelabel.core.storage import now
+from activelabel.labels.model import Label, load_annotations_readonly
 from activelabel.preannotate import marks
 from activelabel.preannotate.run import PreannotationStore
 
@@ -80,6 +84,40 @@ def caught_up(run: dict[str, Any], marked: dict[str, int] | None) -> dict[str, A
     return {**(run.get("counts") or {}), **marked}
 
 
+def _labels(runs: PreannotationStore) -> dict[str, list[Label]]:
+    """The labels of the project of some runs, as they are now.
+
+    Args:
+        runs: the pre-annotation runs of the project.
+
+    Returns:
+        Image id -> its labels (empty for a project without annotations).
+    """
+    annotations = load_annotations_readonly(runs.file.parent)
+    return annotations.images if annotations is not None else {}
+
+
+def settle(runs: PreannotationStore, number: int) -> dict[str, Any]:
+    """Bring a stopped run's record up to what it wrote: its last chunk marked, its counts caught up.
+
+    Args:
+        runs: the pre-annotation runs of the project.
+        number: number of the run.
+
+    Returns:
+        The run, with the counts of the chunks it wrote (:func:`activelabel.preannotate.marks.settle` and
+        :func:`caught_up`).
+
+    Raises:
+        RunNotFound: unknown run.
+    """
+    project_dir = runs.file.parent
+    marks.settle(project_dir, number, partial(_labels, runs))
+    run = runs.get(number)
+    counts = caught_up(run, marks.run_counts(project_dir, number))
+    return run if counts is None else runs.update(number, counts=counts)
+
+
 def ensure_resumable(run: dict[str, Any]) -> None:
     """Refuse a run that is not stopped.
 
@@ -105,17 +143,14 @@ def requeue(runs: PreannotationStore, number: int, auto: bool = False) -> dict[s
 
     Returns:
         The run, queued, with ``resumes`` (``{at, from}``: the time and the images already written) and its
-        counts caught up with the marks (:func:`caught_up`).
+        counts caught up with the marks (:func:`settle`).
 
     Raises:
         RunNotFound: unknown run.
         ConflictError: ``preannotation_not_resumable`` for a run that is not canceled or failed.
     """
-    run = runs.get(number)
-    ensure_resumable(run)
-    counts = caught_up(run, marks.run_counts(runs.file.parent, number))
-    if counts is not None:
-        run["counts"] = counts
+    ensure_resumable(runs.get(number))
+    run = settle(runs, number)
     entry: dict[str, Any] = {"at": now(), "from": written(run), **({"auto": True} if auto else {})}
     resumes = [*(run.get("resumes") or []), entry]
     return runs.update(
@@ -128,5 +163,4 @@ def requeue(runs: PreannotationStore, number: int, auto: bool = False) -> dict[s
         error_params={},
         finished=None,
         phase="",
-        **({"counts": counts} if counts is not None else {}),
     )

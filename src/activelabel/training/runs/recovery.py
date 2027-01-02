@@ -327,7 +327,8 @@ class Recovery(ProcessRunner):
         """Pre-annotations and exports left running were interrupted; the queued ones are reported.
 
         With ``auto``, a pre-annotation left running goes on with the images it had not written (#3436), once
-        per point it reached.
+        per point it reached; that point counts the chunks it wrote before it stopped, also those its record
+        did not take in yet (#4554).
 
         Args:
             project_id: id of the project.
@@ -341,13 +342,15 @@ class Recovery(ProcessRunner):
             pre = preannotate.PreannotationStore(self._project_dir(project_id))
             for run in sorted(pre.list(), key=lambda r: int(r["number"])):
                 if run["status"] == RUNNING:
-                    stopped = pre.update(
+                    pre.update(
                         run["number"],
                         status=FAILED,
                         error="interrupted",
                         error_code=RESTART_CODE,
                         finished=now(),
                     )
+                    # what it wrote, its last chunk and the counts kept with its marks taken in (#4554)
+                    stopped = preannotate_resume.settle(pre, int(run["number"]))
                     if auto and moved_on(stopped, "from", preannotate_resume.written(stopped)):
                         preannotate_resume.requeue(pre, int(run["number"]), auto=True)
                         queued.append(("preannotate", project_id, int(run["number"]), ""))

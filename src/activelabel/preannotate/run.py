@@ -24,7 +24,7 @@ from __future__ import annotations
 import builtins
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -516,6 +516,7 @@ def apply_predictions(
     scope: str,
     keep: Iterable[str] | None = None,
     settled: dict[str, bool] | None = None,
+    before_save: Callable[[dict[str, int], dict[str, list[Label] | None]], None] | None = None,
 ) -> dict[str, int]:
     """Write a model's labels, never over a person's labels.
 
@@ -536,6 +537,9 @@ def apply_predictions(
         keep: the classes chosen for the run (``None``: every class of the project).
         settled: filled, when given, with image id -> whether a suggestion waits on the image after the
             write, for every image of ``predictions``: what the write really left, after the filters (#4523).
+        before_save: called with the counts and image id -> its labels as the write leaves them (None: not
+            in the annotations), for every image of ``predictions``, right before the labels are saved: the
+            caller keeps the chunk so a stop between the labels and its marks loses nothing (#4554).
 
     Returns:
         ``{"images": written, "objects": labels written, "skipped": images left as they were,
@@ -609,6 +613,8 @@ def apply_predictions(
         active = (record for record in manifest.values() if record.status == ACTIVE)
         if videos:
             link_suggestions(annotations.images, active, project.task, videos)
+        if before_save is not None:
+            before_save(dict(counts), {i: annotations.images.get(i) for i in predictions})
         save_annotations(project_dir, annotations)
     return counts
 
