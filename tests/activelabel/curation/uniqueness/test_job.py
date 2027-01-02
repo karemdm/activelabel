@@ -95,6 +95,8 @@ def test_the_scores_cover_the_active_images_only(setup, published):
     done = wait_for(finished(state))
     assert done["status"] == "done", done.get("error")
     assert set(done["scores"]) == set(ids[1:]) and done["missing"] == 0
+    job = wait_for(lambda: (j := runner.tool_job(queued["job"])) and j.status == "done" and j)
+    assert job.result == {"images": len(ids) - 1}  # what the Activity says of the scoring (#4581)
     assert max(done["scores"].values()) == pytest.approx(1.0) and done["backbone"] == "fake"
     assert done["phase"] == "" and done["fiftyone_error"] == ""
     assert len(published) == 1

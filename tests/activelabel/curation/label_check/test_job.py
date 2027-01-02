@@ -6,6 +6,7 @@ import pytest
 from training_fakes import save_fold_model, saved_model_project, tmp_dirs, wait_for
 
 from activelabel.core.errors import CodedError
+from activelabel.curation.label_check import check as label_check
 from activelabel.curation.label_check import job as label_job
 from activelabel.curation.label_check import view as label_check_view
 from activelabel.curation.runs import fiftyone_runs
@@ -96,6 +97,9 @@ def test_the_check_predicts_then_scores_the_labelled_images(setup):
     done = wait_for(finished(state))
     assert done["status"] == "done", done.get("error")
     assert len(done["scores"]) == 8 and done["checked"] == 8
+    job = wait_for(lambda: (j := runner.tool_job(queued["job"])) and j.status == "done" and j)
+    suspects = sum(label_check.is_suspect(r) for r in done["scores"].values())
+    assert job.result == {"images": 8, "suspects": suspects}  # what the Activity says of the check (#4581)
     assert done["phase"] == "" and done["unreadable"] == []
     row = next(iter(done["scores"].values()))
     assert set(row) == {

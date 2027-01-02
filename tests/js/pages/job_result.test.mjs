@@ -69,3 +69,12 @@ test('a sync plan counts the images of the tasks it brings, creates and deletes,
   assert.equal(jobResult({ kind: 'sync_plan', result: { plan_id: 'p', tasks_new: 'x' } }), 'nothing to do');
   assert.deepEqual(paramFields({ classes: ['cat', 'dog'], other: { a: 1 } }), [['Classes', 'cat, dog']]);
 });
+
+test('#4581: the map, its clusters, the label check and the uniqueness say what they gave', () => {
+  setMessages({ 'jobs.result_similarity_one': '{n} image on the map; clusters: {groups}.', 'jobs.result_similarity_other': '{n} images on the map; clusters: {groups}.', 'lc.summary_one': '{n} image checked, {found} under suspicion.', 'lc.summary_other': '{n} images checked, {found} under suspicion.', 'jobs.result_uniqueness_one': '{n} image scored.', 'jobs.result_uniqueness_other': '{n} images scored.' }, 'en');
+  assert.equal(jobResult({ kind: 'similarity', result: { images: 92, groups: 7 } }), '92 images on the map; clusters: 7.');
+  assert.equal(jobResult({ kind: 'clustering', result: { images: 1, groups: 2 } }), '1 image on the map; clusters: 2.');
+  assert.equal(jobResult({ kind: 'mistakenness', result: { images: 40, suspects: 3 } }), '40 images checked, 3 under suspicion.');
+  assert.equal(jobResult({ kind: 'uniqueness', result: { images: 92 } }), '92 images scored.');
+  assert.equal(jobResult({ kind: 'similarity', result: {} }), '', 'a map recorded before has no numbers');
+});

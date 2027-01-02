@@ -31,6 +31,8 @@ from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
 DIGITS = 6
+#: A mistakenness (0..1) from which the label of an image looks wrong.
+SUSPICIOUS_MISTAKENNESS = 0.5
 
 
 def _given(truth: dict[str, list[Label]], ids: list[str], classes: list[str | None]) -> Any:
@@ -177,3 +179,23 @@ def score(
     if logits and classes is not None:
         return classification_rows(truth, logits, classes)
     return classification_rows_from_labels(truth, predictions)
+
+
+def is_suspect(row: Any) -> bool:
+    """Whether a row of the label check puts its image under suspicion.
+
+    Args:
+        row: The row of one image in ``mistakenness.json`` (older checks have only ``mistakenness``,
+            ``missing`` and ``spurious``).
+
+    Returns:
+        True for a mistakenness of at least the threshold, an issue, or a missing or spurious object.
+    """
+    if not isinstance(row, dict):
+        return False
+    return bool(
+        (row.get("mistakenness") or 0) >= SUSPICIOUS_MISTAKENNESS
+        or row.get("issue")
+        or (row.get("missing") or 0) > 0
+        or (row.get("spurious") or 0) > 0
+    )

@@ -20,12 +20,11 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.curation.label_check import job as label_check_job
+from activelabel.curation.label_check.check import SUSPICIOUS_MISTAKENNESS, is_suspect
 from activelabel.images.curation_record import load_label_conflicts
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import load_annotations_readonly
 
-#: A mistakenness (0..1) from which the label of an image looks wrong.
-SUSPICIOUS_MISTAKENNESS = 0.5
 #: Rows per page of the list.
 PAGE_SIZE = 50
 #: The most rows one page may ask for.
@@ -52,26 +51,6 @@ def reaches(row: Mapping[str, Any], level: float) -> bool:
         True when the row has no score or its score reaches the level.
     """
     return row["score"] is None or float(row["score"]) >= level
-
-
-def is_suspect(row: Any) -> bool:
-    """Whether a row of the label check puts its image under suspicion.
-
-    Args:
-        row: The row of one image in ``mistakenness.json`` (older checks have only ``mistakenness``,
-            ``missing`` and ``spurious``).
-
-    Returns:
-        True for a mistakenness of at least the threshold, an issue, or a missing or spurious object.
-    """
-    if not isinstance(row, dict):
-        return False
-    return bool(
-        (row.get("mistakenness") or 0) >= SUSPICIOUS_MISTAKENNESS
-        or row.get("issue")
-        or (row.get("missing") or 0) > 0
-        or (row.get("spurious") or 0) > 0
-    )
 
 
 def reasons(row: dict[str, Any]) -> list[str]:

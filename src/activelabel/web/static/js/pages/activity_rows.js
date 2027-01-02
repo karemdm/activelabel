@@ -1,19 +1,21 @@
 // @ts-check
-/* The rows of the Activity page (#1590): a job or an event as one line, the same for both, in the order of the
- * Continuous Learning (#4067): on the left the name in the language of the interface (the one control that opens its
- * details), and under it the project, what the job gave, how long it took (a finished one) and the date and time, to
- * the second so two jobs of one kind differ; a running job also has its bar and the time left. On the right the action
- * of the row and then the status, which always ends at the right edge so the statuses of every row line up. */
+/* The rows of the Activity page (#1590): a job or an event as one line, the same for both, as the Activity of the
+ * Continuous Learning lays it out (#4067, #4581; its shell/activity.js `jobRow` and the `.activity-page-list` rules
+ * of its shell.css): on the left the name in the language of the interface, a link (the one control that opens where
+ * its result shows, else its details), and under it what the job gave, how long it took (a finished one) and the date
+ * and time, to the second so two jobs of one kind differ; a running job also has its bar and the time left. Then the
+ * project in a column of its own, the status as a badge (an icon and a word, never the colour alone) and last the
+ * action of the row, so the statuses of every row line up. */
 import { jobFailure } from '../shell/api.js';
 import { fmtDuration } from '../shell/duration.js';
 import { menuButton } from '../shell/dialogs.js';
-import { el, fill } from '../shell/dom.js';
+import { el, fill, icon } from '../shell/dom.js';
 import { explained, fullName } from '../shell/explained.js';
 import { LOCALE, num, t } from '../shell/i18n.js';
 import { lineResult } from './job_result.js';
 import { percent } from '../shell/numbers.js';
 import { progressBar } from '../shell/widgets.js';
-import { jobLabel, projectCell, shownStatus, statusDot, statusWord, timeLeft } from '../shell/activity_format.js';
+import { jobLabel, projectCell, shownStatus, statusWord, timeLeft } from '../shell/activity_format.js';
 import { isActiveJob } from '../shell/job_status.js';
 
 /**
@@ -56,15 +58,26 @@ const resultOf = (item) => (isActiveJob(item) ? '' : lineResult(item));
  */
 const tookOf = (item) => (isActiveJob(item) || item.duration == null ? '' : durationText(item));
 
+/** The icon of the badge of each status, as the CL's `STATE_ICON` (a job that waits has none: its place says it). */
+const STATE_ICONS = /** @type {Record<string, string>} */ ({ running: 'refresh', done: 'check', failed: 'warning', cancelled: 'close', paused: 'pause', interrupted: 'info' });
+
 /**
- * The status of a line: the dot and its word; a running job adds how far it is ("Running · 16%").
+ * The badge of a status, as the CL's `stateBadge`: its icon and its word, in the tone of the status.
+ * @param {string} status `queued`, `running`, `done`, `failed`, `cancelled`, `paused` or `interrupted`.
+ * @param {string} text The words of the badge.
+ * @returns {HTMLElement} The badge.
+ */
+export const stateBadge = (status, text) => el('span', { class: `badge act-badge st-${status}` }, STATE_ICONS[status] ? icon(STATE_ICONS[status], 14) : null, el('span', null, text));
+
+/**
+ * The status of a line as a badge; a running job adds how far it is ("Running · 16%"), one that waits its place.
  * @param {any} item A line of the list (fromQueue or fromEvent).
  * @returns {HTMLElement} The cell.
  */
 function stateCell(item) {
-  if (item.status === 'queued') return statusDot('queued', t('queue.position', { n: num(item.position || 0) }));
-  if (item.status !== 'running') return explained(el('span', null, statusDot(shownStatus(item), statusWord(shownStatus(item)))), jobFailure(item));
-  return statusDot('running', item.total ? `${t('queue.running')} · ${num(percent(item.done, item.total))}%` : t('queue.running'));
+  if (item.status === 'queued') return stateBadge('queued', t('queue.position', { n: num(item.position || 0) }));
+  if (item.status !== 'running') return explained(el('span', null, stateBadge(shownStatus(item), statusWord(shownStatus(item)))), jobFailure(item));
+  return stateBadge('running', item.total ? `${t('queue.running')} · ${num(percent(item.done, item.total))}%` : t('queue.running'));
 }
 
 /**
@@ -135,12 +148,13 @@ function actions(name, items) {
 }
 
 /**
- * One line of the list: the name and under it the details, then the action and the status. Its name is the one
- * control that opens the details (a second "See details" button said the same, #2085); the menu only holds what the
- * name does not do: moving and canceling a job that runs or waits.
+ * One line of the list: the name and under it the details, then the project, the status and the action. Its name is
+ * the one control that opens the place of the job or its details (a second "See details" button said the same,
+ * #2085); the action only holds what the name does not do: the other one of the two, and moving, pausing and
+ * canceling a job that runs or waits.
  * @param {object} item A line (fromQueue or fromEvent).
  * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean, menu?: boolean}[]} items The entries of its menu.
- * @param {() => void} open Opens the details of the line.
+ * @param {() => void} open Opens the place or the details of the line.
  * @returns {HTMLElement} The list item.
  */
 export function jobRow(item, items, open) {
@@ -148,14 +162,14 @@ export function jobRow(item, items, open) {
   return el('li', { class: `act-row st-${item.status}`, 'data-job': item.id, 'data-sig': rowSig(item), 'data-acts': actionsSig(item) },
     el('div', { class: 'act-main' }, name,
       el('div', { class: 'act-details' },
-        el('span', { class: 'act-project' }, projectCell(item)),
         el('span', { class: 'act-result', title: resultOf(item) }, resultOf(item)),
         el('span', { class: 'act-duration', title: t('activity.col_duration') }, tookOf(item)),
         el('span', { class: 'act-left' }, timeLeft(item)),
         el('span', { class: 'act-when' }, momentText(item.when))),
       el('div', { class: 'act-bar' }, barOf(item))),
-    el('div', { class: 'act-actions' }, items().length ? actions(item.name, items) : null),
-    el('div', { class: 'act-state' }, stateCell(item)));
+    el('div', { class: 'act-project' }, projectCell(item)),
+    el('div', { class: 'act-state' }, stateCell(item)),
+    el('div', { class: 'act-actions' }, items().length ? actions(item.name, items) : null));
 }
 
 /**

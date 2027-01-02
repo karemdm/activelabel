@@ -169,7 +169,7 @@ def _record(project: Project, project_dir: Path, entry: dict[str, Any], images: 
         LOG.exception("Could not record the regrouping of project %s as a FiftyOne run", project.id)
 
 
-def run(project: Project, project_dir: Path, progress: Progress) -> None:
+def run(project: Project, project_dir: Path, progress: Progress) -> dict[str, int] | None:
     """Body of the job: group the map's images again, save the groups, write them to FiftyOne.
 
     A new map saved while the groups are worked out (a map of another model) wins: the groups of the old
@@ -179,12 +179,16 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
         project: The project.
         project_dir: Folder of the project.
         progress: Progress handle of the job (checked between the steps).
+
+    Returns:
+        The result the Activity shows (#4581): ``{"images", "groups"}``, the images of the map and its new
+        clusters; None when it was canceled while it waited or a new map came meanwhile.
     """
     store = similarity.SimilarityStore(project_dir)
     with store.lock:
         entry = _state(store)
         if entry.get("status") != QUEUED:  # canceled while waiting
-            return
+            return None
         _set(store, status=RUNNING, started=now())
     try:
         saved = store.load_map_vectors()
@@ -214,7 +218,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
         with store.lock:
             if store.read().get("points_version") != version:  # a new map came meanwhile: it stays (#1744)
                 LOG.info("The regrouping of project %s ended after a new map: dropped", project.id)
-                return
+                return None
             store.update(
                 groups=result["groups"],
                 points=result["points"],
@@ -232,6 +236,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
             noise=int((labels == similarity.NOISE).sum()),
             fiftyone_error=fiftyone_error,
         )
+        return {"images": len(map_ids), "groups": len(result["groups"])}
     except Cancelled:
         _set(store, status=CANCELLED, finished=now())
         raise

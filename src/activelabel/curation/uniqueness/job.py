@@ -88,18 +88,22 @@ state = partial(tool_state, lifecycle)
 cancel = partial(cancel_tool, lifecycle)
 
 
-def run(project: Project, project_dir: Path, progress: Progress) -> None:
+def run(project: Project, project_dir: Path, progress: Progress) -> dict[str, int] | None:
     """Body of the job: score the active images that have embeddings, then write the scores to FiftyOne.
 
     Args:
         project: The project.
         project_dir: Folder of the project.
         progress: Progress handle of the job (checked between chunks).
+
+    Returns:
+        The result the Activity shows (#4581): ``{"images"}``, the images scored; None when it was canceled
+        while it waited.
     """
     store = uniqueness.UniquenessStore(project_dir)
     with store.lock:
         if store.read().get("status") != QUEUED:  # canceled while waiting
-            return
+            return None
         store.update(status=RUNNING, started=now(), phase="scoring")
     try:
         saved = similarity.SimilarityStore(project_dir).load_map_vectors()
@@ -123,6 +127,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
             missing=len(active - set(result)),
             fiftyone_error=fiftyone_error,
         )
+        return {"images": len(result)}
     except Cancelled:
         store.update(status=CANCELLED, finished=now(), phase="")
         raise

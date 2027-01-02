@@ -257,7 +257,9 @@ def state_of(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
 cancel = partial(cancel_tool, lifecycle)
 
 
-def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: Progress) -> None:
+def run(
+    runner: TrainingRunner, project: Project, project_dir: Path, progress: Progress
+) -> dict[str, int] | None:
     """Body of the job: predict on the labeled images, then compare the predictions with the labels.
 
     Args:
@@ -265,12 +267,16 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
         project: The project.
         project_dir: Folder of the project.
         progress: Progress handle of the job (checked for cancellation).
+
+    Returns:
+        The result the Activity shows (#4581): ``{"images", "suspects"}``, the images checked and those put
+        under suspicion; None when the check was canceled while it waited.
     """
     state = store(project_dir)
     with state.lock:
         data = state.read()
         if data.get("status") != QUEUED:  # canceled while waiting
-            return
+            return None
         state.update(status=RUNNING, started=now(), phase="environment", done=0, total=0, message="")
     try:
         items = labelled_images(project_dir, scope_of(data))
@@ -308,6 +314,10 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
             seen_in_training=sum(part == label_check_parts.TRAIN for part in parts.values()),
             fiftyone_error=fiftyone_error,
         )
+        return {
+            "images": len(result),
+            "suspects": sum(label_check.is_suspect(row) for row in result.values()),
+        }
     except Cancelled:
         state.update(status=CANCELLED, finished=now(), phase="")
         raise

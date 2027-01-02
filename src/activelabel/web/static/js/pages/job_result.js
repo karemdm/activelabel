@@ -23,6 +23,10 @@ export function jobResult(job) {
     return (r.measured ? tn('jobs.result_analyze', r.measured, { flagged: num(flagged) }) : t('jobs.result_analyze_none', { flagged: num(flagged) }));
   }
   if (job.kind === 'import_folder' && 'added' in r) return tn('images.added', r.added);
+  /* the other processes of the Curation say what they gave too (#4581) */
+  if ((job.kind === 'similarity' || job.kind === 'clustering') && 'groups' in r) return tn('jobs.result_similarity', r.images || 0, { groups: num(r.groups) });
+  if (job.kind === 'mistakenness' && 'suspects' in r) return tn('lc.summary', r.images || 0, { found: num(r.suspects) });
+  if (job.kind === 'uniqueness' && 'images' in r) return tn('jobs.result_uniqueness', r.images);
   if (job.kind === 'annotate_send' && r.session && typeof r.session === 'object') {
     return tn('jobs.result_annotate_send', imagesOf(r.session), { tool: toolName(r.session.tool) });
   }

@@ -291,7 +291,7 @@ def run(
     model: str,
     grouping: dict[str, Any],
     progress: Progress,
-) -> None:
+) -> dict[str, int] | None:
     """Body of the job: embeddings in the training environment, then the map, then FiftyOne.
 
     The outcome is written to ``similarity.json``: ``done`` with the map, ``cancelled``, or ``failed`` with a
@@ -308,11 +308,15 @@ def run(
         grouping: A chosen grouping (see :func:`start`), or ``{}`` for the map's own groups; it is applied
             here and kept in the ``clustering`` entry, as a regrouping of the map would.
         progress: Progress handle of the job (checked for cancellation).
+
+    Returns:
+        The result the Activity shows (#4581): ``{"images", "groups"}``, the images on the map and its
+        clusters; None when the map was canceled while it waited.
     """
     store = similarity.SimilarityStore(project_dir)
     with store.lock:
         if store.read().get("status") != QUEUED:  # canceled while waiting
-            return
+            return None
         store.update(status=RUNNING, started=now(), phase="environment", done=0, total=0, message="")
     tmp: Path | None = None
     try:
@@ -360,6 +364,7 @@ def run(
         store.update(fiftyone_error=_publish(project, manifest, project_dir, result))
         parts.keep_only(project_dir)  # its embeddings are saved with the map; gone before "done" shows
         store.update(status=DONE, finished=now(), phase="")
+        return {"images": len(ids), "groups": len(result["groups"])}
     except Cancelled:
         store.update(status=CANCELLED, finished=now(), phase="")
         raise

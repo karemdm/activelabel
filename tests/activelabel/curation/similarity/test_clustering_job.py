@@ -105,6 +105,8 @@ def test_the_groups_change_and_the_points_stay(setup):
     done = wait_for(finished(state))
     assert done["status"] == "done", done.get("error")
     assert done["noise"] == 0 and done["fiftyone_error"] == "" and done["groups"] == 3
+    job = wait_for(lambda: (j := runner.tool_job(queued["job"])) and j.status == "done" and j)
+    assert job.result == {"images": COUNT, "groups": 3}  # what the Activity says of the regrouping (#4581)
     data = similarity.SimilarityStore(state.store.dir(1)).read()
     assert data["points"]["ids"] == before["ids"] and data["points"]["xy"] == before["xy"]
     assert sorted(set(data["points"]["group"])) == [0, 1, 2]
