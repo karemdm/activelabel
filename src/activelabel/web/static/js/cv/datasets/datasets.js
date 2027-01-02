@@ -76,7 +76,7 @@ function buildPanel(state) {
   state.node = el('section', { class: 'panel', id: 'panel-datasets', 'aria-labelledby': 'h-datasets' });
   state.panel = { node: state.node, mounted: false };
   onLanguage(state.node, () => draw(state));   // the cards join names, numbers and dates in their labels
-  state.listBox = el('div', { class: 'ds-list' }, el('p', { class: 'muted', role: 'status' }, t('common.loading')));
+  state.listBox = el('div', { class: 'ds-list' }, el('p', { class: 'sr-only', role: 'status' }, t('common.loading')));   // read aloud only: the panel shows its skeleton meanwhile (#4571)
   state.loaded = false; // until the list is read the box says so, instead of showing "no version" or nothing
   state.versions = [];
   state.total = 0;

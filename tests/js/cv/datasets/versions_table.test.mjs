@@ -148,4 +148,6 @@ test('versionsTable: while the leaks are checked again in the background the row
   const status = box.querySelector('#ds-v2 .leak-checking');
   assert.equal(status.textContent, en['leaks.checking']);
   assert.equal(status.getAttribute('role'), 'status');
+  assert.equal(status.parentElement.lastElementChild, status, '#4571: last in the column, so it moves no button above it');
+  assert.ok(status.previousElementSibling.classList.contains('ds-export'));
 });

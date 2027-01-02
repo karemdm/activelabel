@@ -578,7 +578,6 @@ export function versionDetail(step, v) {
         warns.length ? el('ul', { class: 'ds-badges ds-warns', 'aria-label': t('ds.warnings') }, ...warns) : null,
         sharedAlert(sharedVideos(v.warnings)),
         leakPanel(v.leaks, step.projectId, true, () => { step.showTab('curation', true); if (step.ctx.panels.curation) step.ctx.panels.curation.showLeaks(v.version); }),   // its groups in the Leaks tile (#4117)
-        v.leaks_checking ? el('p', { class: 'muted ds-help leak-checking', role: 'status' }, t('leaks.checking')) : null,   // checked again in the background (#3124)
         infoBadges.length ? el('ul', { class: 'ds-badges' }, ...infoBadges) : null,
         noTrain ? el('p', { class: 'ds-block', id: `${id}-block` }, icon('warning', 14), noTrain) : null,
         stale ? el('div', { class: 'ds-stale', role: 'status' },
@@ -590,7 +589,9 @@ export function versionDetail(step, v) {
           el('span', { class: 'muted' }, t('ds.see_images')),
           ...items.filter((x) => x.n > 0).map((x) => el('button', { type: 'button', class: 'btn small', 'aria-label': t('ds.see_part', { n: v.version, part: x.label }),
             onclick: () => { step.ctx.panels.images.showDataset(v.version, x.part || null, x.fold != null ? x.fold : null); step.showTab('images', true); } }, x.label))),
-        exportRow(step.page, v))));
+        exportRow(step.page, v),
+        /* checked again in the background (#3124): last, so its line coming and going moves no button above it (#4571) */
+        v.leaks_checking ? el('p', { class: 'muted ds-help leak-checking', role: 'status' }, t('leaks.checking')) : null)));
 }
 /* the newest version leads on to training while the project has no run yet; after that "New version" is the
    primary and every "Train with this version" is outlined (#336) */
