@@ -232,10 +232,28 @@ function tagGroup(filters) {
  * @returns {HTMLElement} The group.
  */
 function group(id, title, inUse, clear, options) {
+  const clearGroup = (/** @type {Event} */ e) => {
+    const panel = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.currentTarget).closest('.gf-panel'));   // the button goes away with the redraw
+    clear();
+    if (panel) focusAfterClear(panel, id);
+  };
   return el('fieldset', { class: 'gf-group', 'aria-labelledby': id },
     el('legend', { class: 'gf-title', id }, el('span', null, title),
-      inUse ? el('button', { type: 'button', class: 'gf-clear', onclick: clear }, t('gal.clear_group')) : null),
+      inUse ? el('button', { type: 'button', class: 'gf-clear', onclick: clearGroup }, t('gal.clear_group')) : null),
     ...options);
+}
+
+/**
+ * After Clear this filter the focus stays in the panel (#4584): on the first control of the group, or on the first one of
+ * the panel when the group went away; so Escape still closes the drawer.
+ * @param {HTMLElement} panel The panel.
+ * @param {string} id The id of the title of the group.
+ */
+function focusAfterClear(panel, id) {
+  const box = panel.querySelector(`fieldset[aria-labelledby="${id}"]`);
+  const controls = 'input:not(:disabled), button:not(:disabled)';
+  const next = /** @type {HTMLElement|null} */ ((box && box.querySelector(controls)) || panel.querySelector(controls));
+  if (next) next.focus();
 }
 
 /**
