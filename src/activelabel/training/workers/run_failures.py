@@ -12,27 +12,10 @@ from typing import Any
 
 import torch
 
-
-class CodedFailure(Exception):
-    """A failure the interface can translate: a readable message plus a ``code`` and its ``params``.
-
-    The code is a key ``error.<code>`` of ActiveLabel's translations; the worker sends it in its ``error``
-    event (see :func:`coded`).
-    """
-
-    code = "training_failed"
-
-    def __init__(self, message: str, code: str = "", **params: Any) -> None:
-        """Keep the message, the code and its parameters.
-
-        Args:
-            message: the readable (English) message.
-            code: the translation code; the class default when empty.
-            **params: values the translated text names (for example ``device``).
-        """
-        super().__init__(message)
-        self.code = code or type(self).code
-        self.params = params
+try:
+    from activelabel.training.workers.coded_failure import CodedFailure
+except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
+    from coded_failure import CodedFailure  # type: ignore[no-redef]
 
 
 class CodedValueError(CodedFailure, ValueError):

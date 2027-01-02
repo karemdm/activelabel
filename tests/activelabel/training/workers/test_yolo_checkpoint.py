@@ -5,7 +5,7 @@ import json
 import pytest
 
 from activelabel.training.workers import yolo_checkpoint
-from activelabel.training.workers.run_failures import CodedFailure
+from activelabel.training.workers.coded_failure import CodedFailure
 
 
 def _epoch(out, epoch, best):
