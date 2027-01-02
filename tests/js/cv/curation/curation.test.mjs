@@ -808,9 +808,11 @@ test('#3973: the map and the tiles share the one grid of the step: a cluster, a 
   const map = { status: 'done', method: 'tsne', groups: [{ group: 0, size: 2, typical: 'a' }], points_count: 3, points_version: 'v1', points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0, 1], [1, 1]], group: [0, 0, -1] } };
   const grid = [];
   const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    const path = url.split('?')[0];
-    if (path === '/api/projects/6/images') grid.push(new URL(url, 'http://localhost').searchParams);
+  globalThis.fetch = async (url, init) => {
+    const path = url.split('?')[0].replace(/\/images\/list$/, '/images');   // #4533: a list of ids goes in the body of a POST
+    const params = new URL(url, 'http://localhost').searchParams;
+    if (url.includes('/images/list?')) params.set('ids', JSON.parse(init.body).ids.join(','));
+    if (path === '/api/projects/6/images') grid.push(params);
     const body = path === '/api/projects/6/images' ? { total: 2, items: [] } : path === '/api/projects/6/curation/similarity' ? map
       : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} }
         : path === '/api/projects/6/curation/selection/summary' ? { size: 2, annotated: 0.5, preannotated: 0, mix: { classes: [{ name: 'a' }], others: { count: 0 } } } : {};
@@ -861,9 +863,11 @@ test('#3975: one selection: the images selected on the map fill the grid and the
   const map = { status: 'done', method: 'tsne', groups: [{ group: 0, size: 2, typical: 'a' }], points_count: 3, points_version: 'v1', points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0, 1], [1, 1]], group: [0, 0, -1] } };
   const grid = [];
   const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    const path = url.split('?')[0];
-    if (path === '/api/projects/6/images') grid.push(new URL(url, 'http://localhost').searchParams);
+  globalThis.fetch = async (url, init) => {
+    const path = url.split('?')[0].replace(/\/images\/list$/, '/images');   // #4533: a list of ids goes in the body of a POST
+    const params = new URL(url, 'http://localhost').searchParams;
+    if (url.includes('/images/list?')) params.set('ids', JSON.parse(init.body).ids.join(','));
+    if (path === '/api/projects/6/images') grid.push(params);
     const body = path === '/api/projects/6/images' ? { total: 2, items: [] } : path === '/api/projects/6/curation/similarity' ? map
       : path === '/api/projects/6/curation' ? { totals: { measured: 3, active: 3 }, issues: { blurry: 2 }, flagged: 2, thresholds: {} }
         : path === '/api/projects/6/curation/selection/summary' ? { size: 2, annotated: 0.5, preannotated: 0, mix: { classes: [{ name: 'a' }], others: { count: 0 } } } : {};

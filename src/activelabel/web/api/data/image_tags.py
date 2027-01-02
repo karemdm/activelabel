@@ -13,7 +13,7 @@ from pydantic import Field
 
 from activelabel.images.saved_filters import rename_tag_in_views
 from activelabel.images.tags import image_tags, rename_tag, tags_of
-from activelabel.web.core.api_common import STATE, Body
+from activelabel.web.core.api_common import ID_LIST_MAX, STATE, Body
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState
 
@@ -24,7 +24,7 @@ TAG_MAX = 50  # characters of a tag, as the scope routes take it
 class TagsOfBody(Body):
     """Body of POST /projects/{id}/images/tags/of."""
 
-    ids: list[str] = Field(max_length=200_000)
+    ids: list[str] = Field(max_length=ID_LIST_MAX)
 
 
 class RenameBody(Body):
@@ -65,13 +65,14 @@ def rename_image_tag(project_id: int, body: RenameBody, state: AppState = STATE)
     Raises:
         ApiError: 400 ``tag_invalid`` for an empty, reserved or comma name.
     """
-    state.project(project_id)
     project_dir = state.store.dir(project_id)
-    try:
-        changed = rename_tag(project_dir, body.tag, body.to)
-    except ValueError:
-        raise ApiError(400, "tag_invalid", "Type a tag without commas (not excluded or exclude).") from None
-    old, new = image_tags([body.tag]), image_tags([body.to])
-    if old and new:  # the saved filters that use the tag follow its new name (#4532)
-        rename_tag_in_views(project_dir, old[0], new[0])
+    with state.existing(project_id):  # a deleted project answers 404, its folder is not made again (#4533)
+        try:
+            changed = rename_tag(project_dir, body.tag, body.to)
+        except ValueError:
+            message = "Type a tag without commas (not excluded or exclude)."
+            raise ApiError(400, "tag_invalid", message) from None
+        old, new = image_tags([body.tag]), image_tags([body.to])
+        if old and new:  # the saved filters that use the tag follow its new name (#4532)
+            rename_tag_in_views(project_dir, old[0], new[0])
     return {"name": body.to.strip(), "images": changed}

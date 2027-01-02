@@ -46,11 +46,13 @@ def tag_scope(project_id: int, body: TagBody, state: AppState = STATE) -> dict[s
     Raises:
         ApiError: 400 ``tag_invalid`` for an empty, reserved or comma tag (plus the errors of the scope).
     """
-    ids = scope_image_ids(state, project_id, body)
-    try:
-        changed = add_tag(state.store.dir(project_id), ids, body.tag)
-    except ValueError:
-        raise ApiError(400, "tag_invalid", "Type a tag without commas (not excluded or exclude).") from None
+    with state.existing(project_id):  # a deleted project answers 404, its folder is not made again (#4533)
+        ids = scope_image_ids(state, project_id, body)
+        try:
+            changed = add_tag(state.store.dir(project_id), ids, body.tag)
+        except ValueError:
+            message = "Type a tag without commas (not excluded or exclude)."
+            raise ApiError(400, "tag_invalid", message) from None
     return {"total": len(ids), "changed": changed}
 
 
@@ -66,8 +68,9 @@ def untag_scope(project_id: int, body: TagBody, state: AppState = STATE) -> dict
     Returns:
         ``{total, changed}``: the images of the scope and how many had the tag and lost it.
     """
-    ids = scope_image_ids(state, project_id, body)
-    return {"total": len(ids), "changed": remove_tag(state.store.dir(project_id), ids, body.tag)}
+    with state.existing(project_id):
+        ids = scope_image_ids(state, project_id, body)
+        return {"total": len(ids), "changed": remove_tag(state.store.dir(project_id), ids, body.tag)}
 
 
 class ExcludeBody(Scope):

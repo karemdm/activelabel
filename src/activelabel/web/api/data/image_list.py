@@ -9,8 +9,9 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from pydantic import Field
 
-from activelabel.web.core.api_common import QUERY_ONLY_KNOWN, STATE
+from activelabel.web.core.api_common import ID_LIST_MAX, QUERY_ONLY_KNOWN, STATE, Body
 from activelabel.web.core.image_listing import ImageQuery, list_page
 from activelabel.web.core.state import AppState
 
@@ -49,4 +50,32 @@ def list_images(project_id: int, query: ImageQuery = QUERY, state: AppState = ST
             ``image_not_on_map`` when ``similar_to`` is not on it, 409 ``text_search_needed`` when the last
             text search is not one of ``text_query`` (plus the errors of the other filters).
     """
+    return list_page(state, project_id, query)
+
+
+class IdList(Body):
+    """Body of POST /projects/{id}/images/list: the images to keep, in their order."""
+
+    ids: list[str] = Field(max_length=ID_LIST_MAX)
+
+
+@router.post("/projects/{project_id}/images/list", dependencies=[QUERY_ONLY_KNOWN])
+def list_images_among(
+    project_id: int, body: IdList, query: ImageQuery = QUERY, state: AppState = STATE
+) -> dict[str, Any]:
+    """The image list of GET /projects/{id}/images among a list of ids too long for an address (#4533).
+
+    The other filters, the order and the page stay in the query string; the ids go in the body (an empty
+    list keeps no image).
+
+    Args:
+        project_id: Id of the project.
+        body: The ids to keep, in this order.
+        query: The other filters, ranking, sort and page (:class:`ImageQuery`; its ``ids`` is left aside).
+        state: The shared state of the application.
+
+    Returns:
+        What :func:`list_images` answers.
+    """
+    query.ids = ",".join(body.ids)
     return list_page(state, project_id, query)

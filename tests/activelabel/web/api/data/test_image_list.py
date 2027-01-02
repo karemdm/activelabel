@@ -363,3 +363,17 @@ def test_an_empty_list_of_ids_gives_no_image(tmp_path):
     assert client.get(url).json()["total"] == 2
     assert client.get(f"{url}?ids=").json() == {"total": 0, "items": []}
     assert client.get(f"{url}?ids=&ids_only=true").json() == {"total": 0, "ids": []}
+
+
+def test_a_list_of_ids_in_the_body_of_a_post_keeps_those_images_in_their_order(tmp_path):
+    """POST /images/list takes the ids in its body, the rest of the filter in the query string (#4533)."""
+    client, state = setup_project(tmp_path)
+    first, second = [r.id for r in state.manifest(1).active()]
+    url = "/api/projects/1/images/list"
+    listed = client.post(url, json={"ids": [second, first, "gone"]}).json()
+    assert listed["total"] == 2 and [i["id"] for i in listed["items"]] == [second, first]
+    assert client.post(f"{url}?ids_only=true", json={"ids": [first]}).json() == {"total": 1, "ids": [first]}
+    assert client.post(url, json={"ids": []}).json() == {"total": 0, "items": []}
+    assert client.post(f"{url}?status=excluded", json={"ids": [first]}).json()["total"] == 0
+    assert client.post(f"{url}?nope=1", json={"ids": [first]}).status_code == 422  # unknown filter, as in GET
+    assert client.post(url, json={}).status_code == 422

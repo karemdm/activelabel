@@ -79,8 +79,8 @@ def save_filter(project_id: int, body: ViewIn, state: AppState = STATE) -> dict[
         CodedError: ``view_name_empty`` or ``view_name_too_long`` (400).
         ConflictError: ``view_name_taken`` (409).
     """
-    state.project(project_id)
-    return add_view(state.store.dir(project_id), body.name, body.filter.model_dump())
+    with state.existing(project_id):  # a deleted project answers 404, its folder is not made again (#4533)
+        return add_view(state.store.dir(project_id), body.name, body.filter.model_dump())
 
 
 @router.patch("/projects/{project_id}/views/{view_id}")
@@ -99,8 +99,8 @@ def rename_filter(project_id: int, view_id: str, body: RenameIn, state: AppState
     Raises:
         NotFoundError: 404 ``view_not_found``; the refusals of a name as in :func:`save_filter`.
     """
-    state.project(project_id)
-    return rename_view(state.store.dir(project_id), view_id, body.name)
+    with state.existing(project_id):
+        return rename_view(state.store.dir(project_id), view_id, body.name)
 
 
 @router.delete("/projects/{project_id}/views/{view_id}")
@@ -118,5 +118,5 @@ def delete_filter(project_id: int, view_id: str, state: AppState = STATE) -> dic
     Raises:
         NotFoundError: 404 ``view_not_found``.
     """
-    state.project(project_id)
-    return remove_view(state.store.dir(project_id), view_id)
+    with state.existing(project_id):
+        return remove_view(state.store.dir(project_id), view_id)

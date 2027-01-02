@@ -15,6 +15,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.images.tags import load_tags, set_tags
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.web.core.api_common import ID_LIST_MAX
 
 
 def setup_project(tmp_path, task="detection"):
@@ -373,3 +374,13 @@ def test_deleting_an_empty_list_deletes_nothing(tmp_path):
     assert emptied.json() == {"deleted": 0}
     assert len(state.manifest(1).active()) == 1
     assert client.post("/api/projects/9/images/delete", json={"ids": [], "confirm": True}).status_code == 404
+
+
+def test_a_list_of_ids_longer_than_one_hundred_thousand_is_taken_up_to_the_shared_limit(tmp_path):
+    """Over 100 000 ids (Select all of a large filter) pass; past ID_LIST_MAX is refused (#4533)."""
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
+    url = "/api/projects/1/images/delete-impact"
+    many = [f"i{k}" for k in range(100_001)]
+    assert client.post(url, json={"ids": many}).status_code == 200
+    assert client.post(url, json={"ids": many + ["x"] * (ID_LIST_MAX - len(many) + 1)}).status_code == 422

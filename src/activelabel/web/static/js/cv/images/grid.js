@@ -3,6 +3,7 @@
  * regression image on its card. */
 import { breakableName, issueName, issueTag } from '../common/names.js';
 import { exclusionReason } from './exclusion_reason.js';
+import { readImages } from './id_lists.js';
 import { api } from '../../shell/api.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { explained, fullName } from '../../shell/explained.js';
@@ -543,7 +544,7 @@ function openingAt(grid) {
     offset: grid.page * grid.size, total: grid.total, size: pageSize, onClose: (shown) => showAt(grid, shown),
     listStatus: q.status || 'active',   // an image excluded in the window leaves this list: the next page starts one earlier (#4531)
     fetchPage: async (offset) => {
-      const data = await api('GET', `/projects/${grid.projectId}/images?${filterParams(q, offset, pageSize)}`);
+      const data = await readImages(grid.projectId, filterParams(q, offset, pageSize), q.ids);
       return { items: data.items || [], total: data.total || 0 };
     },
   };
@@ -705,7 +706,7 @@ async function readFacets(grid) {
   if (!q.facets) return null;
   const mine = grid.token;
   try {
-    const data = await api('GET', `/projects/${grid.projectId}/images?${filterParams(q, 0, 1)}`);
+    const data = await readImages(grid.projectId, filterParams(q, 0, 1), q.ids);
     return mine === grid.token ? data.facets || null : null;
   } catch {
     return null;   // the counts stay as they were; the next page read draws them again
@@ -724,7 +725,7 @@ async function load(grid, reset, page = 0) {
   const q = grid.query();
   const params = filterParams(q, grid.page * grid.size, grid.size);
   try {
-    const data = await api('GET', `/projects/${grid.projectId}/images?${params}`);
+    const data = await readImages(grid.projectId, params, q.ids);   // a list of ids goes in the body (#4533)
     if (mine !== grid.token) return;
     grid.total = data.total || 0;
     grid.facets = data.facets || null;
@@ -773,9 +774,10 @@ async function refresh(grid) {
  */
 async function allIds(grid) {
   const mine = grid.token;
-  const params = filterParams(grid.query(), 0, 1);
+  const q = grid.query();
+  const params = filterParams(q, 0, 1);
   params.set('ids_only', 'true');
-  const data = await api('GET', `/projects/${grid.projectId}/images?${params}`);
+  const data = await readImages(grid.projectId, params, q.ids);
   return mine === grid.token ? (data.ids || []) : null;
 }
 /**
