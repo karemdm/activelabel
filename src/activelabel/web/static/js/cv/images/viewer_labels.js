@@ -112,16 +112,18 @@ export function anchorOf(shape) {
 }
 
 /**
- * One entry per class present: `{name, color, swatch, count, pre}` (pre: how many are pre-annotations), most frequent first.
+ * One entry per class present: `{name, color, swatch, count, pre, whole}` (pre: how many are pre-annotations; whole:
+ * only classes of the whole image, which are not counted on screen), most frequent first.
  * @param {any[]} shapes The shapes of `shapesOf`.
- * @returns {{name: string, colour: string, swatch: string, count: number, pre: number}[]} The entries.
+ * @returns {{name: string, colour: string, swatch: string, count: number, pre: number, whole: boolean}[]} The entries.
  */
 export function legendOf(shapes) {
   const byName = new Map();
   for (const s of shapes) {
-    const entry = byName.get(s.label) || { name: s.label, colour: s.colour, swatch: s.swatch ?? s.colour, count: 0, pre: 0 };
+    const entry = byName.get(s.label) || { name: s.label, colour: s.colour, swatch: s.swatch ?? s.colour, count: 0, pre: 0, whole: true };
     entry.count += 1;
     if (s.pre) entry.pre += 1;
+    if (s.kind !== 'class') entry.whole = false;
     byName.set(s.label, entry);
   }
   return [...byName.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
@@ -187,7 +189,8 @@ export function showClass(host, name, on) {
 }
 
 /**
- * The text list of the annotations (also for a screen reader): a color swatch, the class, how many; a note for the
+ * The text list of the annotations (also for a screen reader): a color swatch, the class, how many objects (not for
+ * the class of the whole image); a note for the
  * pre-annotations (dashed on the image) among them. Given the layer, each class has a checkbox that shows or hides
  * its objects on the image (#864).
  * @param {*[]} shapes The shapes of the image.
@@ -199,7 +202,7 @@ export function legendList(shapes, host = null) {
   return el('ul', { class: 'lb-legend' }, ...entries.map((e, i) => {
     const swatch = el('span', { class: 'lb-swatch', style: `--c:${e.swatch}`, 'aria-hidden': 'true' });
     const name = el('span', { class: 'lb-legend-name' }, e.name);
-    const count = el('span', { class: 'muted' }, `× ${e.count}`);
+    const count = e.whole ? null : el('span', { class: 'muted' }, `× ${e.count}`);   // the class of an image is not counted (#4599)
     const pre = e.pre ? el('span', { class: 'tag tag-pre' }, t('lightbox.annot_pre', { n: e.pre })) : null;
     if (!host) return el('li', null, swatch, name, count, pre);
     const id = `lb-cls-${i}`;

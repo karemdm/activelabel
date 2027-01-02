@@ -178,9 +178,18 @@ dialog > .lightbox-foot { flex: none; display: flex; align-items: flex-end; gap:
 .lightbox-tags .tag-add > label { flex: none; margin: 0; }
 .lightbox-tags .tag-add-row { flex: 1 1 auto; max-width: 22rem; }
 .lightbox-foot-actions { display: flex; gap: var(--space-2); margin-left: auto; flex: none; }
+/* the foot of the image window (#4599): "Flag for review" above the tags, as Continuous Learning's css/flags.css */
+.lightbox-extra { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.lightbox-flag { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.lightbox-flag-state { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; margin: 0; color: var(--warning-text); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.lightbox-flag-state[hidden], .lightbox-flag-add[hidden], .lightbox-flag [hidden] { display: none; }
+.lightbox-flag-add { display: flex; flex: 1; align-items: center; gap: var(--space-2); max-width: 32rem; }
+.lightbox-flag-add > label { flex: none; margin: 0; }
+.lightbox-flag-add .input { flex: 1; min-width: 0; }
 @media (max-width: 767px) {
   dialog > .lightbox-foot { flex-wrap: wrap; }
-  .lightbox-tags { flex-basis: 100%; }
+  .lightbox-extra { flex-basis: 100%; }
+  .lightbox-flag-add { flex-wrap: wrap; }
   .lightbox-tags .tag-add { flex-direction: column; align-items: stretch; }
 }
 /* the saved filters of Images (#3993, as in the Continuous Learning's data-views): a chip of the bar and its panel */

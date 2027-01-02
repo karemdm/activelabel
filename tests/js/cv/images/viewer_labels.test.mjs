@@ -69,6 +69,13 @@ test('#339: the legend counts per class, most frequent first, and counts the pre
   assert.equal(list.querySelectorAll('li').length, 2);
 });
 
+test('#4599: the class of the whole image is listed without a count; a class with objects keeps it', () => {
+  const shapes = shapesOf([{ label: 'cat' }, { label: 'dog', bbox: [0, 0, 0.1, 0.1] }], CLASSES);
+  assert.deepEqual(legendOf(shapes).map((e) => [e.name, e.whole]), [['cat', true], ['dog', false]]);
+  const items = [...legendList(shapes).querySelectorAll('li')].map((li) => li.textContent);
+  assert.deepEqual(items, ['cat', 'dog× 1']);
+});
+
 test('#864: given the layer, each class of the list has a checkbox that hides its objects on the image', () => {
   const shapes = shapesOf([{ label: 'dog', bbox: [0, 0, 0.1, 0.1] }, { label: 'cat', bbox: [0.2, 0, 0.1, 0.1] }, { label: 'cat', bbox: [0.4, 0, 0.1, 0.1] }], CLASSES);
   const host = document.createElement('div');
