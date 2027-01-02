@@ -38,7 +38,7 @@ const USER_TAGS_SHOWN = 3;
 function filterParams(q, offset, limit) {
   const params = new URLSearchParams({ status: q.status || 'active', offset: String(offset), limit: String(limit) });
   if (q.issue) params.set('issue', q.issue);
-  if (q.ids) params.set('ids', q.ids.join(','));
+  if (q.ids != null) params.set('ids', q.ids.join(','));   // an empty list shows no image, not the whole project (#4530)
   if (q.similar) params.set('similar_to', q.similar);  // #613
   if (q.textQuery) params.set('text_query', q.textQuery);  // #624: the images of the last text search, best first
   if (q.textQuery && q.textCount) params.set('text_count', String(q.textCount));

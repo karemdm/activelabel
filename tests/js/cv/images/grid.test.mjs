@@ -861,3 +861,14 @@ test('#4120: the lightbox closed after a tag changed: the grid reads its page ag
     grid.node.remove();
   });
 });
+
+test('#4530: an empty list of ids is sent as an empty list, so the grid shows no image instead of the whole project', async () => {
+  const asked = await withImages(0, async () => {
+    const grid = imageGrid({ projectId: 7, query: () => ({ ids: [] }), selectable: true });
+    await grid.reload();
+    await grid.allIds();
+  });
+  for (const u of asked) assert.equal(new URL(u, 'http://localhost').searchParams.get('ids'), '');
+  const none = await withImages(1, async () => { await imageGrid({ projectId: 7, query: () => ({ ids: null }) }).reload(); });
+  assert.equal(new URL(none[0], 'http://localhost').searchParams.has('ids'), false);
+});

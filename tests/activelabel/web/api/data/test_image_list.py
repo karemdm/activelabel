@@ -354,3 +354,12 @@ def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_n
     assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
     assert client.get(url, params={"offset": 99999999999}).status_code == 422
     assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422
+
+
+def test_an_empty_list_of_ids_gives_no_image(tmp_path):
+    """``ids=`` is an empty list: no image, and Select all finds none (#4530)."""
+    client, _ = setup_project(tmp_path)
+    url = "/api/projects/1/images"
+    assert client.get(url).json()["total"] == 2
+    assert client.get(f"{url}?ids=").json() == {"total": 0, "items": []}
+    assert client.get(f"{url}?ids=&ids_only=true").json() == {"total": 0, "ids": []}

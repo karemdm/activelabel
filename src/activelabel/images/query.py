@@ -50,7 +50,7 @@ def flagged(
     records: list[ImageRecord],
     status: str,
     issue: str,
-    ids: str,
+    ids: str | None,
     reviewed: Mapping[str, list[str]] | None = None,
 ) -> list[ImageRecord]:
     """The images of a status, with an issue flag, or among the given ids (in their order).
@@ -61,7 +61,7 @@ def flagged(
         issue: a flag, several separated by commas (any of them), ``any`` (any problem, see
             :func:`~activelabel.images.curation_record.has_problem`), ``kept`` (the images kept as they
             are, :data:`KEPT`) or empty.
-        ids: comma-separated image ids, or empty.
+        ids: comma-separated image ids, or None for no such filter; an empty text keeps no image (#4530).
         reviewed: the flagged images a person kept (``load_reviewed`` of ``curation_record``):
             their kept problems no longer match ``any`` or a flag (#2939).
 
@@ -78,8 +78,8 @@ def flagged(
     elif issue:  # one flag, or several separated by commas: any of them (the dark-or-bright tile, #865)
         wanted_issues = set(issue.split(","))
         records = [r for r in records if wanted_issues.intersection(curation_record.open_issues(r, left))]
-    if ids:  # in the order given (the worst images of an evaluation, the next images to annotate)
-        given = {image_id: k for k, image_id in enumerate(ids.split(","))}
+    if ids is not None:  # in the order given (the worst images of an evaluation, the next images to annotate)
+        given = {image_id: k for k, image_id in enumerate(ids.split(",")) if image_id}
         records = sorted((r for r in records if r.id in given), key=lambda r: given[r.id])
     return records
 

@@ -362,3 +362,14 @@ def test_keep_one_in_counts_then_excludes_the_other_frames_which_can_be_restored
     assert client.post("/api/projects/1/images/restore", json={"ids": done["ids"]}).json() == {"changed": 6}
     assert client.post(url, json={**body, "every": 1}).status_code == 422
     assert client.post(url, json={**body, "every": 101}).status_code == 422
+
+
+def test_deleting_an_empty_list_deletes_nothing(tmp_path):
+    """An empty list deletes no image (#4530)."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection"})
+    assert upload(client, 1, [make_image(tmp_path / "a.png")]).status_code == 200
+    emptied = client.post("/api/projects/1/images/delete", json={"ids": [], "confirm": True})
+    assert emptied.json() == {"deleted": 0}
+    assert len(state.manifest(1).active()) == 1
+    assert client.post("/api/projects/9/images/delete", json={"ids": [], "confirm": True}).status_code == 404

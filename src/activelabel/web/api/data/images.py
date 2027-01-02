@@ -384,4 +384,7 @@ def delete_images(project_id: int, body: ImageIds, state: AppState = STATE) -> d
     """
     if not body.confirm:
         raise ApiError(400, "confirm_required", "Deleting cannot be undone: confirm it first.")
+    if not body.ids:  # an empty list deletes nothing, never the whole project (#4530)
+        state.manifest(project_id)  # 404 for an unknown project
+        return {"deleted": 0}
     return {"deleted": delete_image_files(state, project_id, body.ids)}

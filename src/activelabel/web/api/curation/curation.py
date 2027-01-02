@@ -722,7 +722,7 @@ def suggested(
     members = _scope(state, project_id, task)
     if issue:
         reviewed = curation_record.load_reviewed(manifest.project_dir)
-        shown = {r.id for r in image_query.flagged(manifest.active(), ACTIVE, issue, "", reviewed)}
+        shown = {r.id for r in image_query.flagged(manifest.active(), ACTIVE, issue, None, reviewed)}
         members = shown if members is None else shown & set(members)
     kinds = curation_summary.suggest_exclusions(manifest, members)
     if count:
