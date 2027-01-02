@@ -15,6 +15,7 @@ from activelabel.curation.checks import quality
 from activelabel.curation.checks.issues import KEEP_REASON_LABELS, flag_issues
 from activelabel.curation.label_check import job as label_job
 from activelabel.curation.uniqueness import scores as uniqueness
+from activelabel.datasets.store import DatasetStore
 from activelabel.images import curation_record, list_index
 from activelabel.images.curation_record import Thresholds, curation_path, load_thresholds, save_thresholds
 from activelabel.images.similarity_index import SimilarityStore
@@ -174,6 +175,17 @@ def test_curation_distributions_of_the_project_and_of_a_part(tmp_path):
         response = client.get("/api/projects/1/curation/distributions", params=params)
         assert response.json()["code"] == code, response.text
     assert client.get("/api/projects/9/curation/distributions").status_code == 404
+
+
+def test_the_part_filter_of_a_deleted_version_still_works_from_its_kept_parts(tmp_path):
+    client, state, ids = setup(tmp_path)
+    assert client.post("/api/projects/1/datasets", json={}).status_code == 200
+    url = "/api/projects/1/curation/distributions"
+    before = client.get(url, params={"dataset": 1, "part": "train"}).json()
+    DatasetStore(state.store.dir(1)).delete(1)
+    after = client.get(url, params={"dataset": 1, "part": "train"})
+    assert after.status_code == 200 and after.json() == before
+    assert client.get(url, params={"dataset": 9}).json()["code"] == "dataset_not_found"
 
 
 def test_reset_curation(tmp_path):
