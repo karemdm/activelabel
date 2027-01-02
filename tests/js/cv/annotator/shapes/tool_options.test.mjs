@@ -14,6 +14,9 @@ function memory() {
   return { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
 }
 
+/** Whether the strip shows nothing: hidden, or (segmentation) kept as an empty row. */
+const empty = (o) => o.element.hidden || o.element.classList.contains('is-empty');
+
 test('#4088: with Polygon the strip offers New shape | Cut a hole (M) and Snap to edges; another tool hides it', () => {
   const picked = [];
   const o = createToolOptions({ pick: (id) => picked.push(id), store: memory() });
@@ -59,11 +62,11 @@ test('#4088: with Brush or Eraser the strip holds the options of the brush; the 
   assert.equal(panel.parentElement, o.element);
   for (const id of ['brush', 'eraser']) {
     o.setTool(id);
-    assert.equal(o.element.hidden, false, id);
+    assert.equal(empty(o), false, id);
     assert.equal(o.element.querySelector('.tool-options-group').hidden, true);
   }
   o.setTool('select');
-  assert.equal(o.element.hidden, true);
+  assert.equal(empty(o), true);
 });
 
 test('#4469: Split and Clean up show with a tool without options of its own, each only when it can act, and Split says its key', () => {
@@ -73,9 +76,9 @@ test('#4469: Split and Clean up show with a tool without options of its own, eac
   const clean = o.element.querySelector('.tool-clean');
   assert.equal(split.getAttribute('aria-keyshortcuts'), 'Shift+J');
   o.setTool('select');
-  assert.equal(o.element.hidden, true, 'nothing to show yet');
+  assert.equal(empty(o), true, 'nothing to show yet');
   o.setPieces({ split: false, clean: true });
-  assert.equal(o.element.hidden, false);
+  assert.equal(empty(o), false);
   assert.deepEqual([split.hidden, clean.hidden], [true, false]);
   o.setPieces({ split: true, clean: true });
   split.click();
@@ -85,13 +88,13 @@ test('#4469: Split and Clean up show with a tool without options of its own, eac
     o.setTool(id);
     assert.deepEqual([split.hidden, clean.hidden], [true, true], `${id}: its own options take the strip, as in Continuous Learning`);
   }
-  assert.equal(o.element.hidden, true, 'Segment by click has no options in the strip');
+  assert.equal(empty(o), true, 'Segment by click has no options in the strip');
   o.setTool('select');
-  assert.deepEqual([split.hidden, clean.hidden, o.element.hidden], [false, false, false]);
+  assert.deepEqual([split.hidden, clean.hidden, empty(o)], [false, false, false]);
   o.setPieces({ split: false, clean: false });
-  assert.equal(o.element.hidden, true, 'a tool without options and nothing to clean: no strip');
+  assert.equal(empty(o), true, 'a tool without options and nothing to clean: no strip');
   o.setTool('polygon');
-  assert.equal(o.element.hidden, false);
+  assert.equal(empty(o), false);
 });
 
 test('#4469: without Split (a semantic project) only Clean up is there; without pieces, nothing', () => {
@@ -128,4 +131,20 @@ test('#4489: a semantic project has no Merge nor Split; without holes there is n
   o.setTool('select');
   o.setPieces({ merge: true, split: true, holes: true, clean: true });
   assert.deepEqual([...o.element.querySelectorAll('.tool-pieces button')].map((b) => b.className), ['btn btn-sm tool-clean']);
+});
+
+test('#4491: in segmentation the strip is a row that stays with every tool, empty when nothing shows, so the image never moves', () => {
+  const panel = document.createElement('div');
+  const o = createToolOptions({ pick: () => {}, brush: { panel }, pieces: { clean: () => {} }, store: memory() });
+  assert.ok(o.element.classList.contains('is-kept'));
+  for (const id of ['polygon', 'brush', 'eraser', 'select', 'sam', 'pan']) {
+    o.setTool(id);
+    assert.equal(o.element.hidden, false, id);
+  }
+  assert.equal(o.element.classList.contains('is-empty'), true, 'Pan with nothing to clean: an empty row');
+  o.setTool('polygon');
+  assert.equal(o.element.classList.contains('is-empty'), false);
+  const boxes = createToolOptions({ pick: () => {}, store: memory() });
+  boxes.setTool('box');
+  assert.deepEqual([boxes.element.hidden, boxes.element.classList.contains('is-kept')], [true, false], 'a project without such options keeps no row');
 });
