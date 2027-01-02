@@ -316,3 +316,16 @@ def test_changes_lists_the_images_behind_the_stale_counts(tmp_path):
     assert store.changes(1) == {"i002": "excluded"}
     with pytest.raises(DatasetNotFound):
         store.changes(9)
+
+
+def test_4534_an_image_excluded_between_the_plan_and_the_save_counts_as_excluded_not_restored(tmp_path):
+    pdir, project = build(tmp_path, balanced(30), tasks=None)
+    made = plan(pdir, project)
+    image_id = made.parts["train"][0]
+    Manifest(pdir).set_status([image_id], "excluded")
+    store = DatasetStore(pdir)
+    store.create(made)
+    assert image_id not in store.read(1)["excluded_at_creation"]
+    assert store.get(1)["stale"]["excluded"] == 1
+    Manifest(pdir).set_status([image_id], "active")
+    assert (store.get(1)["stale"]["excluded"], store.get(1)["stale"]["restored"]) == (0, 0)

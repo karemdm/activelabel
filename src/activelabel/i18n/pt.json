@@ -3722,6 +3722,7 @@
   "error.dataset_not_number": "A versão dos dados deve ser um número.",
   "error.dataset_part_empty": "A parte de {parts} ficaria sem imagens (poucas imagens ou grupos de imagens para estas proporções): não dá para treinar um modelo com esta versão.",
   "error.preview_stopped": "A prévia foi interrompida: outras opções foram pedidas.",
+  "error.dataset_exporting": "Uma exportação desta versão está na fila ou em andamento: espere terminar ou cancele-a primeiro.",
   "error.dataset_in_use": "Os treinamentos {runs} usam esta versão e ainda não terminaram: cancele-os primeiro.",
   "error.dataset_used_by_runs": "Os treinamentos {runs} usaram esta versão e não poderão ser repetidos depois que ela for apagada (os modelos salvos continuam funcionando): confirme para apagá-la mesmo assim.",
   "error.task_used_by_versions": "As versões {versions} da divisão usam imagens desta task ({images} no total): apagá-la as deixaria incompletas. Apague a task junto com essas versões para continuar.",

@@ -144,3 +144,19 @@ def test_the_saved_report_outlives_the_server_and_goes_with_its_version(tmp_path
     assert shown["leaks"]["rechecked"] is True and shown["leaks_checking"] is False  # read, not checked again
     store.delete(1)
     assert not saved_path(store._file(1)).exists()
+
+
+def _deleted_first(store, write, path, data, **kwargs):
+    """Delete version 1, then write: the deletion lands between the check and the write (#4534)."""
+    store.delete(1)
+    write(path, data, **kwargs)
+
+
+def test_4534_a_version_deleted_while_checked_leaves_no_saved_check(tmp_path, monkeypatch):
+    pdir, project = build(tmp_path, balanced(10), tasks=None)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    version = store._file(1)
+    monkeypatch.setattr(leak_recheck, "write_json", partial(_deleted_first, store, leak_recheck.write_json))
+    leak_recheck._check_and_save(pdir, version)
+    assert not saved_path(version).exists()

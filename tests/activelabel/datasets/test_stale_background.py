@@ -1,5 +1,7 @@
 """The ``stale`` counts of a large project, counted in the background, saved beside each version (#3245)."""
 
+from functools import partial
+
 import pytest
 from dataset_cases import balanced, build, plan
 
@@ -106,3 +108,20 @@ def test_a_small_project_is_counted_in_the_request(tmp_path, monkeypatch):
     shown = store.versions()[0]
     assert shown["stale"]["changed_images"] == 1 and shown["stale_checking"] is False
     assert not saved_path(store._file(1)).exists()
+
+
+def _deleted_first(store, write, path, data, **kwargs):
+    """Delete version 1, then write: the deletion lands between the check and the write (#4534)."""
+    store.delete(1)
+    write(path, data, **kwargs)
+
+
+def test_4534_a_version_deleted_while_counted_leaves_no_saved_counts(tmp_path, monkeypatch):
+    pdir, project = build(tmp_path, balanced(10), tasks=None)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    version = store._file(1)
+    write = partial(_deleted_first, store, stale_background.write_json)
+    monkeypatch.setattr(stale_background, "write_json", write)
+    stale_background._count_and_save(pdir, {1: version})
+    assert not saved_path(version).exists()

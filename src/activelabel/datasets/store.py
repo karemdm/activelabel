@@ -362,7 +362,9 @@ class DatasetStore:
                 "leaks": plan.leaks,
                 "inherit": plan.inherit,
                 "fingerprint": plan.fingerprint(),
-                "excluded_at_creation": _excluded_now(self.project_dir),
+                "excluded_at_creation": _excluded_now(self.project_dir)
+                if plan.excluded is None
+                else plan.excluded,
             }
             data[LEFT_OUT] = left_out_now(self.project_dir, data)  # not stale when made (#4494)
             write_json(self._file(number), data, indent=None)  # one label per box: compact (#3274)

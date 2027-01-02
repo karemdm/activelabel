@@ -11,6 +11,7 @@ from training_fakes import wait_for
 
 from activelabel.core.storage import write_json
 from activelabel.datasets.store import DatasetStore
+from activelabel.jobs.jobs import Job
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
@@ -605,3 +606,16 @@ def test_an_offset_above_the_bound_is_refused_with_422_and_the_bound_itself_is_n
     assert client.get(url, params={"offset": OFFSET_MAX + 1}).status_code == 422
     assert client.get(url, params={"offset": 99999999999}).status_code == 422
     assert client.get(url, params={"offset": OFFSET_MAX}).status_code != 422
+
+
+def test_4534_a_version_being_exported_is_not_deleted(tmp_path, monkeypatch):
+    client, state, _ = _setup(tmp_path)
+    assert client.post(BASE, json={"seed": 1}).status_code == 200
+    export = Job("j1", 1, datasets_api.EXPORT_KIND, status="running", params={"number": 1, "format": "yolo"})
+    other = Job("j2", 1, datasets_api.EXPORT_KIND, status="running", params={"number": 2, "format": "yolo"})
+    monkeypatch.setattr(state.jobs, "active", lambda project_id: [export, other])
+    reply = client.request("DELETE", BASE + "/1", json={"confirm": True})
+    assert reply.status_code == 409 and reply.json()["code"] == "dataset_exporting"
+    assert client.get(BASE + "/1").status_code == 200
+    monkeypatch.setattr(state.jobs, "active", lambda project_id: [other])
+    assert client.request("DELETE", BASE + "/1", json={"confirm": True}).status_code == 200
