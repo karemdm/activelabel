@@ -154,7 +154,7 @@ export async function applyKeepOneIn(view, done) {
   const every = view.counted;   // the N of the count the person saw, not what the field says now
   if (every === null) return false;
   return excludeWithUndo({
-    projectId: view.projectId, done,
+    projectId: view.projectId, done, text: 'images.excluded_n',   // View excluded of the gallery restores them (#4597)
     send: () => api('POST', `/projects/${view.projectId}/images/keep-one-in`, { json: { ids: view.ids, every, apply: true } }),
   });
 }

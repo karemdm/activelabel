@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 globalThis.history = window.history; globalThis.location = window.location;
-const { galleryFromSearch, galleryToUrl, splitKey, splitOf, withGallery } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_address.js');
+const { galleryFromSearch, galleryToUrl, splitKey, splitOf, withGallery, withoutGallery } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_address.js');
 const { noFilters } = await import('../../../../src/activelabel/web/static/js/cv/images/gallery_filters.js');
 
 const state = (over = {}, sort = '', page = 0, split = null) => ({ filters: { ...noFilters(), ...over }, sort, page, split });
@@ -66,4 +66,11 @@ test('#4394: the part of a dataset version goes into the address and comes back,
   assert.deepEqual(['3:val', '3:test'].map((k) => splitOf(k).part), ['val', 'test']);
   assert.deepEqual(splitOf(splitKey({ n: 3, part: 'none', fold: null })), { n: 3, part: 'none', fold: null }, '#4600: outside the version');
   for (const bad of ['', 'train', '3:', '3:other', 'x:train', '3:fold0', null]) assert.equal(splitOf(bad), null, String(bad));
+});
+
+test('#4597: a step opened from the gallery keeps nothing of it in the address, only what is not the gallery\'s', () => {
+  const search = '?lang=en&page=2&class=cat&tag=a&scope=cluster%3A3&split=1%3Atrain&sort=name&view=v001&task=2&job=3&ids=a%2Cb&text=dog&image=a';
+  assert.equal(withoutGallery(search), '?lang=en');
+  assert.equal(withoutGallery('?page=2'), '');
+  assert.equal(withoutGallery(''), '');
 });

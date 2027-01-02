@@ -3096,6 +3096,8 @@
   "gal.suggestions_n_other": "{n} suggestions",
   "gal.empty": "No image matches these filters.",
   "images.view_excluded": "View excluded",
+  "images.excluded_n_one": "{n} image excluded. You can restore it from View excluded.",
+  "images.excluded_n_other": "{n} images excluded. You can restore them from View excluded.",
   "images.none_active": "No active image.",
   "images.tab_tasks": "Tasks and jobs",
   "integrity.title": "Integrity check",

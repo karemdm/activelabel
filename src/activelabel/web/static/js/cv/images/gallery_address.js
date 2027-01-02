@@ -75,6 +75,23 @@ export function withGallery(search, state) {
   return text ? `?${text}` : '';
 }
 
+/** What only the gallery reads from the address besides its filters: the task and job, the list of images of a link or a
+ *  search and its text (task_filter.js), the saved filter (saved_filters.js) and the image open in the window. */
+const GALLERY_ONLY = ['task', 'job', 'ids', 'text', 'view', 'image'];
+
+/**
+ * The query string without what only the gallery reads, for a step opened from it: View excluded opens Curation
+ * without the page, the filters or the saved filter of the gallery (#4597).
+ * @param {string} search The query string now (`location.search`).
+ * @returns {string} The query string: empty, or starting with `?`.
+ */
+export function withoutGallery(search) {
+  const params = new URLSearchParams(search);
+  [...KEYS, ...GALLERY_ONLY].forEach((key) => params.delete(key));
+  const text = params.toString();
+  return text ? `?${text}` : '';
+}
+
 /**
  * The state of the gallery an address asks for.
  * @param {string} search The query string (`location.search`).

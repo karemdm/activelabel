@@ -601,7 +601,7 @@ test('#1049: with every image excluded the gallery says so and the button opens 
   const { page } = makePage(true);
   page.ctx.project.counts = { active: 0, excluded: 3 };
   const opened = [];
-  page.showTab = (step, scroll) => opened.push([step, scroll]);
+  page.showTab = (step, scroll, fromAddress) => opened.push([step, scroll, fromAddress]);
   page.ctx.panels.curation = { showExcluded: () => opened.push(['excluded']) };
   page.tabsView = (id, title, tabs) => {   // draws the nodes of every tab, which the stand-in above leaves out
     const tabsNode = document.createElement('div');
@@ -624,7 +624,7 @@ test('#1049: with every image excluded the gallery says so and the button opens 
     assert.match(panel.node.textContent, /No active image\./);   // the empty line of the grid
     assert.doesNotMatch(panel.node.textContent, /No images yet\./);
     note.querySelector('#gallery-view-excluded').click();
-    assert.deepEqual(opened, [['curation', true], ['excluded']]);
+    assert.deepEqual(opened, [['curation', true, true], ['excluded']]);
     page.ctx.project.counts = { active: 2, excluded: 1 };   // some active again: a counter with the same button (#1628)
     panel.refresh();
     await settle();
@@ -633,8 +633,13 @@ test('#1049: with every image excluded the gallery says so and the button opens 
     assert.equal(some.hidden, false);
     assert.equal(some.textContent, 'View excluded (1)');
     assert.ok(some.closest('.gf-tools'), 'the button takes a place of the bar that already exists');
+    window.history.replaceState(null, '', '?lang=en&page=2&class=cat&view=v001&task=2#images/gallery');
+    const before = window.history.length;
     some.click();
-    assert.deepEqual(opened.slice(2), [['curation', true], ['excluded']]);
+    assert.deepEqual(opened.slice(2), [['curation', true, true], ['excluded']]);
+    assert.equal(window.location.search, '?lang=en', '#4597: nothing of the gallery goes to Curation');
+    window.history.replaceState(null, '', `${window.location.pathname}#`);
+    assert.equal(window.history.length, before + 1, 'an entry of its own: Back returns to the gallery as it was');
     page.ctx.project.counts = { active: 3, excluded: 0 };   // nothing excluded: no note
     panel.refresh();
     await settle();
@@ -710,7 +715,7 @@ test('#853: selecting images shows the bar; Select all asks for the ids of the f
 });
 
 test('#853, #1397, #1735: Exclude on the selection asks, posts the ids with the reason, tells the page and the open Curation step, and reads the gallery again', async () => {
-  setMessages({ 'cur.exclude': 'Exclude', 'cur.excluded_here_n_other': '{n} excluded', 'cur.excluded_here_n_one': '{n} excluded' }, 'en');
+  setMessages({ 'cur.exclude': 'Exclude', 'images.excluded_n_other': '{n} excluded, see View excluded', 'images.excluded_n_one': '{n} excluded' }, 'en');
   let refreshed = 0;
   const { panel, page, seen, done } = await openStep({ items: PHOTOS, answer: (method, url) => (method === 'POST' && url.endsWith('/images/exclude') ? { changed: 2, ids: ['a', 'c'] } : null) });
   page.refreshCounts = async () => { refreshed += 1; };
@@ -731,7 +736,7 @@ test('#853, #1397, #1735: Exclude on the selection asks, posts the ids with the 
     await settle();
     const post = seen.find(([method, url]) => method === 'POST' && url.endsWith('/images/exclude'));
     assert.deepEqual(post[2], { ids: ['a', 'c'], reason: 'manual' });
-    assert.match(document.getElementById('toasts').textContent, /2 excluded/);
+    assert.match(document.getElementById('toasts').textContent, /2 excluded, see View excluded/, '#4597: the toast points to the button of the gallery');
     assert.deepEqual(steps, ['curation']);
     assert.ok(seen.filter(([, url]) => /\/images\?/.test(url)).length >= 2, 'the gallery was read again');
   } finally { done(); document.getElementById('toasts')?.remove(); }

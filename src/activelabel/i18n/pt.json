@@ -3096,6 +3096,8 @@
   "gal.suggestions_n_other": "{n} sugestões",
   "gal.empty": "Nenhuma imagem com estes filtros.",
   "images.view_excluded": "Ver ignoradas",
+  "images.excluded_n_one": "{n} imagem ignorada. Você pode restaurá-la em Ver ignoradas.",
+  "images.excluded_n_other": "{n} imagens ignoradas. Você pode restaurá-las em Ver ignoradas.",
   "images.none_active": "Nenhuma imagem ativa.",
   "images.tab_tasks": "Tasks e jobs",
   "integrity.title": "Verificação de integridade",
