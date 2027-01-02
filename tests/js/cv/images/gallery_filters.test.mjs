@@ -333,3 +333,19 @@ test('#3133: with a class picked, the size group says it counts the objects of t
   assert.equal(note.nextElementSibling.querySelector('#gf-size-tiny') !== null, true);   // above the first size
   side.panel.remove(); side.bar.remove();
 });
+
+test('#4584: after Clear this filter the focus stays in the group, and Escape still closes the drawer', () => {
+  const filters = galleryFilters({ project: () => projectOf('detection'), classes: () => ['cat', 'dog'], onChange: () => {} });
+  document.body.append(filters.bar, filters.panel);
+  filters.bar.querySelector('#gallery-filters-toggle').click();
+  filters.restore({ ...noFilters(), annotated: ['yes'] });
+  const clear = filters.panel.querySelector('fieldset[aria-labelledby="gf-h-status"] .gf-clear');
+  clear.focus();
+  clear.click();
+  assert.equal(document.activeElement.id, 'gf-annotated-yes');
+  assert.ok(filters.panel.classList.contains('is-open'));
+  document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.ok(!filters.panel.classList.contains('is-open'));
+  filters.bar.remove();
+  filters.panel.remove();
+});
