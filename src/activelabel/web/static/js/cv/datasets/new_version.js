@@ -8,7 +8,7 @@ import { drawMode, drawRatios, field, int, kOff, limitK, linkShares, numInput, o
 import { GROUP_MODES, MAX_GROUP_CSV, MAX_K, wholeNumber, realSumText } from './split_math.js';
 import { MAX_SEED, MAX_VERSION_NOTE } from '../common/limits.js';
 import { api } from '../../shell/api.js';
-import { openModal, returnFocus, dialogCancelButton } from '../../shell/dialogs.js';
+import { fieldsChanged, openModal, returnFocus, dialogCancelButton } from '../../shell/dialogs.js';
 import { onLanguage } from '../../shell/language.js';
 import { el, fill, icon } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
@@ -372,7 +372,9 @@ function buildDialog(state) {
   syncGroup(state);
   document.body.appendChild(state.dlg);
   onLanguage(state.dlg, () => { if (state.answer) renderPreview(state, state.answer); });
-  openModal(state.dlg, { dirty: true });   // Esc, X, Cancel or Back with a changed choice ask first (#2350)
+  /* Esc, X, Cancel or Back with a changed choice ask first (#2350); only the choices count, not the "create anyway" switch
+     the preview adds when a part is empty (#4499) */
+  openModal(state.dlg, { dirty: fieldsChanged(/** @type {HTMLElement} */ (state.form.querySelector('.ds-opts'))) });
   changed(state);
   const first = state.dlg.querySelector('input');
   if (first) first.focus();

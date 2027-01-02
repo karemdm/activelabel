@@ -11,6 +11,7 @@ import { num, scoreNum, t, tn } from '../../shell/i18n.js';
 import { classPicker } from '../../shell/class_picker.js';
 import { classColour } from '../common/class_colors.js';
 import { createPanelTabs } from './panel_tabs.js';
+import { trackMark } from './box_tracks.js';
 import { ACCEPTED_BATCH } from './review_batch.js';
 import { isAbove } from './review_queue.js';
 import { cutoffText, parseCutoff, stepBelow } from './score_cutoff.js';
@@ -361,7 +362,7 @@ export function predictionsPanel(o) {
         const named = { label: lb.label, score: levelText(lb.score), n: num(i + 1), total: num(labels.length) };   // what a screen reader says about the button
         return el('li', { 'data-place': String(i), class: `review-row${i === selected ? ' is-selected' : ''}${low ? ' is-low' : ''}${waiting ? '' : ' is-accepted'}` },
           el('button', { type: 'button', class: 'review-row-main', 'aria-pressed': String(i === selected), onclick: () => o.onSelect(i === selected ? null : i) },
-            el('span', { class: 'picker-chip', style: `--c: ${color}`, 'aria-hidden': 'true' }), el('span', { class: 'review-row-name' }, lb.label),
+            el('span', { class: 'picker-chip', style: `--c: ${color}`, 'aria-hidden': 'true' }), el('span', { class: 'review-row-name' }, lb.label, trackMark(lb) ? el('span', { class: 'review-row-track muted' }, ` · ${trackMark(lb)}`) : null),   // the track, as the name on the image says it (#4499)
             waiting ? levelChip(lb.score) : el('span', { class: 'review-row-score' }, t(lb.source === ACCEPTED_BATCH ? 'review.batch_tag' : 'review.accepted')),
             waiting && lb.model && !shared ? originLine(originText(origins, lb.model)) : null),
           waiting ? el('span', { class: 'review-row-act' },

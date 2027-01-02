@@ -250,7 +250,8 @@ export function drawTasks(step) {
   step.tasksToolbar.hidden = step.taskCount < 2 && !step.taskQuery.q && !step.taskQuery.progress;   // one task needs no search
   if (!any) {
     fill(step.tasksBody, dropZone({ iconName: 'images', title: t('tasks.none'), className: 'empty-tasks' },
-      dropEntries((entries) => step.openNewTask(entries)), newTaskButton(step)));
+      dropEntries((entries) => step.openNewTask(entries)), newTaskButton(step),
+      el('button', { type: 'button', class: 'btn', id: 'tasks-import-video', onclick: () => step.openNewTask(undefined, 'tasks.new_title', 'video') }, icon('video', 16), t('tasks.import_video'))));   // as the empty Data screen of Continuous Learning (#4499)
   } else if (!step.tasks.length) {
     fill(step.tasksBody, el('div', { class: 'empty-state tasks-no-match' }, el('p', null, t('tasks.no_match')),
       el('button', { type: 'button', class: 'btn', id: 'tasks-clear-search', onclick: () => clearQuery(step) }, t('tasks.clear_search'))));

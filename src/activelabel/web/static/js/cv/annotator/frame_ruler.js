@@ -80,7 +80,7 @@ export function neighbour(frames, currentId, step) {
 }
 
 /**
- * The text of the ruler: "Frame 250 · 00:10 · 3 of 40 in the list".
+ * The text of the ruler, as videoFrameText of Continuous Learning writes it: "frame 250 · 0:10 · 3 of 40 in the list".
  * @param {FrameItem} item The frame on screen.
  * @param {Frame[]} frames The frames of its video in the list.
  * @returns {string} The text.
@@ -88,7 +88,19 @@ export function neighbour(frames, currentId, step) {
 export function rulerText(item, frames) {
   const at = frames.findIndex((frame) => frame.id === item.id);
   const place = at === -1 ? '' : t('annotator.frame_place', { index: num(at + 1), total: num(frames.length) });
-  return [t('video.frame_alt', { n: num(item.frame ?? 0) }), fmtClock(item.time ?? 0), place].filter(Boolean).join(' · ');
+  return [t('video.as_frame', { n: num(item.frame ?? 0) }), fmtClock(item.time ?? 0), place].filter(Boolean).join(' · ');
+}
+
+/**
+ * The longest text of the ruler for the frames of a video: the last frame, at the latest time, last in the list. The
+ * ruler keeps the room of this text, so the strip does not move when the number of digits changes (#4499).
+ * @param {Frame[]} frames The frames of the video in the list, in order.
+ * @returns {string} The text, or "" without frames.
+ */
+export function widestText(frames) {
+  const last = frames[frames.length - 1];
+  if (!last) return '';
+  return rulerText({ id: last.id, frame: last.frame, time: Math.max(...frames.map((frame) => frame.time)) }, frames);
 }
 
 /**
@@ -108,9 +120,11 @@ export function rulerText(item, frames) {
  */
 export function createFrameRuler(o) {
   const s = { ...o, frames: /** @type {Frame[]} */ ([]), currentId: /** @type {string|null} */ (null), markedId: /** @type {string|null} */ (null), keyed: /** @type {Set<number>} */ (new Set()) };
-  const text = el('p', { class: 'frame-ruler-text' });
+  const text = el('span', { class: 'frame-ruler-now' });
+  const widest = el('span', { class: 'frame-ruler-widest', 'aria-hidden': 'true' });   // holds the room of the longest text (#4499)
+  const line = el('p', { class: 'frame-ruler-text' }, text, widest);
   const track = el('div', { class: 'frame-ruler-track', title: t('annotator.frames_track'), 'aria-hidden': 'true' });
-  const element = el('div', { class: 'frame-ruler', hidden: true }, text, track);
+  const element = el('div', { class: 'frame-ruler', hidden: true }, line, track);
   track.addEventListener('click', (event) => {
     const cell = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (event.target).closest?.('.frame-ruler-cell'));
     const frame = cell ? s.frames[Number(cell.dataset.from)] : null;
@@ -123,6 +137,7 @@ export function createFrameRuler(o) {
     s.frames = item?.video ? framesOf(s.list(), item.video, s.labelled) : [];
     if (!item?.video) return;
     text.textContent = rulerText(item, s.frames);
+    widest.textContent = widestText(s.frames);
     track.title = s.keyed.size ? `${t('annotator.frames_track')} · ${t('tracks.ruler_keys')}` : t('annotator.frames_track');
     fill(track, ...frameCells(s.frames, s.currentId, CELLS_MAX, s.markedId, s.keyed).map((cell) => el('span', {
       class: 'frame-ruler-cell', 'data-from': String(cell.from), 'data-state': cell.state, 'data-current': cell.current ? 'true' : null, 'data-marked': cell.marked ? 'true' : null, 'data-key': cell.key ? 'true' : null,

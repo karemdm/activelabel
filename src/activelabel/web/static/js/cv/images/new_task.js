@@ -44,6 +44,7 @@ import { can } from '../../shell/capabilities.js';
  * @property {HTMLElement} nameError The message of a bad name.
  * @property {HTMLInputElement} jobSizeInput The images per job.
  * @property {HTMLElement} jobSizeError The message of a bad job size.
+ * @property {HTMLElement} jobSizeHint What a task and a job are, for the tab shown.
  * @property {HTMLElement} stagedBox The files chosen.
  * @property {HTMLButtonElement} createBtn Create task.
  * @property {HTMLElement} imagesBox The Images tab.
@@ -101,7 +102,7 @@ const NAME_ERRORS = new Set(['task_name_empty', 'task_name_taken', 'task_name_to
  * @param {object} hooks What the page redraws after a task was made, and after the folder names were taken as classes.
  * @param {() => Promise<void>} hooks.onTasksChanged Redraws the page after a task was made.
  * @param {() => Promise<void>} hooks.onClassesApplied Redraws the page after the folder names were taken as classes.
- * @returns {{nodes: HTMLElement[], open: function(Array<{file: File, name: string}>=): void, setNamePlaceholder: function(string): void}}
+ * @returns {{nodes: HTMLElement[], open: function(Array<{file: File, name: string}>=, string=, ('images'|'video'|null)=): void, setNamePlaceholder: function(string): void}}
  *   The nodes to put in the page, how to open the dialog (with files already chosen, or without) and how to set
  *   the hint of the name field.
  */
@@ -118,7 +119,7 @@ export function newTaskDialog(page, { onTasksChanged, onClassesApplied }) {
   guardClose(dialog);
   return {
     nodes: [dialog.newDlg, dialog.fileInput, dialog.folderInput],
-    open: (entries, title = 'tasks.new_title') => openNewTask(dialog, entries, title),
+    open: (entries, title = 'tasks.new_title', mode = null) => openNewTask(dialog, entries, title, mode),
     setNamePlaceholder: (text) => { dialog.defaultName = text; showNamePlaceholder(dialog); },
   };
 }
@@ -174,7 +175,7 @@ function buildForm(dialog) {
     el('div', { class: 'field' }, el('label', { for: 'task-name' }, t('tasks.name')), dialog.nameInput, dialog.nameLimit, dialog.nameError),
     el('div', { class: 'field' },
       el('label', { for: 'task-job-size' }, t('tasks.job_size')), dialog.jobSizeInput,
-      el('p', { class: 'hint', id: 'task-job-size-hint' }, t('tasks.job_size_hint')), dialog.jobSizeError));
+      dialog.jobSizeHint = el('p', { class: 'hint', id: 'task-job-size-hint' }, t('tasks.job_size_hint')), dialog.jobSizeError));
   dialog.formBox = el('div', { class: 'nt-form' }, dialog.modeTabs, dialog.fieldsBox, dialog.imagesBox, dialog.videoBox, dialog.folderBox);
   dialog.mode = 'images';
 }
@@ -446,6 +447,7 @@ function setMode(dialog, m) {
   dialog.imagesBox.hidden = m !== 'images';
   dialog.videoBox.hidden = m !== 'video';
   dialog.folderBox.hidden = m !== 'folder';
+  dialog.jobSizeHint.textContent = t(m === 'video' ? 'tasks.job_size_hint_video' : 'tasks.job_size_hint');   // a video task is frames, not images sent (#4499)
   if (m === 'video') loadSavedVideos(dialog);
   syncCreate(dialog);
 }
@@ -516,13 +518,16 @@ function showTitle(dialog) {
  * @param {NewTaskDialog} dialog
  * @param {Array<{file: File, name: string}>|undefined} entries The files already chosen.
  * @param {string} title The key of the title, named as the button that opened it.
+ * @param {'images'|'video'|null} [mode] The tab to open on (`video` for "Import a video", #4499), or null for the
+ *   one shown last (Images when files come with it).
  */
-function openNewTask(dialog, entries, title) {
+function openNewTask(dialog, entries, title, mode = null) {
   dialog.titleKey = title;   // named as the button that opened it: "Add images" or "New task" (#1686)
   showTitle(dialog);
   if (!dialog.uploading && !(dialog.vid.jobId && dialog.poller.running)) {
     resetVideo(dialog);
-    if (entries && entries.length) setMode(dialog, 'images');
+    const tab = mode || (entries && entries.length ? 'images' : null);
+    if (tab) setMode(dialog, tab);
     fill(dialog.reportBox);
     fill(dialog.classBox);
     const files = entries ? usable(entries) : [];

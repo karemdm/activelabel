@@ -229,7 +229,7 @@ test('the lightbox says the time and the frame of an image that comes from a vid
   const frames = [{ id: 'f0', name: 'v/frame_000075.jpg', issues: [], video: 'abc', frame: 75, time: 125 }, ...images(1)];
   openLightbox(3, frames, 0);
   const box = document.querySelector('dialog.lightbox');
-  assert.equal(box.querySelector('.lb-time').textContent, ' · 02:05 · Frame 75');
+  assert.equal(box.querySelector('.lb-time').textContent, ' · 2:05 · Frame 75');
   box.close();
   openLightbox(3, frames, 1);
   assert.equal(box.querySelector('.lb-time'), null);

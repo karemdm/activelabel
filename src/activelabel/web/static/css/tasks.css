@@ -93,6 +93,7 @@ table.dt tr.dt-sub td:first-child { max-width: 28rem; }
 .empty-tasks .drop-title { font-weight: 600; margin: 0 0 var(--space-2); }
 
 /* new task dialog */
+dialog.new-task-dialog { margin-block: 4vh auto; }   /* its top stays put when the tabs change its height (the videos already sent, #4499) */
 .new-task-dialog { max-width: min(680px, calc(100vw - 1.5rem)); }
 .dlg-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
 .dlg-head h2 { margin: 0; }

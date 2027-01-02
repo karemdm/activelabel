@@ -9,14 +9,15 @@
 const pad2 = (n) => String(n).padStart(2, '0');
 
 /**
- * A number of seconds as a clock: "02:05", or "1:02:05" from one hour on.
+ * A number of seconds as a clock, as formatClock of Continuous Learning writes it: "2:05", or "1:02:05" from one hour
+ * on; the seconds started count as the clock of a video player does (59.6 s is "0:59").
  * @param {number|string} sec The seconds (anything that is not a number counts as 0).
  * @returns {string} The clock text.
  */
 export const fmtClock = (sec) => {
-  const s = Math.max(0, Math.round(Number(sec) || 0));
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
   const h = Math.floor(s / 3600);
-  return h ? `${h}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}` : `${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`;
+  return h ? `${h}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}` : `${Math.floor(s / 60)}:${pad2(s % 60)}`;
 };
 
 /**
