@@ -344,7 +344,7 @@ function render(s) {
   s.ui.smoothName.textContent = t('shapes.brush_smooth');
   s.ui.smoothLabel.title = t('shapes.brush_smooth_hint');
   s.ui.holes.textContent = t('shapes.holes_fill');
-  s.ui.holes.title = t('shapes.key_holes');
+  s.ui.holes.title = t('shapes.holes_named');
 }
 
 /**

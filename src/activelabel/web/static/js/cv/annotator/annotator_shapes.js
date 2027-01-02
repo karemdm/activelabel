@@ -32,7 +32,6 @@ export function drawShapes(a) {
   if (!a.list) return;
   const item = a.items[a.at];
   a.float?.setSelection(a.shapes.selected() !== null && a.shapes.editable());
-  a.float?.setMerge((a.shapes.selection?.().length ?? 0) > 1 && a.shapes.editable());
   if (a.pieces) a.options?.setPieces(piecesShown(a));
   const rows = shapeRows(a.project.task, a.shapes.labels(), item?.width ? item : null);
   a.hide.sync(`${item?.id ?? ''}|${a.shapes.labels().length}`, rows);   // another image or a shape added or removed: every shape shown again
@@ -116,17 +115,23 @@ export async function mergeNow(a) {
 }
 
 /**
- * Which of Split and Clean up the strip over the image shows (#4469): Split while one polygon in several pieces is
- * selected, Clean up while the image has a polygon.
+ * Which actions on the polygons the strip over the image shows (#4469, #4489): Merge while two polygons or more are
+ * selected, Split while one polygon in several pieces is selected, Fill holes while the one selected has a hole, Clean
+ * up while the image has a polygon.
  * @param {any} a The state of the screen.
- * @returns {{split: boolean, clean: boolean}} Whether each shows.
+ * @returns {{merge: boolean, split: boolean, holes: boolean, clean: boolean}} Whether each shows.
  */
 export function piecesShown(a) {
-  if (!a.shapes.editable()) return { split: false, clean: false };
+  if (!a.shapes.editable()) return { merge: false, split: false, holes: false, clean: false };
   const labels = a.shapes.labels();
   const selection = a.shapes.selection?.() ?? [];
-  const split = Boolean(a.pieces?.split) && selection.length === 1 && canSplit(labels[selection[0]]);
-  return { split, clean: cleanTargets(labels, []).places.length > 0 };
+  const one = selection.length === 1 ? labels[selection[0]] : null;
+  return {
+    merge: Boolean(a.pieces?.merge) && selection.length > 1,
+    split: Boolean(a.pieces?.split) && Boolean(one) && canSplit(one),
+    holes: Boolean(a.pieces?.holes) && (one?.holes?.length ?? 0) > 0,
+    clean: cleanTargets(labels, []).places.length > 0,
+  };
 }
 
 /**

@@ -104,3 +104,28 @@ test('#4469: without Split (a semantic project) only Clean up is there; without 
   assert.equal(none.element.querySelector('.tool-pieces'), null);
   assert.equal(none.element.hidden, true);
 });
+
+test('#4489: Merge, Split, Fill holes and Clean up sit side by side in the strip, each only when it can act, with their keys', () => {
+  const pressed = [];
+  const o = createToolOptions({ pick: () => {}, pieces: { merge: () => pressed.push('merge'), split: () => pressed.push('split'), holes: () => pressed.push('holes'), clean: () => pressed.push('clean') }, store: memory() });
+  const buttons = [...o.element.querySelectorAll('.tool-pieces button')];
+  assert.deepEqual(buttons.map((b) => b.className), ['btn btn-sm tool-merge', 'btn btn-sm tool-split', 'btn btn-sm tool-holes', 'btn btn-sm tool-clean'], 'the order of Continuous Learning, then Fill holes before the dialog');
+  assert.deepEqual(buttons.map((b) => b.getAttribute('aria-keyshortcuts')), ['J', 'Shift+J', 'Shift+F', null]);
+  assert.equal(buttons[0].querySelector('kbd').textContent, 'J', 'Merge shows its key beside its name, as Cut a hole shows M');
+  o.setTool('select');
+  o.setPieces({ merge: true, split: false, holes: false, clean: true });
+  assert.deepEqual(buttons.map((b) => b.hidden), [false, true, true, false]);
+  o.setPieces({ merge: false, split: true, holes: true, clean: true });
+  assert.deepEqual(buttons.map((b) => b.hidden), [true, false, false, false], 'Fill holes has a button with Select too');
+  for (const b of buttons) if (!b.hidden) b.click();
+  assert.deepEqual(pressed, ['split', 'holes', 'clean']);
+  o.setTool('brush');
+  assert.ok(buttons.every((b) => b.hidden), 'the brush has its own Fill holes');
+});
+
+test('#4489: a semantic project has no Merge nor Split; without holes there is no Fill holes button', () => {
+  const o = createToolOptions({ pick: () => {}, pieces: { clean: () => {} }, store: memory() });
+  o.setTool('select');
+  o.setPieces({ merge: true, split: true, holes: true, clean: true });
+  assert.deepEqual([...o.element.querySelectorAll('.tool-pieces button')].map((b) => b.className), ['btn btn-sm tool-clean']);
+});

@@ -529,18 +529,11 @@ test('#2966: a classification conflict names the classes of both sides, since tw
   assert.equal(await asked, 'saved');
 });
 
-test('#3337: with merge the bar has a Merge button, off until two polygons are selected; without it there is none', () => {
-  const merged = [];
-  const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, edit: { duplicate: () => {}, remove: () => {}, whole: 'polygon', merge: () => merged.push(1) } });
-  const button = bar.element.querySelector('.annot-merge');
-  assert.equal(button.getAttribute('aria-disabled'), 'true');
-  assert.equal(button.getAttribute('aria-keyshortcuts'), 'J');
-  bar.setMerge(true);
-  button.click();
-  assert.deepEqual(merged, [1]);
-  const plain = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, edit: { duplicate: () => {}, remove: () => {} } });
-  assert.equal(plain.element.querySelector('.annot-merge'), null);
-  plain.setMerge(true);
+test('#4489: the bar under the image has no Merge: it sits with Split and Clean up in the strip over the image', () => {
+  const bar = v.floatBar({ go: () => {}, zoom: () => {}, fit: () => {}, undo: () => {}, redo: () => {}, edit: { duplicate: () => {}, remove: () => {}, whole: 'polygon' } });
+  assert.equal(bar.element.querySelector('.annot-merge'), null);
+  assert.equal('setMerge' in bar, false);
+  assert.equal(bar.element.querySelectorAll('.annot-float-edit button').length, 4, 'undo, redo, copy and delete');
 });
 
 test('#4082: the bar groups go, view and edit as in Continuous Learning, and the Fill button shows the step and steps it', () => {
