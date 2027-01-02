@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { durationText, fromEvent, fromQueue, jobRow, patchRow, stateBadge } = await import('../../../src/activelabel/web/static/js/pages/activity_rows.js');
+const { durationText, fromEvent, fromQueue, jobRow, otherEntries, patchRow, stateBadge } = await import('../../../src/activelabel/web/static/js/pages/activity_rows.js');
 
 setMessages({
   'job.kind.training': 'Training', 'activity.type_map': 'Map', 'activity.status_failed': 'Failed', 'activity.status_done': 'Done',
@@ -133,4 +133,26 @@ test('#4067: a running line says "Running · 25%" in its status, has its bar und
   patchRow(row, { ...running, status: 'done', duration: 10 }, none);
   assert.equal(row.querySelector('.act-bar').children.length, 0, 'the bar goes once it ended');
   assert.equal(row.querySelector('.act-left').textContent, '');
+});
+
+test('#4626: every row shows its main action as a button; one more entry is a second button, more of them a menu beside it', () => {
+  const line = fromQueue({ id: 'r', kind: 'training', status: 'running', position: null, done: 1, total: 4, project_id: 3, project_name: 'Cats' });
+  let paused = 0;
+  const pause = { label: 'Pause', onclick: () => { paused += 1; }, main: true };
+  const two = jobRow(line, () => [{ label: 'Details and log', onclick: noop }, { separator: true }, pause], noop);
+  assert.deepEqual([...two.querySelectorAll('.act-actions button')].map((b) => b.textContent), ['Pause', 'Details and log']);
+  assert.equal(two.querySelector('.act-actions .menu-wrap'), null, 'a menu never holds a single entry');
+  two.querySelector('.act-actions button').click();
+  assert.equal(paused, 1);
+  const many = jobRow(line, () => [{ label: 'Details and log', onclick: noop }, { separator: true }, pause, { separator: true }, { label: 'Cancel', onclick: noop }], noop);
+  assert.equal(many.querySelector('.act-buttons > button').textContent, 'Pause');
+  assert.ok(many.querySelector('.act-buttons > .menu-wrap'), 'the other entries in the menu beside it');
+});
+
+test('#4626: the entries beside the main one keep no separator at an end or twice in a row', () => {
+  const main = { label: 'Pause', onclick: noop, main: true };
+  const rest = otherEntries([{ label: 'A', onclick: noop }, { separator: true }, main, { separator: true }, { label: 'B', onclick: noop }]);
+  assert.deepEqual(rest.map((e) => e.label || '|'), ['A', '|', 'B']);
+  assert.deepEqual(otherEntries([main, { separator: true }, { label: 'B', onclick: noop }]).map((e) => e.label || '|'), ['B']);
+  assert.deepEqual(otherEntries([{ label: 'A', onclick: noop }, { separator: true }, main]).map((e) => e.label || '|'), ['A']);
 });

@@ -109,12 +109,14 @@ export async function showJobById(jobId, projects) {
  * The entries of the menu of a line: only what the name of the line does not already do (#3955). The name goes to the place
  * that made the job ("View in project") unless the job failed, was canceled or has no place, and then it opens the details
  * and log; so the menu offers the other one of the two, Resume first when the job is paused (#3435), and for a job that
- * runs or waits also moving it, pausing a running training or pre-annotation, and canceling it. One entry is a button of
- * its own, none leaves the row without actions: a menu never holds a single entry.
+ * runs or waits also moving it, pausing a running training or pre-annotation, and canceling it. The main action of the
+ * line is marked `main` (#4626): Pause of a running training, Cancel of another job that runs or waits, Resume of a
+ * paused one, else the other one of the two; every row shows it as a button, as the Pause and Resume of the CL's
+ * shell/activity.js `liveRow` and `endedRow`, and the rest goes beside it (activity_rows.js).
  * @param {object} item A line of the list.
  * @param {{move: (row: object, to: number) => void, cancel: (row: object) => void, pause: (row: object) => void, resume: (row: object) => void}} act What the entries do.
  * @param {object[]} rows The lines of the queue (to know the places).
- * @returns {{label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean, menu?: boolean}[]} The entries.
+ * @returns {{label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean, menu?: boolean, main?: boolean}[]} The entries.
  */
 export function menuItems(item, act, rows) {
   const place = kindHref(item.kind, item);
@@ -123,17 +125,17 @@ export function menuItems(item, act, rows) {
     ? [{ label: t('activity.details_log'), onclick: () => showDetails(item) }]
     : (place ? [{ label: t('activity.open_result'), onclick: () => window.location.assign(place) }] : []);
   if (!isActiveJob(item)) {
-    const resume = shownStatus(item) === 'paused' ? [{ label: t('tr.resume'), onclick: () => act.resume(item) }] : [];   // #3435
-    return [...resume, ...other];
+    const resume = shownStatus(item) === 'paused' ? [{ label: t('tr.resume'), onclick: () => act.resume(item), main: true }] : [];   // #3435
+    return resume.length ? [...resume, ...other] : other.map((entry) => ({ ...entry, main: true }));
   }
-  const pause = item.status === 'running' && PAUSABLE.has(item.kind) ? [{ label: t('tr.pause'), onclick: () => act.pause(item) }] : [];   // #3435
+  const pause = item.status === 'running' && PAUSABLE.has(item.kind) ? [{ label: t('tr.pause'), onclick: () => act.pause(item), main: true }] : [];   // #3435
   const up = stepPosition(item, -1, rows);
   const down = stepPosition(item, 1, rows);
   const move = item.position ? [
     { label: t('activity.move_up'), disabled: !up, onclick: () => act.move(item, /** @type {number} */ (up)) },
     { label: t('activity.move_down'), disabled: !down, onclick: () => act.move(item, /** @type {number} */ (down)) },
   ] : [];
-  const cancel = { label: t('queue.cancel'), onclick: () => act.cancel(item) };
+  const cancel = { label: t('queue.cancel'), onclick: () => act.cancel(item), main: !pause.length };
   const groups = [other, move, pause, [cancel]].filter((g) => g.length);
   return groups.flatMap((g, k) => (k ? [{ separator: true }, ...g] : g));
 }

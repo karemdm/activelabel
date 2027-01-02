@@ -135,3 +135,13 @@ test('an address that names a job opens its drawer; a job the server does not kn
   await showJobById('nope', []);
   assert.equal(document.querySelector('.act-drawer'), null);
 });
+
+test('#4626: the main action of a line is Pause of a running training, Cancel of another live job, Resume of a paused one, else its only entry', () => {
+  const act = { move: () => {}, cancel: () => {}, pause: () => {}, resume: () => {} };
+  const main = (row, all = [row]) => menuItems(row, act, all).filter((i) => i.main).map((i) => i.label);
+  assert.deepEqual(main({ id: 'r', status: 'running', kind: 'training', project_id: 1, position: null }), ['Pause']);
+  assert.deepEqual(main({ id: 'm', status: 'running', kind: 'similarity', project_id: 1, position: null }), ['Cancel']);
+  assert.deepEqual(main(rows[1], rows), ['Cancel']);
+  assert.deepEqual(main({ status: 'cancelled', kind: 'training', project_id: 1, params: { paused: true }, result: { number: 2 } }), ['Resume']);
+  assert.deepEqual(main({ status: 'done', kind: 'training', project_id: 1, number: 2 }), ['Details and log']);
+});
