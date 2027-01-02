@@ -41,6 +41,7 @@ def test_epoch_clock_leaves_out_the_epochs_a_resumed_training_does_not_train_aga
     clock.ended(10)
     clock.report(progress)
     assert progress.seen == [(0, 10), (0, 6), (1, 6), (2, 6), (2, 2)]
+    assert progress.params == {"kept_epochs": 4}  # #4616: the Activity adds them to the progress it shows
 
 
 def test_stops_grid_rules():

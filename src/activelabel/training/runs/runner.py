@@ -553,7 +553,9 @@ class TrainingRunner(Recovery, ChildRuns, ModelExports, Predictions):
         progress.check()
 
         # the duration of a training counts the training, not the install of the environment before it (#1097)
-        store.update(number, phase="preparing", message="", started=now())
+        first = store.update(number, phase="preparing", message="", started=now()).get("first_started")
+        if first:  # a resumed training: the Activity says when the training began, not this job (#4616)
+            progress.tag(run_started=first)
         tmp = short_tmp(self.tmp_root, f"r{number}")
         with self._lock:
             self._tmp[key] = tmp

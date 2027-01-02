@@ -35,7 +35,8 @@ class EpochClock:
     job's ``done`` and ``total`` count the same unit over the whole job: epochs, those of every child of a
     grid or all-folds run added up. A training that ends before its last epoch (``patience``, a failure)
     takes the epochs it did not train out of ``total``; a resumed one does not count the epochs it does not
-    train again.
+    train again, and tags them on the job as ``kept_epochs``, so the Activity shows the progress of the whole
+    training (#4616) while the time left still counts only the epochs this job trains.
 
     Attributes:
         total: epochs the job plans to train (a resumed training's included).
@@ -77,6 +78,8 @@ class EpochClock:
         """
         self.skipped += epoch
         self.current = epoch
+        # the Activity counts them in the progress of the training (#4616)
+        progress.tag(kept_epochs=self.skipped)
         self.report(progress)
 
     def ended(self, planned: int) -> None:

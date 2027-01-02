@@ -57,3 +57,16 @@ def test_a_queued_resume_has_no_start_until_it_trains_and_keeps_what_it_trained(
     assert duration_ms(cancelled) == 60000
     auto_resume.queue_resume(store, n, True)
     assert store.get(n)["trained_before_ms"] == 60000  # the next resume does not add it again
+
+
+def test_a_resumed_training_keeps_when_it_first_began(tmp_path):
+    """#4616: the Activity says when the training began, not when its last resume started."""
+    store = RunStore(tmp_path)
+    n = store.create(RunConfig(dataset=1, model="resnet18"))["number"]
+    first, later = "2026-01-01T12:06:00+00:00", "2026-01-01T12:11:00+00:00"
+    store.update(n, status="cancelled", started=first, finished="2026-01-01T12:08:00+00:00")
+    auto_resume.queue_resume(store, n, True)
+    assert store.get(n)["first_started"] == first
+    store.update(n, status="cancelled", started=later, finished="2026-01-01T12:12:00+00:00")
+    auto_resume.queue_resume(store, n, True)
+    assert store.get(n)["first_started"] == first  # a second resume keeps the first start
