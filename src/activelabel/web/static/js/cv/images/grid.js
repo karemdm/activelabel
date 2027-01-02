@@ -665,8 +665,8 @@ function userTags(img) {
     tags.length > USER_TAGS_SHOWN ? explained(el('span', { class: 'tag tag-user' }, `+${num(tags.length - USER_TAGS_SHOWN)}`), tags.join(', '), false) : null);
 }
 /**
- * The line over the grid ("1–60 of 1,100"), in the language and number format of the page, with the name of the
- * filter the query names (`label`, #3590) and the informative checks every image of the project has, said once here
+ * The line over the grid: the range ("1–60 of 1,100"), for a screen reader only when the pager shows it (#4598), in the
+ * language and number format of the page, with the name of the filter the query names (`label`, #3590) and the informative checks every image of the project has, said once here
  * instead of on each card (#2292).
  * @param {ImageGrid} grid
  */
@@ -678,7 +678,11 @@ function drawInfo(grid) {
     : (grid.query().emptyText || t('grid.empty'));
   const label = grid.items.length ? grid.query().label || '' : '';
   const everywhere = quiet.length ? t('grid.everywhere', { names: quiet.map((i) => t('cur.chip_info', { name: issueName(i) })).join(', ') }) : '';
-  grid.info.textContent = [range, label, everywhere].filter(Boolean).join(' · ');
+  /* a pager says the range under the grid (#4598, one count as in the Continuous Learning): here it is only read out */
+  const paged = grid.total > grid.size || grid.total > SIZES[0];   // as shell/pager.js: one page and no "per page", no pager
+  const shown = [label, everywhere].filter(Boolean).join(' · ');
+  if (grid.items.length && paged) fill(grid.info, el('span', { class: 'sr-only' }, shown ? `${range} · ` : range), shown);
+  else grid.info.textContent = [range, shown].filter(Boolean).join(' · ');
   if (grid.jumper) grid.jumper.draw(grid.total, grid.size);
 }
 /**

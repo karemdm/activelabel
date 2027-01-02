@@ -147,7 +147,7 @@ dialog.new-task-dialog { margin-block: 4vh auto; }   /* its top stays put when t
 .gf-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .gf-results { font-size: var(--text-sm); }
 .sel-toggle-slot { display: contents; }
-.gf-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-left: auto; }
+.gf-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }   /* after the other controls, from the left: a bar that wraps leaves no gap (#4598, as the Continuous Learning's Data bar) */
 .gf-auto { padding: 0; border: 0; background: none; font: inherit; font-size: var(--text-sm); color: var(--accent-text); cursor: pointer; }
 .gf-auto:hover { text-decoration: underline; }
 .gf-auto[hidden] { display: none; }
