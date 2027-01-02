@@ -122,6 +122,36 @@ def test_mot_without_labels_uses_one_class(tmp_path, target):
     assert run([gt], "mot", target).classes == ["player"]
 
 
+def test_mot_conf_zero_of_a_track_is_interpolated_and_other_conf_is_not(tmp_path, target):
+    rows = (
+        "11,3,20,10,100,50,1,1,1\n21,3,40,10,100,50,0,1,1\n31,3,40,10,100,50,-1,1,1\n41,-1,0,0,50,25,0,1,1\n"
+    )
+    res = run([write(tmp_path, "gt.txt", rows)], "mot", target)
+    got = by_frame(res, target)
+    assert [lb.interpolated for f in FRAMES for lb in got[f]] == [None, True, None, None]
+
+
+def test_cvat_video_keyframe_zero_is_interpolated_and_keyframe_one_is_not(tmp_path, target):
+    res = run([cvat_file(tmp_path)], "cvatvideo", target)
+    got = by_frame(res, target)
+    assert [lb.interpolated for lb in got[10]] == [None, None]  # keyframe 1 box, polygon
+    assert got[20][0].interpolated is True  # keyframe 0
+    assert got[20][1].interpolated is None  # a shape of an image entry
+    xml = CVAT.replace(' keyframe="0"', "").replace("keyframe", "key")
+    res = run(
+        [
+            write(
+                tmp_path / "b",
+                "annotations.xml",
+                xml.format(start=10, stop=40, filter="step=10", f0=0, f1=1, f2=2, f9=7),
+            )
+        ],
+        "cvatvideo",
+        target,
+    )
+    assert by_frame(res, target)[20][0].interpolated is None  # a file without the attribute
+
+
 def test_mot_is_not_yolo(tmp_path):
     gt = write(tmp_path, "gt.txt", MOT)
     yolo = write(tmp_path, "f.txt", "0 0.5 0.5 0.2 0.2\n")
